@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#07080a" />
-    <title>Namma Space · Digital Twins</title>
+    <title>Video → Digital twin</title>
     <meta name="description" content="Gaussian-splat digital twins from smartphone video, shown next to the capture they were built from." />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -20,28 +20,17 @@
           <circle cx="16" cy="15" r="4" />
           <circle cx="7.5" cy="17" r="2" />
         </svg>
-        <div class="brand-text">
-          <span class="brand-name">Namma Space</span>
-          <span class="brand-tag">Video → digital twin</span>
-        </div>
+        <span class="brand-name">Video → Digital twin</span>
       </div>
 
       <div class="picker">
         <button class="picker-button" id="scene-button" aria-haspopup="listbox" aria-expanded="false">
-          <span class="picker-label">
-            <span class="picker-title" id="scene-title">Loading scenes…</span>
-            <span class="picker-sub" id="scene-subtitle"></span>
-          </span>
+          <span class="picker-title" id="scene-title">Loading scenes…</span>
           <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
         </button>
         <ul class="picker-list" id="scene-list" role="listbox" hidden></ul>
       </div>
 
-      <dl class="stats">
-        <div><dt>Splats</dt><dd id="stat-splats">—</dd></div>
-        <div><dt>Download</dt><dd id="stat-size">—</dd></div>
-        <div class="stat-fps"><dt>FPS</dt><dd id="stat-fps">—</dd></div>
-      </dl>
     </header>
 
     <main class="stage">
@@ -122,13 +111,9 @@
             <button class="icon-button" id="next-pose" aria-label="Next pose" title="Next pose (.)">
               <svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5" /></svg>
             </button>
-            <div class="scrubber">
-              <canvas class="pose-ticks" id="pose-ticks" aria-hidden="true"></canvas>
-              <input type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Capture time" />
-            </div>
+            <input class="scrubber" type="range" id="scrub" min="0" max="1" step="0.001" value="0" aria-label="Capture time" />
             <span class="time" id="time">0:00.0</span>
           </div>
-          <footer class="pose-readout" id="pose-readout">—</footer>
         </section>
       </aside>
     </main>

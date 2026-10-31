@@ -483,7 +483,6 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "schema_version": 1,
         "id": scene["id"],
         "title": scene["title"],
-        "subtitle": scene["subtitle"],
         "units": "camera heights (median phone height above the floor, about 1.5 m)",
         "viewer_from_world": [round(float(v), 9) for v in matrix.flatten()],
         "viewer_from_world_layout": "row-major 4x4, SfM world → viewer (three.js y up)",
@@ -518,7 +517,6 @@ def write_index(config: dict) -> None:
             {
                 "id": meta["id"],
                 "title": meta["title"],
-                "subtitle": meta["subtitle"],
                 "poster": f"{meta['id']}/poster.jpg",
                 "splat_bytes": meta["splat"]["bytes"],
                 "splat_count": meta["splat"]["count"],

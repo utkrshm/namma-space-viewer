@@ -2,7 +2,7 @@
 
 import "./style.css";
 import * as THREE from "three";
-import { ASSET_BASE, loadIndex, loadScene, sceneUrl, type CapturePose, type SceneMeta, type SceneSummary } from "./assets";
+import { ASSET_BASE, loadIndex, loadScene, sceneUrl, type SceneMeta, type SceneSummary } from "./assets";
 import { CaptureTrack, type TrackSample } from "./capture-track";
 import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
@@ -19,11 +19,7 @@ const ui = {
   viewport: $("viewport"),
   sceneButton: $<HTMLButtonElement>("scene-button"),
   sceneTitle: $("scene-title"),
-  sceneSubtitle: $("scene-subtitle"),
   sceneList: $<HTMLUListElement>("scene-list"),
-  statSplats: $("stat-splats"),
-  statSize: $("stat-size"),
-  statFps: $("stat-fps"),
   guide: $("frame-guide"),
   wipe: $<HTMLCanvasElement>("wipe"),
   wipeLine: $("wipe-line"),
@@ -44,9 +40,7 @@ const ui = {
   prevPose: $<HTMLButtonElement>("prev-pose"),
   nextPose: $<HTMLButtonElement>("next-pose"),
   scrub: $<HTMLInputElement>("scrub"),
-  poseTicks: $<HTMLCanvasElement>("pose-ticks"),
   time: $("time"),
-  poseReadout: $("pose-readout"),
 };
 
 const viewer = new Viewer(ui.viewport);
@@ -67,14 +61,6 @@ const state = {
 
 // ── Formatting ─────────────────────────────────────────────────────────
 
-function formatBytes(bytes: number): string {
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
-}
-
-function formatCount(count: number): string {
-  return count >= 1e6 ? `${(count / 1e6).toFixed(2)}M` : `${Math.round(count / 1e3)}k`;
-}
-
 function formatTime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const rest = seconds - minutes * 60;
@@ -93,10 +79,8 @@ function renderPicker(): void {
       button.setAttribute("aria-selected", String(scene.id === state.sceneId));
       button.innerHTML = `
         <img src="${ASSET_BASE}/${scene.poster}" alt="" loading="lazy" />
-        <span><span class="option-title"></span><span class="option-sub"></span></span>
-        <span class="option-facts">${formatCount(scene.splat_count)} splats<br />${formatBytes(scene.splat_bytes)}</span>`;
+        <span class="option-title"></span>`;
       button.querySelector(".option-title")!.textContent = scene.title;
-      button.querySelector(".option-sub")!.textContent = scene.subtitle;
       button.addEventListener("click", () => {
         closePicker();
         location.hash = scene.id;
@@ -152,8 +136,7 @@ async function openScene(id: string): Promise<void> {
   state.sceneId = summary.id;
   ui.error.hidden = true;
   ui.sceneTitle.textContent = summary.title;
-  ui.sceneSubtitle.textContent = summary.subtitle;
-  document.title = `${summary.title} · Namma Space`;
+  document.title = `${summary.title} · Video → Digital twin`;
   showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
   state.track = null;
@@ -164,8 +147,6 @@ async function openScene(id: string): Promise<void> {
   state.meta = meta;
   state.track = new CaptureTrack(poses);
 
-  ui.statSplats.textContent = formatCount(meta.splat.count);
-  ui.statSize.innerHTML = `${formatBytes(meta.splat.bytes)} <small>/ ${formatBytes(meta.splat.source_ply_bytes)} PLY</small>`;
   ui.videoMeta.textContent = `${meta.video.width}×${meta.video.height} · ${poses.length} poses`;
 
   // Fetch only the video header until the splat has loaded, so the two downloads do not
@@ -175,7 +156,6 @@ async function openScene(id: string): Promise<void> {
   ui.video.currentTime = meta.start_t;
   state.frameTime = meta.start_t;
   ui.scrub.max = String(meta.video.duration_s);
-  drawPoseTicks(poses, meta.video.duration_s);
 
   void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url), poses);
   setMode("follow");
@@ -184,10 +164,10 @@ async function openScene(id: string): Promise<void> {
     if (progress.phase === "download" && progress.total > 0) {
       const share = progress.loaded / progress.total;
       ui.loaderFill.style.width = `${(share * 100).toFixed(1)}%`;
-      ui.loaderStatus.textContent = `${formatBytes(progress.loaded)} / ${formatBytes(progress.total)}`;
+      ui.loaderStatus.textContent = `${Math.round(share * 100)}%`;
     } else {
       ui.loaderFill.classList.add("indeterminate");
-      ui.loaderStatus.textContent = `Decoding ${formatCount(meta.splat.count)} splats…`;
+      ui.loaderStatus.textContent = "Preparing scene…";
     }
   });
   if (token !== state.loadToken) return;
@@ -322,32 +302,15 @@ function stepPose(direction: -1 | 1): void {
   if (state.mode === "free") setMode("follow");
 }
 
-function drawPoseTicks(poses: CapturePose[], duration: number): void {
-  const canvas = ui.poseTicks;
-  const dpr = Math.min(window.devicePixelRatio, 2);
-  canvas.width = Math.round(canvas.clientWidth * dpr);
-  canvas.height = Math.round(canvas.clientHeight * dpr);
-  const context = canvas.getContext("2d")!;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-
-  context.fillStyle = "rgba(255, 255, 255, 0.08)";
-  context.fillRect(0, canvas.height / 2 - dpr, canvas.width, 2 * dpr);
-  for (const pose of poses) {
-    const x = (pose.t / duration) * canvas.width;
-    context.fillStyle = pose.split === "val" ? "rgba(244, 184, 96, 0.9)" : "rgba(255, 255, 255, 0.28)";
-    context.fillRect(Math.round(x), 0, Math.max(1, dpr), canvas.height);
-  }
-}
-
 ui.video.addEventListener("play", () => ui.play.classList.add("playing"));
 ui.video.addEventListener("pause", () => ui.play.classList.remove("playing"));
 ui.play.addEventListener("click", togglePlay);
 ui.prevPose.addEventListener("click", () => stepPose(-1));
 ui.nextPose.addEventListener("click", () => stepPose(1));
-ui.scrub.addEventListener("input", () => seek(Number(ui.scrub.value)));
-new ResizeObserver(() => {
-  if (state.track && state.meta) drawPoseTicks(state.track.poses, state.meta.video.duration_s);
-}).observe(ui.poseTicks);
+ui.scrub.addEventListener("input", () => {
+  seek(Number(ui.scrub.value));
+  showProgress();
+});
 
 window.addEventListener("keydown", (event) => {
   const target = event.target as HTMLElement;
@@ -393,25 +356,23 @@ viewer.onFrame((deltaTime) => {
   minimap.draw(camera, state.capture);
 
   hudClock += deltaTime;
-  if (hudClock > 0.2) {
+  if (hudClock > 0.05) {
     hudClock = 0;
     updateHud();
   }
 });
 
 function updateHud(): void {
-  ui.statFps.textContent = viewer.fps ? viewer.fps.toFixed(0) : "—";
   const t = currentVideoTime();
   ui.time.textContent = formatTime(t);
   if (document.activeElement !== ui.scrub) ui.scrub.value = String(t);
+  showProgress();
+}
 
-  const capture = state.capture;
-  if (!capture || !state.track) return;
-  const pose = state.track.poses[capture.nearest];
-  const split = pose.split === "val" ? "held-out view" : "training view";
-  ui.poseReadout.innerHTML =
-    `Pose <b>${capture.nearest + 1}</b>/${state.track.poses.length} · ${pose.name} · ` +
-    `Δ${capture.distance.toFixed(2)} s · ${split}`;
+/** Fill the scrubber track up to the current time. */
+function showProgress(): void {
+  const share = Number(ui.scrub.value) / (Number(ui.scrub.max) || 1);
+  ui.scrub.style.setProperty("--progress", `${(share * 100).toFixed(2)}%`);
 }
 
 // ── Start ──────────────────────────────────────────────────────────────

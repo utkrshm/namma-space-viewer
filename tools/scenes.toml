@@ -14,8 +14,7 @@ source_root = "../../namma-space-iitb"
 
 [[scene]]
 id = "vyas-room"
-title = "Vyas Room"
-subtitle = "Hostel room · 2:24 capture"
+title = "Hostel Room 1"
 ply = "outputs/vyas_room/spacegen_default_20261031/splat/scene.ply"
 cameras = "outputs/vyas_room/spacegen_default_20261031/splat/cameras.json"
 frames = "outputs/vyas_room/spacegen_default_20261031/frames/frames.json"
@@ -26,8 +25,7 @@ start_t = 70.0
 
 [[scene]]
 id = "room-m-block"
-title = "M-Block Room"
-subtitle = "Single room · 0:42 capture"
+title = "Hostel Room 2"
 ply = "outputs/room_m_block/spacegen_default_20261031/splat/scene.ply"
 cameras = "outputs/room_m_block/spacegen_default_20261031/splat/cameras.json"
 frames = "outputs/room_m_block/spacegen_default_20261031/frames/frames.json"
@@ -39,8 +37,7 @@ start_t = 16.0
 
 [[scene]]
 id = "new-home"
-title = "New Home"
-subtitle = "Multi-room apartment · 7:41 capture"
+title = "Apartment 1"
 ply = "outputs/new_home_outputs/new_home/splat/scene.ply"
 cameras = "outputs/new_home_outputs/new_home/splat/cameras.json"
 frames = "outputs/new_home_outputs/new_home/frames/frames.json"
@@ -52,8 +49,7 @@ start_t = 258.9
 
 [[scene]]
 id = "coorg-bnb"
-title = "Coorg BnB"
-subtitle = "Homestay interior · 3:35 capture"
+title = "Apartment 2"
 # Reassembled from results/coorg_bnb/scene_ply_parts (sha256 checked) by the builder.
 ply_parts = "results/coorg_bnb/scene_ply_parts"
 cameras = "results/coorg_bnb/cameras.json"

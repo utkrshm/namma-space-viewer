@@ -8,7 +8,6 @@ export const ASSET_BASE = "/assets";
 export interface SceneSummary {
   id: string;
   title: string;
-  subtitle: string;
   poster: string;
   splat_bytes: number;
   splat_count: number;
@@ -20,7 +19,6 @@ export interface SceneMeta {
   schema_version: 1;
   id: string;
   title: string;
-  subtitle: string;
   /** Row-major 4×4, SfM world → viewer. Applied to the splat at runtime. */
   viewer_from_world: number[];
   splat: { url: string; bytes: number; count: number; source_ply_bytes: number };

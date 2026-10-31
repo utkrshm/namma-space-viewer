@@ -1,4 +1,4 @@
-# Namma Space · digital twin viewer
+# Video → Digital twin
 
 A web viewer for the Gaussian-splat digital twins built by the
 [namma-space-iitb](../namma-space-iitb) pipeline (IIT Bombay Techfest '26). Each splat is
@@ -18,10 +18,10 @@ reconstruction is.
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|
-| Vyas Room | 1.50M | 20.9 MB | 372 MB | 2:24, 36 MB |
-| M-Block Room | 1.50M | 21.9 MB | 372 MB | 0:42, 13 MB |
-| New Home | 2.50M | 30.6 MB | 619 MB | 7:41, ~120 MB |
-| Coorg BnB | 0.49M | 9.7 MB | 122 MB | 3:35, ~56 MB |
+| Hostel Room 1 (Vyas) | 1.50M | 20.9 MB | 372 MB | 2:24, 36 MB |
+| Hostel Room 2 (M-Block) | 1.50M | 21.9 MB | 372 MB | 0:42, 13 MB |
+| Apartment 1 (New Home) | 2.50M | 30.6 MB | 619 MB | 7:41, ~120 MB |
+| Apartment 2 (Coorg) | 0.49M | 9.7 MB | 122 MB | 3:35, ~56 MB |
 
 All assets together are about 306 MB, well inside R2's free 10 GB.
 
