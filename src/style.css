@@ -182,8 +182,7 @@ body {
   list-style: none;
   border-radius: var(--radius);
   border: 1px solid var(--line-strong);
-  background: rgba(17, 20, 24, 0.96);
-  backdrop-filter: blur(16px);
+  background: rgb(17, 20, 24);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   transform: translateX(-50%);
   transform-origin: top center;

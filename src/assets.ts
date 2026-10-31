@@ -27,6 +27,8 @@ export interface SceneMeta {
   video: { url: string; bytes: number; width: number; height: number; fps: number; duration_s: number };
   poster: string;
   poses: { url: string; count: number };
+  /** Video time (s) the viewer opens on. */
+  start_t: number;
   /** Top-down plan. Image right = +x, image down = +z, spanning the given ranges. */
   minimap: { url: string; width: number; height: number; x: [number, number]; z: [number, number] };
   bounds: { min: [number, number, number]; max: [number, number, number] };

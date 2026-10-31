@@ -41,6 +41,7 @@ assets/
 | `splat` | `url`, `bytes`, `count`, `source_ply`, `source_ply_bytes` |
 | `video` | `url`, `bytes`, `width`, `height`, `fps`, `duration_s` of `capture.mp4` |
 | `poses` | `url`, `count` |
+| `start_t` | video time (s) the viewer opens on (`start_t` in `tools/scenes.toml`, else the first pose) |
 | `minimap` | `url`, pixel `width`/`height`, and the viewer-space `x` and `z` ranges the image spans. Image right = +x, image down = +z. |
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
 | `scene_frame_source` | where up/floor came from |

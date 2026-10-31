@@ -476,7 +476,7 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     if not (skip_video and video.exists()):
         print(f"[{scene['id']}] encoding video")
         write_video(root / scene["video"], video)
-    write_poster(video, camera_poses[len(camera_poses) // 3]["t"], out / "poster.jpg")
+    write_poster(video, scene.get("start_t", camera_poses[0]["t"]), out / "poster.jpg")
     video_info = probe_video(video)
 
     meta = {
@@ -499,6 +499,7 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "video": {"url": "capture.mp4", "bytes": video.stat().st_size, **video_info},
         "poster": "poster.jpg",
         "poses": {"url": "poses.json", "count": len(camera_poses)},
+        "start_t": float(scene.get("start_t", camera_poses[0]["t"])),
         "minimap": minimap,
         "bounds": bounds,
     }

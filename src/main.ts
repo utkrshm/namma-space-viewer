@@ -168,9 +168,12 @@ async function openScene(id: string): Promise<void> {
   ui.statSize.innerHTML = `${formatBytes(meta.splat.bytes)} <small>/ ${formatBytes(meta.splat.source_ply_bytes)} PLY</small>`;
   ui.videoMeta.textContent = `${meta.video.width}×${meta.video.height} · ${poses.length} poses`;
 
+  // Fetch only the video header until the splat has loaded, so the two downloads do not
+  // compete for bandwidth.
+  ui.video.preload = "metadata";
   ui.video.src = sceneUrl(meta.id, meta.video.url);
-  ui.video.currentTime = poses[0].t;
-  state.frameTime = poses[0].t;
+  ui.video.currentTime = meta.start_t;
+  state.frameTime = meta.start_t;
   ui.scrub.max = String(meta.video.duration_s);
   drawPoseTicks(poses, meta.video.duration_s);
 
@@ -189,6 +192,7 @@ async function openScene(id: string): Promise<void> {
   });
   if (token !== state.loadToken) return;
   ui.loader.classList.add("done");
+  ui.video.preload = "auto";
 }
 
 function routeFromHash(): void {

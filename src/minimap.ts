@@ -26,6 +26,7 @@ export class Minimap {
   private offsetX = 0;
   private offsetY = 0;
   private pressed = false;
+  private sceneToken = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.context = canvas.getContext("2d")!;
@@ -41,15 +42,18 @@ export class Minimap {
   }
 
   async setScene(meta: SceneMeta["minimap"], imageUrl: string, poses: CapturePose[]): Promise<void> {
+    const token = ++this.sceneToken;
     const image = new Image();
     image.src = imageUrl;
     await image.decode();
+    if (token !== this.sceneToken) return;
     this.plan = { meta, image, path: poses.map((p) => [p.p[0], p.p[2]]) };
     this.canvas.style.aspectRatio = `${meta.width} / ${meta.height}`;
     this.layout();
   }
 
   clear(): void {
+    this.sceneToken += 1;
     this.plan = null;
     this.base = null;
     this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);

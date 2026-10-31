@@ -95,11 +95,12 @@ npm run assets:upload                # or: npm run assets:upload -- vyas-room
 npm run build && npx wrangler pages deploy dist
 ```
 
-In the Cloudflare dashboard, open **Pages → namma-space-viewer → Settings → Bindings**
-and add an **R2 bucket** binding named `SCENES` pointing at `namma-space-scenes`. Local
-`wrangler pages dev` reads it from `wrangler.toml`. To make the site private, add a
-Cloudflare Access application on the `*.pages.dev` hostname with an email one-time-PIN
-policy.
+The R2 binding (`SCENES` → `namma-space-scenes`) is declared in `wrangler.toml`. For a
+Pages project with a `wrangler.toml`, that file is the source of truth for bindings, so
+you don't set them in the dashboard. If the deployed site returns 500 on `/assets/*`,
+check **Pages → namma-space-viewer → Settings → Bindings** for `SCENES`. To make the site
+private, add a Cloudflare Access application on the `*.pages.dev` hostname with an email
+one-time-PIN policy.
 
 The site is then at `https://namma-space-viewer.pages.dev`. Connecting the GitHub repo
 in Pages instead of `wrangler pages deploy` also works: use build command
@@ -111,6 +112,10 @@ in Pages instead of `wrangler pages deploy` also works: use build command
   feel the same in every scene and no distances are shown in metres.
 - The capture video is the raw phone frame and the render uses the undistorted camera,
   so edges can differ by a few pixels in Compare mode.
+- Loading over a 25 Mbps link (Chromium network throttling): New Home cold start 14 s,
+  switching to Vyas 9 s. Both are close to the splat's raw download time. The video
+  fetches only its header until the splat has loaded, then buffers.
+- Each scene opens at `start_t` (a pose chosen to show the room well), in Follow capture.
 - Frame rate on an Intel Iris Xe (integrated) laptop GPU at 1600×900: 50–110 fps for the
   1.5M-splat rooms, about 120 fps for Coorg (0.49M), and about 25 fps for New Home (2.5M).
   A discrete GPU is comfortably faster.
@@ -132,6 +137,9 @@ in Pages instead of `wrangler pages deploy` also works: use build command
 - **Pages Function:** `wrangler pages dev` with local R2. Returns 200 with
   `Accept-Ranges`, 206 with the correct `Content-Range` for `bytes=a-b`, `bytes=-n` and
   `bytes=a-`, 200 for HEAD, 404 for a missing key, and serves the app bundle from `/app/`.
+- **Scene switching:** Vyas → New Home → Coorg → Vyas in one session through the picker.
+  Each switch resets the render, plan, video and Follow mode. JS heap and frame rate
+  return to their earlier values after leaving New Home (Vyas 79 fps before, 80 after).
 - **Not tested:** a real Cloudflare deployment (no account access), Safari and Firefox,
   and touch input on a phone. The phone layout was only checked in a 390×844 viewport
   screenshot.
