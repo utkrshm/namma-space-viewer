@@ -1,0 +1,427 @@
+// Page wiring: scene picker, loading, camera modes, capture video, minimap and stats.
+
+import "./style.css";
+import * as THREE from "three";
+import { ASSET_BASE, loadIndex, loadScene, sceneUrl, type CapturePose, type SceneMeta, type SceneSummary } from "./assets";
+import { CaptureTrack, type TrackSample } from "./capture-track";
+import { FlyControls } from "./controls";
+import { Minimap } from "./minimap";
+import { Viewer } from "./viewer";
+
+type Mode = "follow" | "free";
+
+const FREE_FOV = 62;
+const FOV_RESPONSE = 6;
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const ui = {
+  viewport: $("viewport"),
+  sceneButton: $<HTMLButtonElement>("scene-button"),
+  sceneTitle: $("scene-title"),
+  sceneSubtitle: $("scene-subtitle"),
+  sceneList: $<HTMLUListElement>("scene-list"),
+  statSplats: $("stat-splats"),
+  statSize: $("stat-size"),
+  statFps: $("stat-fps"),
+  guide: $("frame-guide"),
+  wipe: $<HTMLCanvasElement>("wipe"),
+  wipeLine: $("wipe-line"),
+  wipeControl: $("wipe-control"),
+  wipeRange: $<HTMLInputElement>("wipe-range"),
+  loader: $("loader"),
+  loaderBackdrop: $("loader-backdrop"),
+  loaderTitle: $("loader-title"),
+  loaderFill: $("loader-fill"),
+  loaderStatus: $("loader-status"),
+  modeFollow: $<HTMLButtonElement>("mode-follow"),
+  modeFree: $<HTMLButtonElement>("mode-free"),
+  error: $("error"),
+  minimap: $<HTMLCanvasElement>("minimap"),
+  video: $<HTMLVideoElement>("video"),
+  videoMeta: $("video-meta"),
+  play: $<HTMLButtonElement>("play"),
+  prevPose: $<HTMLButtonElement>("prev-pose"),
+  nextPose: $<HTMLButtonElement>("next-pose"),
+  scrub: $<HTMLInputElement>("scrub"),
+  poseTicks: $<HTMLCanvasElement>("pose-ticks"),
+  time: $("time"),
+  poseReadout: $("pose-readout"),
+};
+
+const viewer = new Viewer(ui.viewport);
+const controls = new FlyControls(viewer.camera, viewer.canvas);
+const minimap = new Minimap(ui.minimap);
+
+const state = {
+  scenes: [] as SceneSummary[],
+  sceneId: "",
+  meta: null as SceneMeta | null,
+  track: null as CaptureTrack | null,
+  mode: "follow" as Mode,
+  /** Media time of the frame the video element is showing (seconds). */
+  frameTime: 0,
+  capture: null as TrackSample | null,
+  loadToken: 0,
+};
+
+// ── Formatting ─────────────────────────────────────────────────────────
+
+function formatBytes(bytes: number): string {
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : `${(bytes / 1e6).toFixed(1)} MB`;
+}
+
+function formatCount(count: number): string {
+  return count >= 1e6 ? `${(count / 1e6).toFixed(2)}M` : `${Math.round(count / 1e3)}k`;
+}
+
+function formatTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds - minutes * 60;
+  return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
+}
+
+// ── Scene picker ───────────────────────────────────────────────────────
+
+function renderPicker(): void {
+  ui.sceneList.replaceChildren(
+    ...state.scenes.map((scene) => {
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.className = "picker-option";
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", String(scene.id === state.sceneId));
+      button.innerHTML = `
+        <img src="${ASSET_BASE}/${scene.poster}" alt="" loading="lazy" />
+        <span><span class="option-title"></span><span class="option-sub"></span></span>
+        <span class="option-facts">${formatCount(scene.splat_count)} splats<br />${formatBytes(scene.splat_bytes)}</span>`;
+      button.querySelector(".option-title")!.textContent = scene.title;
+      button.querySelector(".option-sub")!.textContent = scene.subtitle;
+      button.addEventListener("click", () => {
+        closePicker();
+        location.hash = scene.id;
+      });
+      item.append(button);
+      return item;
+    }),
+  );
+}
+
+function openPicker(): void {
+  renderPicker();
+  ui.sceneList.hidden = false;
+  ui.sceneButton.setAttribute("aria-expanded", "true");
+  ui.sceneList.querySelector<HTMLButtonElement>("[aria-selected=true]")?.focus();
+}
+
+function closePicker(): void {
+  ui.sceneList.hidden = true;
+  ui.sceneButton.setAttribute("aria-expanded", "false");
+}
+
+ui.sceneButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (ui.sceneList.hidden) openPicker();
+  else closePicker();
+});
+document.addEventListener("click", (event) => {
+  if (!ui.sceneList.contains(event.target as Node)) closePicker();
+});
+
+// ── Loading ────────────────────────────────────────────────────────────
+
+function showLoader(title: string, poster: string): void {
+  ui.loaderTitle.textContent = title;
+  ui.loaderBackdrop.style.backgroundImage = `url("${poster}")`;
+  ui.loaderFill.style.width = "0%";
+  ui.loaderFill.classList.remove("indeterminate");
+  ui.loaderStatus.textContent = "Fetching scene…";
+  ui.loader.classList.remove("done");
+}
+
+function showError(message: string): void {
+  ui.error.textContent = message;
+  ui.error.hidden = false;
+}
+
+async function openScene(id: string): Promise<void> {
+  const summary = state.scenes.find((s) => s.id === id) ?? state.scenes[0];
+  if (!summary || summary.id === state.sceneId) return;
+  const token = ++state.loadToken;
+
+  state.sceneId = summary.id;
+  ui.error.hidden = true;
+  ui.sceneTitle.textContent = summary.title;
+  ui.sceneSubtitle.textContent = summary.subtitle;
+  document.title = `${summary.title} · Namma Space`;
+  showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
+  minimap.clear();
+  state.track = null;
+  state.capture = null;
+
+  const { meta, poses } = await loadScene(summary.id);
+  if (token !== state.loadToken) return;
+  state.meta = meta;
+  state.track = new CaptureTrack(poses);
+
+  ui.statSplats.textContent = formatCount(meta.splat.count);
+  ui.statSize.innerHTML = `${formatBytes(meta.splat.bytes)} <small>/ ${formatBytes(meta.splat.source_ply_bytes)} PLY</small>`;
+  ui.videoMeta.textContent = `${meta.video.width}×${meta.video.height} · ${poses.length} poses`;
+
+  ui.video.src = sceneUrl(meta.id, meta.video.url);
+  ui.video.currentTime = poses[0].t;
+  state.frameTime = poses[0].t;
+  ui.scrub.max = String(meta.video.duration_s);
+  drawPoseTicks(poses, meta.video.duration_s);
+
+  void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url), poses);
+  setMode("follow");
+
+  await viewer.load(sceneUrl(meta.id, meta.splat.url), meta.viewer_from_world, (progress) => {
+    if (progress.phase === "download" && progress.total > 0) {
+      const share = progress.loaded / progress.total;
+      ui.loaderFill.style.width = `${(share * 100).toFixed(1)}%`;
+      ui.loaderStatus.textContent = `${formatBytes(progress.loaded)} / ${formatBytes(progress.total)}`;
+    } else {
+      ui.loaderFill.classList.add("indeterminate");
+      ui.loaderStatus.textContent = `Decoding ${formatCount(meta.splat.count)} splats…`;
+    }
+  });
+  if (token !== state.loadToken) return;
+  ui.loader.classList.add("done");
+}
+
+function routeFromHash(): void {
+  const id = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
+  openScene(id).catch((error: unknown) => {
+    console.error(error);
+    showError(`Could not load this scene: ${error instanceof Error ? error.message : String(error)}`);
+  });
+}
+
+// ── Camera modes ───────────────────────────────────────────────────────
+
+function setMode(mode: Mode): void {
+  state.mode = mode;
+  controls.enabled = mode === "free";
+  if (mode === "free") controls.syncFromCamera();
+
+  ui.modeFollow.setAttribute("aria-checked", String(mode === "follow"));
+  ui.modeFree.setAttribute("aria-checked", String(mode === "free"));
+  ui.guide.hidden = mode !== "follow";
+  ui.wipeControl.classList.toggle("off", mode !== "follow");
+}
+
+controls.onInput = () => {
+  if (state.mode === "follow") setMode("free");
+};
+ui.modeFollow.addEventListener("click", () => setMode("follow"));
+ui.modeFree.addEventListener("click", () => setMode("free"));
+
+minimap.onTeleport = (x, z) => {
+  if (state.mode === "follow") setMode("free");
+  viewer.camera.position.x = x;
+  viewer.camera.position.z = z;
+  if (viewer.camera.position.y < 0.3 || viewer.camera.position.y > 1.6) viewer.camera.position.y = 1;
+};
+
+/**
+ * The largest box of the capture's aspect ratio that fits the viewport. The camera's
+ * vertical FOV is widened so that this box spans exactly the capture's FOV.
+ */
+function layoutGuide(sample: TrackSample): void {
+  const width = ui.viewport.clientWidth;
+  const height = ui.viewport.clientHeight;
+  const margin = 0.92;
+  let boxHeight = height * margin;
+  let boxWidth = boxHeight * sample.aspect;
+  if (boxWidth > width * margin) {
+    boxWidth = width * margin;
+    boxHeight = boxWidth / sample.aspect;
+  }
+
+  ui.guide.style.width = `${boxWidth}px`;
+  ui.guide.style.height = `${boxHeight}px`;
+
+  const halfTan = Math.tan(THREE.MathUtils.degToRad(sample.fov) / 2) * (height / boxHeight);
+  viewer.camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(halfTan));
+  viewer.camera.updateProjectionMatrix();
+}
+
+// ── Compare wipe: the capture video drawn over the left part of the frame guide ──
+
+function drawWipe(): void {
+  const share = Number(ui.wipeRange.value) / 100;
+  ui.guide.classList.toggle("comparing", share > 0);
+  ui.wipeLine.style.display = share > 0 && share < 1 ? "block" : "none";
+  ui.wipeLine.style.left = `${share * 100}%`;
+  ui.wipe.style.clipPath = `inset(0 ${(1 - share) * 100}% 0 0)`;
+  if (share <= 0 || ui.video.readyState < 2) return;
+
+  const width = ui.guide.clientWidth;
+  const height = ui.guide.clientHeight;
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  if (ui.wipe.width !== Math.round(width * dpr)) ui.wipe.width = Math.round(width * dpr);
+  if (ui.wipe.height !== Math.round(height * dpr)) ui.wipe.height = Math.round(height * dpr);
+
+  // Cover-fit: the web video and the undistorted capture frame differ slightly in aspect.
+  const context = ui.wipe.getContext("2d")!;
+  const { videoWidth, videoHeight } = ui.video;
+  const scale = Math.max(ui.wipe.width / videoWidth, ui.wipe.height / videoHeight);
+  const drawWidth = videoWidth * scale;
+  const drawHeight = videoHeight * scale;
+  context.drawImage(ui.video, (ui.wipe.width - drawWidth) / 2, (ui.wipe.height - drawHeight) / 2, drawWidth, drawHeight);
+}
+
+// ── Video ──────────────────────────────────────────────────────────────
+
+function currentVideoTime(): number {
+  // While playing, the continuous clock gives smooth camera motion; while paused, the time
+  // of the presented frame keeps the render matched to exactly what the video shows.
+  return ui.video.paused ? state.frameTime : ui.video.currentTime;
+}
+
+function trackFrames(): void {
+  if (!("requestVideoFrameCallback" in HTMLVideoElement.prototype)) {
+    ui.video.addEventListener("timeupdate", () => (state.frameTime = ui.video.currentTime));
+    ui.video.addEventListener("seeked", () => (state.frameTime = ui.video.currentTime));
+    return;
+  }
+  const onFrame = (_now: number, metadata: VideoFrameCallbackMetadata) => {
+    state.frameTime = metadata.mediaTime;
+    ui.video.requestVideoFrameCallback(onFrame);
+  };
+  ui.video.requestVideoFrameCallback(onFrame);
+}
+
+function togglePlay(): void {
+  if (!state.meta) return;
+  if (ui.video.paused) void ui.video.play();
+  else ui.video.pause();
+}
+
+function seek(t: number): void {
+  ui.video.currentTime = THREE.MathUtils.clamp(t, 0, ui.video.duration || t);
+  state.frameTime = ui.video.currentTime;
+}
+
+/** Jump the video to the previous / next solved camera pose. */
+function stepPose(direction: -1 | 1): void {
+  const track = state.track;
+  if (!track) return;
+  ui.video.pause();
+  const t = currentVideoTime();
+  const poses = track.poses;
+  const target =
+    direction > 0 ? poses.find((p) => p.t > t + 1e-3) : [...poses].reverse().find((p) => p.t < t - 1e-3);
+  if (target) seek(target.t);
+  if (state.mode === "free") setMode("follow");
+}
+
+function drawPoseTicks(poses: CapturePose[], duration: number): void {
+  const canvas = ui.poseTicks;
+  const dpr = Math.min(window.devicePixelRatio, 2);
+  canvas.width = Math.round(canvas.clientWidth * dpr);
+  canvas.height = Math.round(canvas.clientHeight * dpr);
+  const context = canvas.getContext("2d")!;
+  context.clearRect(0, 0, canvas.width, canvas.height);
+
+  context.fillStyle = "rgba(255, 255, 255, 0.08)";
+  context.fillRect(0, canvas.height / 2 - dpr, canvas.width, 2 * dpr);
+  for (const pose of poses) {
+    const x = (pose.t / duration) * canvas.width;
+    context.fillStyle = pose.split === "val" ? "rgba(244, 184, 96, 0.9)" : "rgba(255, 255, 255, 0.28)";
+    context.fillRect(Math.round(x), 0, Math.max(1, dpr), canvas.height);
+  }
+}
+
+ui.video.addEventListener("play", () => ui.play.classList.add("playing"));
+ui.video.addEventListener("pause", () => ui.play.classList.remove("playing"));
+ui.play.addEventListener("click", togglePlay);
+ui.prevPose.addEventListener("click", () => stepPose(-1));
+ui.nextPose.addEventListener("click", () => stepPose(1));
+ui.scrub.addEventListener("input", () => seek(Number(ui.scrub.value)));
+new ResizeObserver(() => {
+  if (state.track && state.meta) drawPoseTicks(state.track.poses, state.meta.video.duration_s);
+}).observe(ui.poseTicks);
+
+window.addEventListener("keydown", (event) => {
+  const target = event.target as HTMLElement;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName) && target.getAttribute("type") !== "range") return;
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+  if (event.code === "Space") {
+    event.preventDefault();
+    togglePlay();
+  } else if (event.code === "KeyF") {
+    setMode(state.mode === "follow" ? "free" : "follow");
+  } else if (event.code === "Comma") {
+    stepPose(-1);
+  } else if (event.code === "Period") {
+    stepPose(1);
+  } else if (event.code === "Escape") {
+    closePicker();
+  }
+});
+
+// ── Per-frame update ───────────────────────────────────────────────────
+
+let hudClock = 0;
+
+viewer.onFrame((deltaTime) => {
+  const camera = viewer.camera;
+  const track = state.track;
+  state.capture = track ? track.sample(currentVideoTime()) : null;
+
+  if (state.mode === "follow" && state.capture) {
+    camera.position.copy(state.capture.position);
+    camera.quaternion.copy(state.capture.quaternion);
+    layoutGuide(state.capture);
+    drawWipe();
+  } else {
+    controls.update(deltaTime);
+    if (Math.abs(camera.fov - FREE_FOV) > 0.01) {
+      camera.fov += (FREE_FOV - camera.fov) * (1 - Math.exp(-FOV_RESPONSE * deltaTime));
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  minimap.draw(camera, state.capture);
+
+  hudClock += deltaTime;
+  if (hudClock > 0.2) {
+    hudClock = 0;
+    updateHud();
+  }
+});
+
+function updateHud(): void {
+  ui.statFps.textContent = viewer.fps ? viewer.fps.toFixed(0) : "—";
+  const t = currentVideoTime();
+  ui.time.textContent = formatTime(t);
+  if (document.activeElement !== ui.scrub) ui.scrub.value = String(t);
+
+  const capture = state.capture;
+  if (!capture || !state.track) return;
+  const pose = state.track.poses[capture.nearest];
+  const split = pose.split === "val" ? "held-out view" : "training view";
+  ui.poseReadout.innerHTML =
+    `Pose <b>${capture.nearest + 1}</b>/${state.track.poses.length} · ${pose.name} · ` +
+    `Δ${capture.distance.toFixed(2)} s · ${split}`;
+}
+
+// ── Start ──────────────────────────────────────────────────────────────
+
+async function start(): Promise<void> {
+  trackFrames();
+  try {
+    state.scenes = await loadIndex();
+  } catch (error) {
+    showError(`Could not load the scene list (${error instanceof Error ? error.message : error}).`);
+    return;
+  }
+  window.addEventListener("hashchange", routeFromHash);
+  routeFromHash();
+}
+
+void start();

@@ -1,0 +1,57 @@
+# Source captures and reconstructions for each scene shown in the viewer.
+#
+# Paths are relative to `source_root` (the namma-space-iitb checkout). The builder only
+# reads from there; everything it writes goes to build/assets/<id>/, which mirrors the
+# R2 bucket layout (served at /assets/<id>/...).
+#
+# timestamps:
+#   "frames_json" - join camera `name` with frames.json `name` → `timestamp_s`
+#   "pts_90k"     - camera `frame_id` is "<clip>:<pts>" with a 1/90000 time base
+
+source_root = "../../namma-space-iitb"
+
+[[scene]]
+id = "vyas-room"
+title = "Vyas Room"
+subtitle = "Hostel room · 2:24 capture"
+ply = "outputs/vyas_room/spacegen_default_20261031/splat/scene.ply"
+cameras = "outputs/vyas_room/spacegen_default_20261031/splat/cameras.json"
+frames = "outputs/vyas_room/spacegen_default_20261031/frames/frames.json"
+frame_images = "outputs/vyas_room/spacegen_default_20261031/frames/images"
+timestamps = "frames_json"
+video = "videos/vyas room.mp4"
+
+[[scene]]
+id = "room-m-block"
+title = "M-Block Room"
+subtitle = "Single room · 0:42 capture"
+ply = "outputs/room_m_block/spacegen_default_20261031/splat/scene.ply"
+cameras = "outputs/room_m_block/spacegen_default_20261031/splat/cameras.json"
+frames = "outputs/room_m_block/spacegen_default_20261031/frames/frames.json"
+frame_images = "outputs/room_m_block/spacegen_default_20261031/frames/images"
+scene_frame = "outputs/room_m_block/spacegen_default_20261031/scene_frame.json"
+timestamps = "frames_json"
+video = "videos/room_m_block.mp4"
+
+[[scene]]
+id = "new-home"
+title = "New Home"
+subtitle = "Multi-room apartment · 7:41 capture"
+ply = "outputs/new_home_outputs/new_home/splat/scene.ply"
+cameras = "outputs/new_home_outputs/new_home/splat/cameras.json"
+frames = "outputs/new_home_outputs/new_home/frames/frames.json"
+frame_images = "outputs/new_home_outputs/new_home/frames/images"
+scene_frame = "outputs/new_home_outputs/new_home/scene_frame.json"
+timestamps = "frames_json"
+video = "videos/new home.mp4"
+
+[[scene]]
+id = "coorg-bnb"
+title = "Coorg BnB"
+subtitle = "Homestay interior · 3:35 capture"
+# Reassembled from results/coorg_bnb/scene_ply_parts (sha256 checked) by the builder.
+ply_parts = "results/coorg_bnb/scene_ply_parts"
+cameras = "results/coorg_bnb/cameras.json"
+frame_images = "outputs/coorg_bnb/preprocessing/geometry_frames"
+timestamps = "pts_90k"
+video = "videos/coorg_bnb.mp4"

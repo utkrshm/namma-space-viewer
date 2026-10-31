@@ -1,0 +1,9 @@
+name = "namma-space-viewer"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-10-01"
+
+# Scene assets (splats, videos, poses) live in R2, not in the Pages deployment
+# (Pages caps files at 25 MiB). functions/assets/[[path]].ts serves them at /assets/*.
+[[r2_buckets]]
+binding = "SCENES"
+bucket_name = "namma-space-scenes"

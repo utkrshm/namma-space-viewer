@@ -1,0 +1,152 @@
+// First-person fly controls: WASD move in the horizontal plane, E/Q up/down, drag to look,
+// wheel to step forward/back, Shift for faster movement. Speeds are in camera heights per
+// second (one camera height ≈ 1.5 m).
+
+import * as THREE from "three";
+
+const MOVE_SPEED = 1.3;
+const FAST_MULTIPLIER = 3;
+const LOOK_SPEED = 0.0032; // radians per pixel
+const WHEEL_STEP = 0.0016; // camera heights per wheel delta unit
+const RESPONSE = 14; // higher = snappier velocity changes
+const MAX_PITCH = THREE.MathUtils.degToRad(88);
+
+const MOVE_KEYS: Record<string, [number, number, number]> = {
+  KeyW: [0, 0, 1],
+  ArrowUp: [0, 0, 1],
+  KeyS: [0, 0, -1],
+  ArrowDown: [0, 0, -1],
+  KeyA: [-1, 0, 0],
+  ArrowLeft: [-1, 0, 0],
+  KeyD: [1, 0, 0],
+  ArrowRight: [1, 0, 0],
+  KeyE: [0, 1, 0],
+  KeyQ: [0, -1, 0],
+};
+
+export class FlyControls {
+  /** When false, input is still observed (to report it) but the camera is not moved. */
+  enabled = true;
+  /** Called on any navigation input, before it is applied. */
+  onInput: () => void = () => {};
+
+  private yaw = 0;
+  private pitch = 0;
+  private readonly held = new Set<string>();
+  private fast = false;
+  private readonly velocity = new THREE.Vector3();
+  private dragging: { id: number; x: number; y: number } | null = null;
+
+  constructor(
+    private readonly camera: THREE.PerspectiveCamera,
+    private readonly element: HTMLElement,
+  ) {
+    element.addEventListener("pointerdown", this.pointerDown);
+    element.addEventListener("pointermove", this.pointerMove);
+    element.addEventListener("pointerup", this.pointerUp);
+    element.addEventListener("pointercancel", this.pointerUp);
+    element.addEventListener("wheel", this.wheel, { passive: false });
+    window.addEventListener("keydown", this.keyDown);
+    window.addEventListener("keyup", this.keyUp);
+    window.addEventListener("blur", () => this.held.clear());
+  }
+
+  /** Take yaw/pitch from the camera's current orientation (roll is dropped). */
+  syncFromCamera(): void {
+    const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, "YXZ");
+    this.yaw = euler.y;
+    this.pitch = THREE.MathUtils.clamp(euler.x, -MAX_PITCH, MAX_PITCH);
+    this.velocity.set(0, 0, 0);
+    this.applyOrientation();
+  }
+
+  get heading(): number {
+    return this.yaw;
+  }
+
+  update(deltaTime: number): void {
+    if (!this.enabled) return;
+
+    const input = new THREE.Vector3();
+    for (const code of this.held) {
+      const move = MOVE_KEYS[code];
+      if (move) input.add(new THREE.Vector3(...move));
+    }
+    if (input.lengthSq() > 1) input.normalize();
+
+    const speed = MOVE_SPEED * (this.fast ? FAST_MULTIPLIER : 1);
+    const forward = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const target = new THREE.Vector3()
+      .addScaledVector(right, input.x)
+      .addScaledVector(forward, input.z)
+      .add(new THREE.Vector3(0, input.y, 0))
+      .multiplyScalar(speed);
+
+    this.velocity.lerp(target, 1 - Math.exp(-RESPONSE * deltaTime));
+    this.camera.position.addScaledVector(this.velocity, deltaTime);
+  }
+
+  private applyOrientation(): void {
+    this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, "YXZ"));
+  }
+
+  private readonly keyDown = (event: KeyboardEvent): void => {
+    if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+    this.fast = event.shiftKey;
+    if (!(event.code in MOVE_KEYS)) return;
+
+    event.preventDefault();
+    if (!this.held.has(event.code)) this.onInput();
+    this.held.add(event.code);
+  };
+
+  private readonly keyUp = (event: KeyboardEvent): void => {
+    this.fast = event.shiftKey;
+    this.held.delete(event.code);
+  };
+
+  private readonly pointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 || this.dragging) return;
+    this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.element.setPointerCapture(event.pointerId);
+    this.element.classList.add("dragging");
+  };
+
+  private readonly pointerMove = (event: PointerEvent): void => {
+    if (!this.dragging || event.pointerId !== this.dragging.id) return;
+    const dx = event.clientX - this.dragging.x;
+    const dy = event.clientY - this.dragging.y;
+    if (dx === 0 && dy === 0) return;
+
+    this.dragging.x = event.clientX;
+    this.dragging.y = event.clientY;
+    this.onInput();
+    if (!this.enabled) return;
+
+    this.yaw -= dx * LOOK_SPEED;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * LOOK_SPEED, -MAX_PITCH, MAX_PITCH);
+    this.applyOrientation();
+  };
+
+  private readonly pointerUp = (event: PointerEvent): void => {
+    if (!this.dragging || event.pointerId !== this.dragging.id) return;
+    this.dragging = null;
+    this.element.classList.remove("dragging");
+  };
+
+  private readonly wheel = (event: WheelEvent): void => {
+    event.preventDefault();
+    this.onInput();
+    if (!this.enabled) return;
+
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    const step = THREE.MathUtils.clamp(-event.deltaY * WHEEL_STEP, -0.5, 0.5);
+    this.camera.position.addScaledVector(forward, step);
+  };
+}
+
+function isTyping(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null;
+  return !!target && (target.isContentEditable || ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName));
+}

@@ -1,0 +1,71 @@
+// Types and loaders for the files written by tools/build_scene.py (see docs/ASSETS.md).
+//
+// Coordinates: "viewer" space is three.js (y up, camera looks down -z), lengths in camera
+// heights (median phone height above the floor, about 1.5 m). The floor is at y = 0.
+
+export const ASSET_BASE = "/assets";
+
+export interface SceneSummary {
+  id: string;
+  title: string;
+  subtitle: string;
+  poster: string;
+  splat_bytes: number;
+  splat_count: number;
+  video_duration_s: number;
+  pose_count: number;
+}
+
+export interface SceneMeta {
+  schema_version: 1;
+  id: string;
+  title: string;
+  subtitle: string;
+  /** Row-major 4×4, SfM world → viewer. Applied to the splat at runtime. */
+  viewer_from_world: number[];
+  splat: { url: string; bytes: number; count: number; source_ply_bytes: number };
+  video: { url: string; bytes: number; width: number; height: number; fps: number; duration_s: number };
+  poster: string;
+  poses: { url: string; count: number };
+  /** Top-down plan. Image right = +x, image down = +z, spanning the given ranges. */
+  minimap: { url: string; width: number; height: number; x: [number, number]; z: [number, number] };
+  bounds: { min: [number, number, number]; max: [number, number, number] };
+}
+
+export interface CapturePose {
+  /** Time in the capture video, seconds. */
+  t: number;
+  name: string;
+  /** Camera position, viewer space. */
+  p: [number, number, number];
+  /** Camera orientation quaternion (x, y, z, w), three.js camera convention. */
+  q: [number, number, number, number];
+  /** Vertical field of view of the undistorted capture frame, degrees. */
+  fov: number;
+  /** Width / height of the capture frame. */
+  aspect: number;
+  split: "train" | "val";
+}
+
+export function sceneUrl(id: string, file: string): string {
+  return `${ASSET_BASE}/${id}/${file}`;
+}
+
+async function fetchJson<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`${url}: ${response.status} ${response.statusText}`);
+  }
+  return (await response.json()) as T;
+}
+
+export async function loadIndex(): Promise<SceneSummary[]> {
+  const index = await fetchJson<{ scenes: SceneSummary[] }>(`${ASSET_BASE}/index.json`);
+  return index.scenes;
+}
+
+export async function loadScene(id: string): Promise<{ meta: SceneMeta; poses: CapturePose[] }> {
+  const meta = await fetchJson<SceneMeta>(sceneUrl(id, "meta.json"));
+  const { frames } = await fetchJson<{ frames: CapturePose[] }>(sceneUrl(id, meta.poses.url));
+  return { meta, poses: frames };
+}

@@ -1,0 +1,21 @@
+[project]
+name = "namma-space-viewer-tools"
+version = "0.1.0"
+description = "Offline asset builder for the Namma Space web viewer"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=11.0",
+]
+
+[project.scripts]
+build-scenes = "tools.build_scene:main"
+
+[dependency-groups]
+dev = ["ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
