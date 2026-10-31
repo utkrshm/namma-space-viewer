@@ -1,5 +1,5 @@
 {
-  "name": "namma-space-viewer",
+  "name": "gausswalk",
   "version": "1.0.0",
   "description": "Web viewer comparing Namma Space Gaussian-splat digital twins against their capture videos",
   "scripts": {

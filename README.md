@@ -1,4 +1,4 @@
-# Video → Digital twin
+# Gausswalk
 
 A web viewer for the Gaussian-splat digital twins built by the
 [namma-space-iitb](../namma-space-iitb) pipeline (IIT Bombay Techfest '26). Each splat is
@@ -100,8 +100,8 @@ One-time setup:
 
 ```sh
 npx wrangler login
-npx wrangler r2 bucket create namma-space-scenes
-npx wrangler pages project create namma-space-viewer --production-branch main
+npx wrangler r2 bucket create gausswalk-scenes
+npx wrangler pages project create gausswalk --production-branch main
 ```
 
 Then, and again whenever the assets change:
@@ -111,14 +111,14 @@ npm run assets:upload                # or: npm run assets:upload -- vyas-room
 npm run build && npx wrangler pages deploy dist
 ```
 
-The R2 binding (`SCENES` → `namma-space-scenes`) is declared in `wrangler.toml`. For a
+The R2 binding (`SCENES` → `gausswalk-scenes`) is declared in `wrangler.toml`. For a
 Pages project with a `wrangler.toml`, that file is the source of truth for bindings, so
 you don't set them in the dashboard. If the deployed site returns 500 on `/assets/*`,
-check **Pages → namma-space-viewer → Settings → Bindings** for `SCENES`. To make the site
+check **Pages → gausswalk → Settings → Bindings** for `SCENES`. To make the site
 private, add a Cloudflare Access application on the `*.pages.dev` hostname with an email
 one-time-PIN policy.
 
-The site is then at `https://namma-space-viewer.pages.dev`. Connecting the GitHub repo
+The site is then at `https://gausswalk.pages.dev`. Connecting the GitHub repo
 in Pages instead of `wrangler pages deploy` also works: use build command
 `npm run build` and output directory `dist`.
 

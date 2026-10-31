@@ -1,4 +1,4 @@
-name = "namma-space-viewer"
+name = "gausswalk"
 pages_build_output_dir = "dist"
 compatibility_date = "2026-10-01"
 
@@ -6,4 +6,4 @@ compatibility_date = "2026-10-01"
 # (Pages caps files at 25 MiB). functions/assets/[[path]].ts serves them at /assets/*.
 [[r2_buckets]]
 binding = "SCENES"
-bucket_name = "namma-space-scenes"
+bucket_name = "gausswalk-scenes"
