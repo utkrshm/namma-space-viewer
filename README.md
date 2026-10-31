@@ -72,6 +72,14 @@ uv run python -m tools.check_video_sync vyas-room  # → build/checks/vyas-room_
 The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
 `scene.sog` already exists. Delete it to rebuild.
 
+## Source files
+
+`sources/` (gitignored) holds symlinks to the original captures and full-size splats in
+`../namma-space-iitb`: `sources/videos/<id>.mp4` and `sources/splats/<id>.ply`. Coorg's
+PLY points at the reassembled copy in `build/cache/`, and its split parts are linked
+alongside. These are the inputs; the viewer only serves the converted files in
+`build/assets/`.
+
 ## Run locally
 
 ```sh
