@@ -5,19 +5,21 @@ A web viewer for the Gaussian-splat digital twins built by the
 shown next to the phone video it was reconstructed from, so you can judge how faithful the
 reconstruction is.
 
+- **Free fly (default):** each scene opens free-roaming, starting from the capture camera at
+  the scene's `start_t`. `W A S D` to move, `Q` / `E` for down / up, drag to look, `Shift`
+  for faster, mouse wheel to step forward or back.
 - **Follow capture:** the splat camera follows the solved pose of the frame the video is
   showing, with the capture's field of view and a portrait frame guide. Play, scrub or step
   pose by pose (`,` / `.`). **Compare** wipes the real video frame over the render.
-- **Free fly:** `W A S D` to move, `Q` / `E` for down / up, drag to look, `Shift` for
-  faster, mouse wheel to step forward or back. Any of these leaves Follow mode. `F`
-  switches back.
+  Any navigation input leaves Follow mode. `F` toggles between the two modes.
 - **Plan:** a top-down map of the splat with the capture path (dashed), the capture camera
   (amber) and you (teal, with your view cone). Click or drag on it to move there.
-- **Limitations:** a button at the top right of the 3D view opens a panel for the current
+- **Limitations (currently off):** a button at the top right of the 3D view opens a panel for the current
   scene. It explains, in plain language, what looks wrong (stretching, holes, reflections),
   why, and what would fix it, with "Show in video" links to each spot. It floats over the
   view, so the page stays one screen. Edit the text in `src/limitations/content.ts`. To
-  remove the panel, comment out the `void import("./limitations")…` line in `src/main.ts`.
+  switch it on or off, uncomment or comment the `void import("./limitations")…` line in
+  `src/main.ts`.
 - **Scene picker:** loads one of the four scenes. The URL hash (`#vyas-room`) links
   straight to a scene.
 

@@ -52,7 +52,7 @@ const state = {
   sceneId: "",
   meta: null as SceneMeta | null,
   track: null as CaptureTrack | null,
-  mode: "follow" as Mode,
+  mode: "free" as Mode,
   /** Media time of the frame the video element is showing (seconds). */
   frameTime: 0,
   capture: null as TrackSample | null,
@@ -162,7 +162,12 @@ async function openScene(id: string): Promise<void> {
   ui.scrub.max = String(meta.video.duration_s);
 
   void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url), poses);
-  setMode("follow");
+
+  // Start free-roaming from the capture camera at start_t, so the first view is a good one.
+  const start = state.track.sample(meta.start_t);
+  viewer.camera.position.copy(start.position);
+  viewer.camera.quaternion.copy(start.quaternion);
+  setMode("free");
 
   await viewer.load(sceneUrl(meta.id, meta.splat.url), meta.viewer_from_world, (progress) => {
     if (progress.phase === "download" && progress.total > 0) {
@@ -391,7 +396,7 @@ function showProgress(): void {
 
 // ── Optional components: comment a line out to remove that component ─────
 
-void import("./limitations").then(({ mountLimitations }) => mountLimitations(ui.viewport));
+// void import("./limitations").then(({ mountLimitations }) => mountLimitations(ui.viewport));
 
 async function start(): Promise<void> {
   trackFrames();
