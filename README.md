@@ -13,6 +13,11 @@ reconstruction is.
   switches back.
 - **Plan:** a top-down map of the splat with the capture path (dashed), the capture camera
   (amber) and you (teal, with your view cone). Click or drag on it to move there.
+- **Limitations:** a button at the top right of the 3D view opens a panel for the current
+  scene. It explains, in plain language, what looks wrong (stretching, holes, reflections),
+  why, and what would fix it, with "Show in video" links to each spot. It floats over the
+  view, so the page stays one screen. Edit the text in `src/limitations/content.ts`. To
+  remove the panel, comment out the `void import("./limitations")…` line in `src/main.ts`.
 - **Scene picker:** loads one of the four scenes. The URL hash (`#vyas-room`) links
   straight to a scene.
 
@@ -50,6 +55,7 @@ tools/            offline asset builder (Python, uv); reads ../namma-space-iitb,
 functions/        Cloudflare Pages Function serving R2 at /assets/*
 src/
   main.ts         page wiring: picker, loading, modes, video, HUD
+  limitations/    optional limitations / future-scope panel (content.ts holds the text)
   viewer.ts       three.js + Spark, one splat loaded at a time
   controls.ts     WASDQE + drag fly controls
   capture-track.ts  video time → interpolated capture camera

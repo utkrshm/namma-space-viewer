@@ -137,6 +137,10 @@ async function openScene(id: string): Promise<void> {
   ui.error.hidden = true;
   ui.sceneTitle.textContent = summary.title;
   document.title = `${summary.title} · Video → Digital twin`;
+  // Optional components (e.g. the limitations panel) follow the scene through this event.
+  document.body.dataset.scene = summary.id;
+  document.body.dataset.sceneTitle = summary.title;
+  window.dispatchEvent(new CustomEvent("scene:change", { detail: { id: summary.id, title: summary.title } }));
   showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
   state.track = null;
@@ -302,6 +306,14 @@ function stepPose(direction: -1 | 1): void {
   if (state.mode === "free") setMode("follow");
 }
 
+/** Jump to a capture moment and follow it (sent by optional components). */
+window.addEventListener("capture:goto", (event) => {
+  const { t } = (event as CustomEvent<{ t: number }>).detail;
+  ui.video.pause();
+  seek(t);
+  setMode("follow");
+});
+
 ui.video.addEventListener("play", () => ui.play.classList.add("playing"));
 ui.video.addEventListener("pause", () => ui.play.classList.remove("playing"));
 ui.play.addEventListener("click", togglePlay);
@@ -376,6 +388,10 @@ function showProgress(): void {
 }
 
 // ── Start ──────────────────────────────────────────────────────────────
+
+// ── Optional components: comment a line out to remove that component ─────
+
+void import("./limitations").then(({ mountLimitations }) => mountLimitations(ui.viewport));
 
 async function start(): Promise<void> {
   trackFrames();

@@ -1,0 +1,185 @@
+/* Floats over the top-right of the 3D view, so it never changes the page height. */
+
+.limits {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-height: calc(100% - 120px);
+  width: min(380px, calc(100% - 28px));
+  pointer-events: none;
+}
+
+.limits-button,
+.limits-panel {
+  pointer-events: auto;
+}
+
+.limits-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 13px 0 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 14, 17, 0.82);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 13px;
+  transition: background 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.limits-button:hover,
+.limits-button[aria-expanded="true"] {
+  background: rgba(23, 27, 32, 0.95);
+  border-color: rgba(244, 184, 96, 0.45);
+}
+
+.limits-button svg,
+.limits-close svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.limits-button svg {
+  color: var(--capture);
+}
+
+.limits-panel {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 0;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: rgb(17, 20, 24);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  animation: limits-in 180ms var(--ease);
+  overflow: hidden;
+}
+
+.limits-panel[hidden] {
+  display: none;
+}
+
+@keyframes limits-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.limits-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 14px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.limits-kicker {
+  color: var(--capture);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.limits-title {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.limits-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+
+.limits-close:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+}
+
+.limits-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px 16px;
+}
+
+.limits-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.limits-item h3,
+.limits-future h3 {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.limits-item p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.limits-item p + p {
+  margin-top: 6px;
+}
+
+.limits-why b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.limits-goto {
+  margin-top: 8px;
+  color: var(--capture);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.limits-goto:hover {
+  text-decoration: underline;
+}
+
+.limits-future {
+  padding-top: 12px;
+}
+
+.limits-future ul {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.limits-future li + li {
+  margin-top: 4px;
+}
+
+@media (max-width: 900px) {
+  .limits {
+    max-height: calc(100% - 80px);
+  }
+}
