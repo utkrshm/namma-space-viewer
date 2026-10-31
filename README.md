@@ -16,12 +16,19 @@ reconstruction is.
 - **Scene picker:** loads one of the four scenes. The URL hash (`#vyas-room`) links
   straight to a scene.
 
-| Scene | Splats | Splat download (SOG) | Source PLY | Video |
+| Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|
-| Vyas Room | 1.50M | 20.9 MB | 372 MB | 2:24 |
-| M-Block Room | 1.50M | 21 MB | 372 MB | 0:42 |
-| New Home | 2.50M | 30 MB | 620 MB | 7:41 |
-| Coorg BnB | 0.49M | 9.3 MB | 122 MB | 3:35 |
+| Vyas Room | 1.50M | 20.9 MB | 372 MB | 2:24, 36 MB |
+| M-Block Room | 1.50M | 21.9 MB | 372 MB | 0:42, 13 MB |
+| New Home | 2.50M | 30.6 MB | 619 MB | 7:41, ~120 MB |
+| Coorg BnB | 0.49M | 9.7 MB | 122 MB | 3:35, ~56 MB |
+
+All assets together are about 306 MB, well inside R2's free 10 GB.
+
+Sources (set in `tools/scenes.toml`): the measured `splat/` result of each spacegen run,
+not `fill/` or `blocks/merged`, since fidelity is what is being judged. Coorg uses the
+pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour), not
+`scene.splat`, which drops it.
 
 ## Stack
 
@@ -104,5 +111,27 @@ in Pages instead of `wrangler pages deploy` also works: use build command
   feel the same in every scene and no distances are shown in metres.
 - The capture video is the raw phone frame and the render uses the undistorted camera,
   so edges can differ by a few pixels in Compare mode.
-- Measured on an Intel Iris Xe (integrated) laptop GPU: 50–100 fps at 1600×900 with
-  1.5M splats.
+- Frame rate on an Intel Iris Xe (integrated) laptop GPU at 1600×900: 50–110 fps for the
+  1.5M-splat rooms, about 120 fps for Coorg (0.49M), and about 25 fps for New Home (2.5M).
+  A discrete GPU is comfortably faster.
+
+## Verification record (31 Oct 2026)
+
+- **Video timing:** `tools/check_video_sync.py` for all four scenes. At each of six
+  poses, the source frame and `capture.mp4` at that pose's `t` show the same moment.
+  This includes Coorg's variable-frame-rate video and New Home's 120 fps source.
+- **Render at pose:** headed Chromium on the Iris Xe, Follow capture with the Compare wipe
+  at 50 %, one pose per scene:
+  - Vyas, 1:10 and 1:40 (desk, wardrobe and bed)
+  - M-Block, 0:16 (wardrobe and door)
+  - New Home, 4:19 (living room to corridor)
+  - Coorg, 2:18 (sofa)
+
+  In all of these the render continues the video across the wipe line with no visible
+  offset in position, rotation or field of view.
+- **Pages Function:** `wrangler pages dev` with local R2. Returns 200 with
+  `Accept-Ranges`, 206 with the correct `Content-Range` for `bytes=a-b`, `bytes=-n` and
+  `bytes=a-`, 200 for HEAD, 404 for a missing key, and serves the app bundle from `/app/`.
+- **Not tested:** a real Cloudflare deployment (no account access), Safari and Firefox,
+  and touch input on a phone. The phone layout was only checked in a 390×844 viewport
+  screenshot.

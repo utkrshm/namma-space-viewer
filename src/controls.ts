@@ -10,6 +10,7 @@ const LOOK_SPEED = 0.0032; // radians per pixel
 const WHEEL_STEP = 0.0016; // camera heights per wheel delta unit
 const RESPONSE = 14; // higher = snappier velocity changes
 const MAX_PITCH = THREE.MathUtils.degToRad(88);
+const DRAG_THRESHOLD = 4; // pixels before a press counts as a look-drag (clicks stay clicks)
 
 const MOVE_KEYS: Record<string, [number, number, number]> = {
   KeyW: [0, 0, 1],
@@ -35,7 +36,7 @@ export class FlyControls {
   private readonly held = new Set<string>();
   private fast = false;
   private readonly velocity = new THREE.Vector3();
-  private dragging: { id: number; x: number; y: number } | null = null;
+  private dragging: { id: number; x: number; y: number; started: boolean } | null = null;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -108,9 +109,8 @@ export class FlyControls {
 
   private readonly pointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.dragging) return;
-    this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false };
     this.element.setPointerCapture(event.pointerId);
-    this.element.classList.add("dragging");
   };
 
   private readonly pointerMove = (event: PointerEvent): void => {
@@ -118,6 +118,11 @@ export class FlyControls {
     const dx = event.clientX - this.dragging.x;
     const dy = event.clientY - this.dragging.y;
     if (dx === 0 && dy === 0) return;
+    if (!this.dragging.started) {
+      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      this.dragging.started = true;
+      this.element.classList.add("dragging");
+    }
 
     this.dragging.x = event.clientX;
     this.dragging.y = event.clientY;

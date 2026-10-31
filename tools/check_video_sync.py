@@ -14,6 +14,7 @@ import json
 import subprocess
 import sys
 import tomllib
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
@@ -34,6 +35,23 @@ def frame_at(video, t: float) -> Image.Image:
     return Image.open(io.BytesIO(result.stdout)).convert("RGB")
 
 
+def find_image(folder: Path, name: str) -> Path | None:
+    """Source frame image of a pose, if the run kept one.
+
+    Names are either file names ("00273.jpg") or coorg frame ids ("coorg_bnb:<pts>", saved
+    as coorg_bnb_<pts>.jpg/.png in geometry_frames/ or appearance_frames/).
+    """
+    if ":" not in name:
+        path = folder / name
+        return path if path.exists() else None
+    stem = name.replace(":", "_")
+    for directory in (folder, *folder.parent.glob("*_frames")):
+        for suffix in (".jpg", ".png"):
+            if (directory / f"{stem}{suffix}").exists():
+                return directory / f"{stem}{suffix}"
+    return None
+
+
 def fit(image: Image.Image) -> Image.Image:
     width = round(image.width * TILE_HEIGHT / image.height)
     return image.resize((width, TILE_HEIGHT))
@@ -46,13 +64,11 @@ def main() -> int:
     root = (CONFIG.parent / config["source_root"]).resolve()
     frames = json.loads((OUT_ROOT / scene_id / "poses.json").read_text())["frames"]
 
-    picks = [frames[round(i * (len(frames) - 1) / (SAMPLES - 1))] for i in range(SAMPLES)]
+    folder = root / scene["frame_images"]
+    with_images = [(pose, image) for pose in frames if (image := find_image(folder, pose["name"]))]
+    picks = [with_images[round(i * (len(with_images) - 1) / (SAMPLES - 1))] for i in range(SAMPLES)]
     tiles = []
-    for pose in picks:
-        image_name = pose["name"] if ":" not in pose["name"] else pose["name"].replace(":", "_")
-        source = root / scene["frame_images"] / image_name
-        if not source.exists():
-            source = source.with_suffix(".png")
+    for pose, source in picks:
         left = fit(Image.open(source).convert("RGB"))
         right = fit(frame_at(OUT_ROOT / scene_id / "capture.mp4", pose["t"]))
         tile = Image.new("RGB", (left.width + right.width + 4, TILE_HEIGHT + 20), "white")

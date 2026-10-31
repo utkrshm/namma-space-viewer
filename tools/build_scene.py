@@ -339,7 +339,7 @@ def write_minimap(points: dict, matrix: np.ndarray, poses: list[dict], path: Pat
 
     size = hi - lo
     scale = MINIMAP_LONG_SIDE / size.max()
-    width, height = (int(math.ceil(v * scale)) for v in size)
+    width, height = (math.ceil(v * scale) for v in size)
     cols = np.clip(((plan[:, 0] - lo[0]) * scale).astype(int), 0, width - 1)
     rows = np.clip(((plan[:, 1] - lo[1]) * scale).astype(int), 0, height - 1)
     index = rows * width + cols
