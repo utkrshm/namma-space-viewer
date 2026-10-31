@@ -7,7 +7,7 @@
 // The current scene at mount time is read from document.body.dataset.scene/sceneTitle.
 
 import "./limitations.css";
-import { NOTES } from "./content";
+import { NOTES, OVERVIEW } from "./content";
 
 export interface SceneChangeDetail {
   id: string;
@@ -53,6 +53,14 @@ export function mountLimitations(container: HTMLElement): void {
 
     title.textContent = sceneTitle;
     body.replaceChildren();
+
+    const overview = document.createElement("section");
+    overview.className = "limits-overview";
+    overview.innerHTML = `<h3></h3><p></p><p class="limits-coverage"></p>`;
+    overview.querySelector("h3")!.textContent = OVERVIEW.title;
+    overview.querySelector("p")!.textContent = OVERVIEW.body;
+    overview.querySelector(".limits-coverage")!.textContent = notes.coverage;
+    body.append(overview);
 
     for (const item of notes.limitations) {
       const article = document.createElement("article");

@@ -123,6 +123,32 @@
   padding: 4px 16px 16px;
 }
 
+.limits-overview {
+  margin: 12px 0 4px;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(244, 184, 96, 0.22);
+  background: rgba(244, 184, 96, 0.06);
+}
+
+.limits-overview h3 {
+  margin: 0 0 4px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.limits-overview p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.limits-overview .limits-coverage {
+  margin-top: 8px;
+  color: var(--text);
+}
+
 .limits-item {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
