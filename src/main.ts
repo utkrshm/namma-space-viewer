@@ -10,6 +10,8 @@ import { Viewer } from "./viewer";
 
 type Mode = "follow" | "free";
 
+// Scene opened when the URL has no #<scene-id>.
+const DEFAULT_SCENE = "new-home";
 const FREE_FOV = 62;
 const FOV_RESPONSE = 6;
 
@@ -129,7 +131,8 @@ function showError(message: string): void {
 }
 
 async function openScene(id: string): Promise<void> {
-  const summary = state.scenes.find((s) => s.id === id) ?? state.scenes[0];
+  const summary =
+    state.scenes.find((s) => s.id === id) ?? state.scenes.find((s) => s.id === DEFAULT_SCENE) ?? state.scenes[0];
   if (!summary || summary.id === state.sceneId) return;
   const token = ++state.loadToken;
 

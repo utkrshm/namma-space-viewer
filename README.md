@@ -21,7 +21,7 @@ reconstruction is.
   switch it on or off, uncomment or comment the `void import("./limitations")…` line in
   `src/main.ts`.
 - **Scene picker:** loads one of the four scenes. The URL hash (`#vyas-room`) links
-  straight to a scene.
+  straight to a scene; with no hash the viewer opens Apartment 1 (`DEFAULT_SCENE` in `src/main.ts`).
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|
