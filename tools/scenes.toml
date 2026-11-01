@@ -10,30 +10,9 @@
 #   "frames_json" - join camera `name` with frames.json `name` → `timestamp_s`
 #   "pts_90k"     - camera `frame_id` is "<clip>:<pts>" with a 1/90000 time base
 
+# Scenes appear in the picker in this order.
+
 source_root = "../../namma-space-iitb"
-
-[[scene]]
-id = "vyas-room"
-title = "Hostel Room 1"
-ply = "outputs/vyas_room/spacegen_default_20261031/splat/scene.ply"
-cameras = "outputs/vyas_room/spacegen_default_20261031/splat/cameras.json"
-frames = "outputs/vyas_room/spacegen_default_20261031/frames/frames.json"
-frame_images = "outputs/vyas_room/spacegen_default_20261031/frames/images"
-timestamps = "frames_json"
-video = "videos/vyas room.mp4"
-start_t = 70.0
-
-[[scene]]
-id = "room-m-block"
-title = "Hostel Room 2"
-ply = "outputs/room_m_block/spacegen_default_20261031/splat/scene.ply"
-cameras = "outputs/room_m_block/spacegen_default_20261031/splat/cameras.json"
-frames = "outputs/room_m_block/spacegen_default_20261031/frames/frames.json"
-frame_images = "outputs/room_m_block/spacegen_default_20261031/frames/images"
-scene_frame = "outputs/room_m_block/spacegen_default_20261031/scene_frame.json"
-timestamps = "frames_json"
-video = "videos/room_m_block.mp4"
-start_t = 16.0
 
 [[scene]]
 id = "new-home"
@@ -57,3 +36,26 @@ frame_images = "outputs/coorg_bnb/preprocessing/geometry_frames"
 timestamps = "pts_90k"
 video = "videos/coorg_bnb.mp4"
 start_t = 137.8
+
+[[scene]]
+id = "room-m-block"
+title = "Hostel Room 1"
+ply = "outputs/room_m_block/spacegen_default_20261031/splat/scene.ply"
+cameras = "outputs/room_m_block/spacegen_default_20261031/splat/cameras.json"
+frames = "outputs/room_m_block/spacegen_default_20261031/frames/frames.json"
+frame_images = "outputs/room_m_block/spacegen_default_20261031/frames/images"
+scene_frame = "outputs/room_m_block/spacegen_default_20261031/scene_frame.json"
+timestamps = "frames_json"
+video = "videos/room_m_block.mp4"
+start_t = 16.0
+
+[[scene]]
+id = "vyas-room"
+title = "Hostel Room 2"
+ply = "outputs/vyas_room/spacegen_default_20261031/splat/scene.ply"
+cameras = "outputs/vyas_room/spacegen_default_20261031/splat/cameras.json"
+frames = "outputs/vyas_room/spacegen_default_20261031/frames/frames.json"
+frame_images = "outputs/vyas_room/spacegen_default_20261031/frames/images"
+timestamps = "frames_json"
+video = "videos/vyas room.mp4"
+start_t = 70.0
