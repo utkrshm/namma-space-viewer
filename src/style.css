@@ -230,12 +230,16 @@ body {
   width: 100%;
   height: 100%;
   display: block;
-  cursor: grab;
+  cursor: crosshair;
   touch-action: none;
 }
 
 .viewport > canvas.dragging {
   cursor: grabbing;
+}
+
+.viewport > canvas.mouse-look {
+  cursor: none;
 }
 
 /* Portrait capture frame, shown while following the capture camera. Everything outside it

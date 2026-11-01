@@ -1,4 +1,5 @@
-// First-person fly controls: WASD move in the horizontal plane, E/Q up/down, drag to look,
+// First-person fly controls: WASD move in the horizontal plane, E/Q up/down, mouse to look
+// (click the view to capture the mouse, Esc to release it; touch and pen drag to look),
 // wheel to step forward/back, Shift for faster movement. Speeds are in camera heights per
 // second (one camera height ≈ 1.5 m).
 
@@ -6,7 +7,8 @@ import * as THREE from "three";
 
 const MOVE_SPEED = 1.3;
 const FAST_MULTIPLIER = 3;
-const LOOK_SPEED = 0.0032; // radians per pixel
+const LOOK_SPEED = 0.0032; // radians per pixel of touch/pen drag
+const MOUSE_LOOK_SPEED = 0.0022; // radians per pixel of captured mouse movement
 const WHEEL_STEP = 0.0016; // camera heights per wheel delta unit
 const RESPONSE = 14; // higher = snappier velocity changes
 const MAX_PITCH = THREE.MathUtils.degToRad(88);
@@ -50,6 +52,10 @@ export class FlyControls {
     window.addEventListener("keydown", this.keyDown);
     window.addEventListener("keyup", this.keyUp);
     window.addEventListener("blur", () => this.held.clear());
+    document.addEventListener("mousemove", this.mouseLook);
+    document.addEventListener("pointerlockchange", () => {
+      this.element.classList.toggle("mouse-look", this.mouseCaptured);
+    });
   }
 
   /** Take yaw/pitch from the camera's current orientation (roll is dropped). */
@@ -88,6 +94,19 @@ export class FlyControls {
     this.camera.position.addScaledVector(this.velocity, deltaTime);
   }
 
+  private get mouseCaptured(): boolean {
+    return document.pointerLockElement === this.element;
+  }
+
+  private look(dx: number, dy: number, speed: number): void {
+    this.onInput();
+    if (!this.enabled) return;
+
+    this.yaw -= dx * speed;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * speed, -MAX_PITCH, MAX_PITCH);
+    this.applyOrientation();
+  }
+
   private applyOrientation(): void {
     this.camera.quaternion.setFromEuler(new THREE.Euler(this.pitch, this.yaw, 0, "YXZ"));
   }
@@ -107,8 +126,18 @@ export class FlyControls {
     this.held.delete(event.code);
   };
 
+  private readonly mouseLook = (event: MouseEvent): void => {
+    if (!this.mouseCaptured || (event.movementX === 0 && event.movementY === 0)) return;
+    this.look(event.movementX, event.movementY, MOUSE_LOOK_SPEED);
+  };
+
   private readonly pointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.dragging) return;
+    // A mouse click captures the mouse for looking around; touch and pen drag instead.
+    if (event.pointerType === "mouse") {
+      if (!this.mouseCaptured) void this.element.requestPointerLock();
+      return;
+    }
     this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false };
     this.element.setPointerCapture(event.pointerId);
   };
@@ -126,12 +155,7 @@ export class FlyControls {
 
     this.dragging.x = event.clientX;
     this.dragging.y = event.clientY;
-    this.onInput();
-    if (!this.enabled) return;
-
-    this.yaw -= dx * LOOK_SPEED;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * LOOK_SPEED, -MAX_PITCH, MAX_PITCH);
-    this.applyOrientation();
+    this.look(dx, dy, LOOK_SPEED);
   };
 
   private readonly pointerUp = (event: PointerEvent): void => {

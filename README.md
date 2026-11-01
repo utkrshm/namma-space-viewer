@@ -6,8 +6,10 @@ shown next to the phone video it was reconstructed from, so you can judge how fa
 reconstruction is.
 
 - **Free fly (default):** each scene opens free-roaming, starting from the capture camera at
-  the scene's `start_t`. `W A S D` to move, `Q` / `E` for down / up, drag to look, `Shift`
-  for faster, mouse wheel to step forward or back.
+  the scene's `start_t`. `W A S D` to move, `Q` / `E` for down / up, `Shift` for faster,
+  mouse wheel to step forward or back. Click the 3D view once to capture the mouse, then
+  move it to look around without holding a button (the cursor is hidden); `Esc` gives the
+  cursor back. On touch screens, drag to look.
 - **Follow capture:** the splat camera follows the solved pose of the frame the video is
   showing, with the capture's field of view and a portrait frame guide. Play, scrub or step
   pose by pose (`,` / `.`). **Compare** wipes the real video frame over the render.
@@ -59,7 +61,7 @@ src/
   main.ts         page wiring: picker, loading, modes, video, HUD
   limitations/    optional limitations / future-scope panel (content.ts holds the text)
   viewer.ts       three.js + Spark, one splat loaded at a time
-  controls.ts     WASDQE + drag fly controls
+  controls.ts     WASDQE + mouse-look fly controls (pointer lock; drag on touch)
   capture-track.ts  video time → interpolated capture camera
   minimap.ts      plan view, markers, click to move
   assets.ts       asset types and loaders (contract: docs/ASSETS.md)
