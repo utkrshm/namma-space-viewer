@@ -1,6 +1,6 @@
-// First-person fly controls: WASD move in the horizontal plane, E/Q up/down, mouse to look
-// (click the view to capture the mouse, Esc to release it; touch and pen drag to look),
-// wheel to step forward/back, Shift for faster movement. Speeds are in camera heights per
+// First-person fly controls: WASD move in the horizontal plane, E/Q up/down, arrow keys turn
+// left/right and look up/down, mouse to look (click the view to capture the mouse, Esc to
+// release it; touch and pen drag to look), wheel to step forward/back, Shift for faster movement. Speeds are in camera heights per
 // second (one camera height ≈ 1.5 m).
 
 import * as THREE from "three";
@@ -10,6 +10,7 @@ const MOVE_SPEED = 1.3;
 const FAST_MULTIPLIER = 3;
 const LOOK_SPEED = 0.0032; // radians per pixel of touch/pen drag
 const MOUSE_LOOK_SPEED = 0.0022; // radians per pixel of captured mouse movement
+const KEY_TURN_SPEED = THREE.MathUtils.degToRad(90); // radians per second while an arrow is held
 const WHEEL_STEP = 0.0016; // camera heights per wheel delta unit
 const RESPONSE = 14; // higher = snappier velocity changes
 const MAX_PITCH = THREE.MathUtils.degToRad(88);
@@ -17,15 +18,19 @@ const DRAG_THRESHOLD = 4; // pixels before a press counts as a look-drag (clicks
 
 const MOVE_KEYS: Record<string, [number, number, number]> = {
   KeyW: [0, 0, 1],
-  ArrowUp: [0, 0, 1],
   KeyS: [0, 0, -1],
-  ArrowDown: [0, 0, -1],
   KeyA: [-1, 0, 0],
-  ArrowLeft: [-1, 0, 0],
   KeyD: [1, 0, 0],
-  ArrowRight: [1, 0, 0],
   KeyE: [0, 1, 0],
   KeyQ: [0, -1, 0],
+};
+
+// [turn right, look up] per key, scaled by KEY_TURN_SPEED.
+const TURN_KEYS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, 1],
+  ArrowDown: [0, -1],
 };
 
 export class FlyControls {
@@ -77,6 +82,22 @@ export class FlyControls {
   update(deltaTime: number): void {
     if (!this.enabled) return;
 
+    let turn = 0;
+    let tilt = 0;
+    for (const code of this.held) {
+      const keys = TURN_KEYS[code];
+      if (keys) {
+        turn += keys[0];
+        tilt += keys[1];
+      }
+    }
+    if (turn !== 0 || tilt !== 0) {
+      const step = KEY_TURN_SPEED * deltaTime;
+      this.yaw -= turn * step;
+      this.pitch = THREE.MathUtils.clamp(this.pitch + tilt * step, -MAX_PITCH, MAX_PITCH);
+      this.applyOrientation();
+    }
+
     const input = new THREE.Vector3();
     for (const code of this.held) {
       const move = MOVE_KEYS[code];
@@ -124,7 +145,7 @@ export class FlyControls {
   private readonly keyDown = (event: KeyboardEvent): void => {
     if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return;
     this.fast = event.shiftKey;
-    if (!(event.code in MOVE_KEYS)) return;
+    if (!(event.code in MOVE_KEYS) && !(event.code in TURN_KEYS)) return;
 
     event.preventDefault();
     if (!this.held.has(event.code)) this.onInput();
