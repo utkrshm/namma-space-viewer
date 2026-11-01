@@ -7,6 +7,7 @@ import { CaptureTrack, type TrackSample } from "./capture-track";
 import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
 import { Viewer } from "./viewer";
+import { WalkableArea } from "./walkable";
 
 type Mode = "follow" | "free";
 
@@ -146,6 +147,7 @@ async function openScene(id: string): Promise<void> {
   window.dispatchEvent(new CustomEvent("scene:change", { detail: { id: summary.id, title: summary.title } }));
   showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
+  controls.area = null;
   state.track = null;
   state.capture = null;
 
@@ -165,6 +167,13 @@ async function openScene(id: string): Promise<void> {
   ui.scrub.max = String(meta.video.duration_s);
 
   void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url), poses);
+  // Until the outline arrives the camera is unconstrained; it starts inside anyway.
+  void WalkableArea.load(meta.walkable, sceneUrl(meta.id, meta.walkable.url)).then(
+    (area) => {
+      if (token === state.loadToken) controls.area = area;
+    },
+    (error: unknown) => console.warn("building outline unavailable; free fly is unconstrained", error),
+  );
 
   // Start free-roaming from the capture camera at start_t, so the first view is a good one.
   const start = state.track.sample(meta.start_t);
@@ -216,8 +225,9 @@ ui.modeFree.addEventListener("click", () => setMode("free"));
 
 minimap.onTeleport = (x, z) => {
   if (state.mode === "follow") setMode("free");
-  viewer.camera.position.x = x;
-  viewer.camera.position.z = z;
+  const spot = controls.area ? controls.area.nearest(x, z) : { x, z };
+  viewer.camera.position.x = spot.x;
+  viewer.camera.position.z = spot.z;
   if (viewer.camera.position.y < 0.3 || viewer.camera.position.y > 1.6) viewer.camera.position.y = 1;
 };
 

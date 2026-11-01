@@ -10,6 +10,10 @@ reconstruction is.
   mouse wheel to step forward or back. Click the 3D view once to capture the mouse, then
   move it to look around without holding a button (the cursor is hidden); `Esc` gives the
   cursor back. On touch screens, drag to look.
+- **Boundary:** free fly stays inside the building's outer walls and between floor and
+  ceiling. Interior walls, doorways and furniture do not block it; moving into an outer
+  wall slides along it. The outline is built per scene by `tools/walkable.py`
+  (`walkable.png`); clicking the minimap outside it jumps to the nearest point inside.
 - **Follow capture:** the splat camera follows the solved pose of the frame the video is
   showing, with the capture's field of view and a portrait frame guide. Play, scrub or step
   pose by pose (`,` / `.`). **Compare** wipes the real video frame over the render.
@@ -54,6 +58,7 @@ pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour)
 tools/            offline asset builder (Python, uv); reads ../namma-space-iitb, never writes it
   scenes.toml     which run/PLY/cameras/video makes each scene
   build_scene.py  PLY → SOG, poses → viewer space, minimap, web video, meta.json
+  walkable.py     building outline (outer walls) that bounds free fly
   check_video_sync.py  contact sheet: source frame vs web video at each pose time
   upload_r2.sh    build/assets → R2
 functions/        Cloudflare Pages Function serving R2 at /assets/*
@@ -62,6 +67,7 @@ src/
   limitations/    optional limitations / future-scope panel (content.ts holds the text)
   viewer.ts       three.js + Spark, one splat loaded at a time
   controls.ts     WASDQE + mouse-look fly controls (pointer lock; drag on touch)
+  walkable.ts     keeps free fly inside the building's outer walls
   capture-track.ts  video time → interpolated capture camera
   minimap.ts      plan view, markers, click to move
   assets.ts       asset types and loaders (contract: docs/ASSETS.md)

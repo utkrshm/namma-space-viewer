@@ -7,6 +7,7 @@ to build/assets/<id>/ (the same layout as the R2 bucket, served at /assets/<id>/
     capture.mp4   the source video, re-encoded for the web on the source timeline
     poster.jpg    one capture frame, for the scene picker
     minimap.png   top-down plan of the splat (RGBA), bounds in meta.json
+    walkable.png  where free fly may go: inside the building's outer walls (tools/walkable.py)
     poses.json    capture camera poses in viewer coordinates, sorted by video time
     meta.json     everything the viewer needs to place the above (see docs/ASSETS.md)
 
@@ -41,6 +42,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageFilter
+
+from tools.walkable import write_walkable
 
 REPO = Path(__file__).resolve().parent.parent
 CONFIG = REPO / "tools" / "scenes.toml"
@@ -461,6 +464,15 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
 
     minimap = write_minimap(points, matrix, camera_poses, out / "minimap.png")
     bounds = scene_bounds(points, matrix)
+    walkable = write_walkable(
+        points["xyz"] @ matrix[:3, :3].T + matrix[:3, 3],
+        points["opacity"],
+        camera_poses,
+        minimap,
+        bounds["max"][1],
+        out / "walkable.png",
+    )
+    print(f"[{scene['id']}] walkable: {walkable['share']:.0%} of the plan")
     (out / "poses.json").write_text(
         json.dumps(
             {
@@ -502,6 +514,7 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "start_t": float(scene.get("start_t", camera_poses[0]["t"])),
         "minimap": minimap,
         "bounds": bounds,
+        "walkable": walkable,
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     return meta

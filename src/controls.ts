@@ -4,6 +4,7 @@
 // second (one camera height ≈ 1.5 m).
 
 import * as THREE from "three";
+import type { WalkableArea } from "./walkable";
 
 const MOVE_SPEED = 1.3;
 const FAST_MULTIPLIER = 3;
@@ -32,6 +33,8 @@ export class FlyControls {
   enabled = true;
   /** Called on any navigation input, before it is applied. */
   onInput: () => void = () => {};
+  /** Where the camera may go; null lets it fly anywhere. */
+  area: WalkableArea | null = null;
 
   private yaw = 0;
   private pitch = 0;
@@ -91,7 +94,14 @@ export class FlyControls {
       .multiplyScalar(speed);
 
     this.velocity.lerp(target, 1 - Math.exp(-RESPONSE * deltaTime));
-    this.camera.position.addScaledVector(this.velocity, deltaTime);
+    this.moveBy(this.velocity.clone().multiplyScalar(deltaTime));
+  }
+
+  private moveBy(offset: THREE.Vector3): void {
+    if (offset.lengthSq() === 0) return;
+    const target = this.camera.position.clone().add(offset);
+    if (this.area) this.area.move(this.camera.position, target);
+    else this.camera.position.copy(target);
   }
 
   private get mouseCaptured(): boolean {
@@ -171,7 +181,7 @@ export class FlyControls {
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
     const step = THREE.MathUtils.clamp(-event.deltaY * WHEEL_STEP, -0.5, 0.5);
-    this.camera.position.addScaledVector(forward, step);
+    this.moveBy(forward.multiplyScalar(step));
   };
 }
 

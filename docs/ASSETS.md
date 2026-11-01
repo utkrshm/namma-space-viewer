@@ -12,6 +12,7 @@ assets/
   <id>/scene.sog             Gaussian splat (PlayCanvas SOG, all SH bands)
   <id>/capture.mp4           capture video for the web
   <id>/minimap.png           top-down plan
+  <id>/walkable.png          where free fly may go (white): inside the building's outer walls
   <id>/poster.jpg            one capture frame (picker thumbnail, loader backdrop)
 ```
 
@@ -44,6 +45,7 @@ assets/
 | `start_t` | video time (s) the viewer opens on (`start_t` in `tools/scenes.toml`, else the first pose) |
 | `minimap` | `url`, pixel `width`/`height`, and the viewer-space `x` and `z` ranges the image spans. Image right = +x, image down = +z. |
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
+| `walkable` | `url`, pixel `width`/`height`, viewer-space `x` and `z` ranges (same orientation as the minimap), allowed camera height range `y`, and `share` (allowed fraction of the grid). Built by `tools/walkable.py`. |
 | `scene_frame_source` | where up/floor came from |
 
 ## `poses.json`

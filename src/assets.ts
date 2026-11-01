@@ -30,6 +30,19 @@ export interface SceneMeta {
   /** Top-down plan. Image right = +x, image down = +z, spanning the given ranges. */
   minimap: { url: string; width: number; height: number; x: [number, number]; z: [number, number] };
   bounds: { min: [number, number, number]; max: [number, number, number] };
+  /**
+   * Where free fly may go (white cells of the image): inside the building's outer walls.
+   * Same orientation as the minimap; `y` is the allowed camera height range.
+   */
+  walkable: {
+    url: string;
+    width: number;
+    height: number;
+    x: [number, number];
+    z: [number, number];
+    y: [number, number];
+    share: number;
+  };
 }
 
 export interface CapturePose {
