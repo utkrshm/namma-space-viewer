@@ -2,7 +2,7 @@
 # Upload build/assets/ to the R2 bucket that functions/assets/[[path]].ts serves.
 #
 #   npm run assets:upload                 # every file
-#   npm run assets:upload -- vyas-room    # one scene (plus index.json)
+#   npm run assets:upload -- hostel-1    # one scene (plus index.json)
 #
 # Needs `npx wrangler login` once. The bucket name comes from wrangler.toml.
 set -euo pipefail

@@ -15,7 +15,7 @@
 source_root = "../../namma-space-iitb"
 
 [[scene]]
-id = "new-home"
+id = "apartment-1"
 title = "Apartment 1"
 ply = "outputs/new_home_outputs/new_home/splat/scene.ply"
 cameras = "outputs/new_home_outputs/new_home/splat/cameras.json"
@@ -27,7 +27,7 @@ video = "videos/new home.mp4"
 start_t = 258.9
 
 [[scene]]
-id = "coorg-bnb"
+id = "apartment-2"
 title = "Apartment 2"
 # Reassembled from results/coorg_bnb/scene_ply_parts (sha256 checked) by the builder.
 ply_parts = "results/coorg_bnb/scene_ply_parts"
@@ -38,7 +38,7 @@ video = "videos/coorg_bnb.mp4"
 start_t = 137.8
 
 [[scene]]
-id = "room-m-block"
+id = "hostel-1"
 title = "Hostel Room 1"
 ply = "outputs/room_m_block/spacegen_default_20261031/splat/scene.ply"
 cameras = "outputs/room_m_block/spacegen_default_20261031/splat/cameras.json"
@@ -50,7 +50,7 @@ video = "videos/room_m_block.mp4"
 start_t = 16.0
 
 [[scene]]
-id = "vyas-room"
+id = "hostel-2"
 title = "Hostel Room 2"
 ply = "outputs/vyas_room/spacegen_default_20261031/splat/scene.ply"
 cameras = "outputs/vyas_room/spacegen_default_20261031/splat/cameras.json"

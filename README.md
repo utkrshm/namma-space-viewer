@@ -20,20 +20,20 @@ reconstruction is.
   view, so the page stays one screen. Edit the text in `src/limitations/content.ts`. To
   switch it on or off, uncomment or comment the `void import("./limitations")…` line in
   `src/main.ts`.
-- **Scene picker:** loads one of the four scenes. The URL hash (`#vyas-room`) links
+- **Scene picker:** loads one of the four scenes. The URL hash (`#hostel-1`) links
   straight to a scene; with no hash the viewer opens Apartment 1 (`DEFAULT_SCENE` in `src/main.ts`).
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|
-| Apartment 1 (New Home) | 2.50M | 30.6 MB | 619 MB | 7:41, ~120 MB |
-| Apartment 2 (Coorg) | 0.49M | 9.7 MB | 122 MB | 3:35, ~56 MB |
-| Hostel Room 1 (M-Block) | 1.50M | 21.9 MB | 372 MB | 0:42, 13 MB |
-| Hostel Room 2 (Vyas) | 1.50M | 20.9 MB | 372 MB | 2:24, 36 MB |
+| Apartment 1 | 2.50M | 30.6 MB | 619 MB | 7:41, ~120 MB |
+| Apartment 2 | 0.49M | 9.7 MB | 122 MB | 3:35, ~56 MB |
+| Hostel Room 1 | 1.50M | 21.9 MB | 372 MB | 0:42, 13 MB |
+| Hostel Room 2 | 1.50M | 20.9 MB | 372 MB | 2:24, 36 MB |
 
 All assets together are about 306 MB, well inside R2's free 10 GB.
 
 Sources (set in `tools/scenes.toml`): the measured `splat/` result of each spacegen run,
-not `fill/` or `blocks/merged`, since fidelity is what is being judged. Coorg uses the
+not `fill/` or `blocks/merged`, since fidelity is what is being judged. Apartment 2 uses the
 pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour), not
 `scene.splat`, which drops it.
 
@@ -73,8 +73,8 @@ Needs `uv`, `node`, `ffmpeg`, and the `namma-space-iitb` checkout next to this r
 npm install
 uv sync
 uv run python -m tools.build_scene                 # all scenes → build/assets/
-uv run python -m tools.build_scene vyas-room       # one scene
-uv run python -m tools.check_video_sync vyas-room  # → build/checks/vyas-room_video_sync.jpg
+uv run python -m tools.build_scene hostel-1       # one scene
+uv run python -m tools.check_video_sync hostel-1  # → build/checks/hostel-1_video_sync.jpg
 ```
 
 The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
@@ -83,7 +83,7 @@ The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
 ## Source files
 
 `sources/` (gitignored) holds symlinks to the original captures and full-size splats in
-`../namma-space-iitb`: `sources/videos/<id>.mp4` and `sources/splats/<id>.ply`. Coorg's
+`../namma-space-iitb`: `sources/videos/<id>.mp4` and `sources/splats/<id>.ply`. Apartment 2's
 PLY points at the reassembled copy in `build/cache/`, and its split parts are linked
 alongside. These are the inputs; the viewer only serves the converted files in
 `build/assets/`.
@@ -107,7 +107,7 @@ npx wrangler pages project create gausswalk --production-branch main
 Then, and again whenever the assets change:
 
 ```sh
-npm run assets:upload                # or: npm run assets:upload -- vyas-room
+npm run assets:upload                # or: npm run assets:upload -- hostel-1
 npm run build && npx wrangler pages deploy dist
 ```
 
@@ -128,34 +128,34 @@ in Pages instead of `wrangler pages deploy` also works: use build command
   feel the same in every scene and no distances are shown in metres.
 - The capture video is the raw phone frame and the render uses the undistorted camera,
   so edges can differ by a few pixels in Compare mode.
-- Loading over a 25 Mbps link (Chromium network throttling): New Home cold start 14 s,
-  switching to Vyas 9 s. Both are close to the splat's raw download time. The video
+- Loading over a 25 Mbps link (Chromium network throttling): Apartment 1 cold start 14 s,
+  switching to Hostel Room 2 in 9 s. Both are close to the splat's raw download time. The video
   fetches only its header until the splat has loaded, then buffers.
 - Each scene opens at `start_t` (a pose chosen to show the room well), in Follow capture.
 - Frame rate on an Intel Iris Xe (integrated) laptop GPU at 1600×900: 50–110 fps for the
-  1.5M-splat rooms, about 120 fps for Coorg (0.49M), and about 25 fps for New Home (2.5M).
+  1.5M-splat rooms, about 120 fps for Apartment 2 (0.49M), and about 25 fps for Apartment 1 (2.5M).
   A discrete GPU is comfortably faster.
 
 ## Verification record (31 Oct 2026)
 
 - **Video timing:** `tools/check_video_sync.py` for all four scenes. At each of six
   poses, the source frame and `capture.mp4` at that pose's `t` show the same moment.
-  This includes Coorg's variable-frame-rate video and New Home's 120 fps source.
+  This includes Apartment 2's variable-frame-rate video and Apartment 1's 120 fps source.
 - **Render at pose:** headed Chromium on the Iris Xe, Follow capture with the Compare wipe
   at 50 %, one pose per scene:
-  - Vyas, 1:10 and 1:40 (desk, wardrobe and bed)
-  - M-Block, 0:16 (wardrobe and door)
-  - New Home, 4:19 (living room to corridor)
-  - Coorg, 2:18 (sofa)
+  - Hostel Room 2, 1:10 and 1:40 (desk, wardrobe and bed)
+  - Hostel Room 1, 0:16 (wardrobe and door)
+  - Apartment 1, 4:19 (living room to corridor)
+  - Apartment 2, 2:18 (sofa)
 
   In all of these the render continues the video across the wipe line with no visible
   offset in position, rotation or field of view.
 - **Pages Function:** `wrangler pages dev` with local R2. Returns 200 with
   `Accept-Ranges`, 206 with the correct `Content-Range` for `bytes=a-b`, `bytes=-n` and
   `bytes=a-`, 200 for HEAD, 404 for a missing key, and serves the app bundle from `/app/`.
-- **Scene switching:** Vyas → New Home → Coorg → Vyas in one session through the picker.
+- **Scene switching:** Hostel Room 2 → Apartment 1 → Apartment 2 → Hostel Room 2 in one session through the picker.
   Each switch resets the render, plan, video and Follow mode. JS heap and frame rate
-  return to their earlier values after leaving New Home (Vyas 79 fps before, 80 after).
+  return to their earlier values after leaving Apartment 1 (Hostel Room 2 79 fps before, 80 after).
 - **Not tested:** a real Cloudflare deployment (no account access), Safari and Firefox,
   and touch input on a phone. The phone layout was only checked in a 390×844 viewport
   screenshot.

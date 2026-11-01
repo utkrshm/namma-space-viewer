@@ -24,7 +24,7 @@ Coordinate frames
 
 Usage:
     uv run python -m tools.build_scene                 # all scenes
-    uv run python -m tools.build_scene vyas-room       # one scene
+    uv run python -m tools.build_scene hostel-1       # one scene
     uv run python -m tools.build_scene --skip-video    # reuse existing capture.mp4
 """
 
@@ -156,9 +156,11 @@ def load_poses(scene: dict, root: Path) -> list[dict]:
             t = time_of[name]
             image = name
         else:
-            name = cam["frame_id"]
-            t = int(name.rsplit(":", 1)[1]) / 90000.0
-            image = name.replace(":", "_") + ".png"
+            # Publish only the pts: the clip prefix of frame_id names the source capture.
+            pts = cam["frame_id"].rsplit(":", 1)[1]
+            name = pts
+            t = int(pts) / 90000.0
+            image = cam["frame_id"].replace(":", "_") + ".png"
         poses.append(
             {
                 "name": name,
@@ -229,7 +231,7 @@ def load_scene_frame(scene: dict, root: Path, poses: list[dict], points: dict) -
             "rotation": np.array(value["rotation"]),
             "origin": np.array(value["origin"]),
             "camera_height": float(value["camera_height"]),
-            "source": scene["scene_frame"],
+            "source": "scene_frame.json from the reconstruction run",
         }
     else:
         frame = estimate_scene_frame(poses, points)
@@ -492,7 +494,6 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
             "url": "scene.sog",
             "bytes": (out / "scene.sog").stat().st_size,
             "count": points["count"],
-            "source_ply": str(scene.get("ply", scene.get("ply_parts"))),
             "source_ply_bytes": ply.stat().st_size,
         },
         "video": {"url": "capture.mp4", "bytes": video.stat().st_size, **video_info},

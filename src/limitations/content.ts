@@ -41,7 +41,7 @@ const SHARED_FUTURE = {
 };
 
 export const NOTES: Record<string, SceneNotes> = {
-  "vyas-room": {
+  "hostel-2": {
     coverage:
       "This capture is essentially one straight walk down the room (about 9 × 2 m), so most objects were seen from one side only.",
     limitations: [
@@ -66,7 +66,7 @@ export const NOTES: Record<string, SceneNotes> = {
     future: [SHARED_FUTURE.arcs, SHARED_FUTURE.coverage, SHARED_FUTURE.prior, "Detect mirrors and treat them as flat, shiny surfaces instead of openings.", SHARED_FUTURE.fill],
   },
 
-  "room-m-block": {
+  "hostel-1": {
     coverage:
       "For this 42-second capture the phone stayed within about one square metre and mostly turned on the spot. Turning in place shows what is around you, but gives almost no sense of how far away it is.",
     limitations: [
@@ -90,7 +90,7 @@ export const NOTES: Record<string, SceneNotes> = {
     ],
   },
 
-  "new-home": {
+  "apartment-1": {
     coverage:
       "The phone stayed within a band about 15 cm high and always tilted 10–30° downward, so nothing was seen from above, from below, or looking up.",
     limitations: [
@@ -121,7 +121,7 @@ export const NOTES: Record<string, SceneNotes> = {
     ],
   },
 
-  "coorg-bnb": {
+  "apartment-2": {
     coverage:
       "This is the most varied of the four captures: the phone moved between about 1.1 and 1.8 m high and tilted both up and down. Even so, each piece of furniture was filmed from close by and from one or two sides.",
     limitations: [

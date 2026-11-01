@@ -38,7 +38,7 @@ assets/
 | Field | Meaning |
 |---|---|
 | `viewer_from_world` | 16 numbers, row-major (see above) |
-| `splat` | `url`, `bytes`, `count`, `source_ply`, `source_ply_bytes` |
+| `splat` | `url`, `bytes`, `count`, `source_ply_bytes` |
 | `video` | `url`, `bytes`, `width`, `height`, `fps`, `duration_s` of `capture.mp4` |
 | `poses` | `url`, `count` |
 | `start_t` | video time (s) the viewer opens on (`start_t` in `tools/scenes.toml`, else the first pose) |
@@ -53,7 +53,7 @@ assets/
 | Field | Meaning |
 |---|---|
 | `t` | time in `capture.mp4` (and in the source video), seconds |
-| `name` | source frame name (`00273.jpg`, or `coorg_bnb:<pts>`) |
+| `name` | source frame name (`00273.jpg`), or the bare pts for pts-timed clips |
 | `p` | camera position, viewer space |
 | `q` | camera orientation quaternion `(x, y, z, w)` in three.js camera axes (x right, y up, looking down −z) |
 | `fov` | vertical field of view of the undistorted capture frame, degrees: `2·atan(H / 2fy)` |

@@ -4,7 +4,7 @@ Writes build/checks/<id>_video_sync.jpg: pairs of (source frame | web capture.mp
 pose's `t`) for a few poses spread over the capture. If the timeline was kept, each pair
 shows the same moment.
 
-    uv run python -m tools.check_video_sync vyas-room
+    uv run python -m tools.check_video_sync hostel-1
 """
 
 from __future__ import annotations
@@ -38,17 +38,17 @@ def frame_at(video, t: float) -> Image.Image:
 def find_image(folder: Path, name: str) -> Path | None:
     """Source frame image of a pose, if the run kept one.
 
-    Names are either file names ("00273.jpg") or coorg frame ids ("coorg_bnb:<pts>", saved
-    as coorg_bnb_<pts>.jpg/.png in geometry_frames/ or appearance_frames/).
+    Names are either file names ("00273.jpg") or bare pts values ("1234567") for clips
+    whose frames are saved as <clip>_<pts>.jpg/.png in geometry_frames/ or appearance_frames/.
     """
-    if ":" not in name:
+    if not name.isdigit():
         path = folder / name
         return path if path.exists() else None
-    stem = name.replace(":", "_")
     for directory in (folder, *folder.parent.glob("*_frames")):
         for suffix in (".jpg", ".png"):
-            if (directory / f"{stem}{suffix}").exists():
-                return directory / f"{stem}{suffix}"
+            matches = sorted(directory.glob(f"*_{name}{suffix}"))
+            if matches:
+                return matches[0]
     return None
 
 
