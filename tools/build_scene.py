@@ -27,6 +27,7 @@ Usage:
     uv run python -m tools.build_scene                 # all scenes
     uv run python -m tools.build_scene hostel-1       # one scene
     uv run python -m tools.build_scene --skip-video    # reuse existing capture.mp4
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml new-home-r2
 """
 
 from __future__ import annotations
@@ -46,7 +47,8 @@ from PIL import Image, ImageFilter
 from tools.walkable import write_walkable
 
 REPO = Path(__file__).resolve().parent.parent
-CONFIG = REPO / "tools" / "scenes.toml"
+TOOLS = REPO / "tools"
+CONFIG = TOOLS / "scenes.toml"
 OUT_ROOT = REPO / "build" / "assets"
 CACHE = REPO / "build" / "cache"
 
@@ -392,6 +394,10 @@ def write_sog(ply: Path, out: Path) -> None:
 
 
 def probe_video(path: Path) -> dict:
+    if not shutil.which("ffprobe"):
+        from tools import video_av  # PyAV fallback, see tools/video_av.py
+
+        return video_av.probe(path)
     result = subprocess.run(
         [
             "ffprobe", "-v", "error", "-select_streams", "v:0",
@@ -418,6 +424,11 @@ def write_video(source: Path, out: Path) -> None:
     source video is the same moment in this file. Short keyframe intervals make scrubbing
     and pose-synced seeking fast.
     """
+    if not shutil.which("ffmpeg"):
+        from tools import video_av  # PyAV fallback, see tools/video_av.py
+
+        video_av.write_video(source, out, VIDEO_LONG_SIDE)
+        return
     long_side = VIDEO_LONG_SIDE
     scale = f"scale='if(gt(iw,ih),{long_side},-2)':'if(gt(iw,ih),-2,{long_side})'"
     subprocess.run(
@@ -434,6 +445,11 @@ def write_video(source: Path, out: Path) -> None:
 
 
 def write_poster(video: Path, t: float, out: Path) -> None:
+    if not shutil.which("ffmpeg"):
+        from tools import video_av  # PyAV fallback, see tools/video_av.py
+
+        video_av.write_poster(video, t, out)
+        return
     subprocess.run(
         [
             "ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(video),
@@ -520,9 +536,11 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     return meta
 
 
-def write_index(config: dict) -> None:
+def write_index() -> None:
+    """index.json lists every scene of every tools/scenes*.toml whose meta.json is built."""
     scenes = []
-    for scene in config["scene"]:
+    configs = [tomllib.loads(path.read_text()) for path in sorted(TOOLS.glob("scenes*.toml"))]
+    for scene in (scene for config in configs for scene in config["scene"]):
         meta_path = OUT_ROOT / scene["id"] / "meta.json"
         if not meta_path.exists():
             continue
@@ -545,16 +563,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("ids", nargs="*", help="scene ids to build (default: all)")
     parser.add_argument("--skip-video", action="store_true", help="reuse capture.mp4")
+    parser.add_argument(
+        "--config", type=Path, default=CONFIG, help="scenes file (default: tools/scenes.toml)"
+    )
     args = parser.parse_args()
 
-    config = tomllib.loads(CONFIG.read_text())
-    root = (CONFIG.parent / config["source_root"]).resolve()
+    config = tomllib.loads(args.config.read_text())
+    root = (args.config.parent / config["source_root"]).resolve()
     selected = [s for s in config["scene"] if not args.ids or s["id"] in args.ids]
 
     for scene in selected:
         build_scene(scene, root, args.skip_video)
 
-    write_index(config)
+    write_index()
     return 0
 
 

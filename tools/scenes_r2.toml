@@ -1,0 +1,32 @@
+# Scenes built from the Round 2 spacegen runs (newer than scenes.toml). Same format as
+# scenes.toml. The navigation bundle of each scene MUST come from the same run as its splat
+# (see docs/ASSETS.md "Navigation bundle"). Build with:
+#   uv run python -m tools.build_scene --config tools/scenes_r2.toml
+#
+# scene_frame: the corrected frame of the Round 2 floor fit (wp1), not the run's own file.
+
+source_root = "../../../namma-space-iitb-vyas"  # this clone sits in /home/utkarsh/r2-wt/
+
+[[scene]]
+id = "new-home-r2"
+title = "New Home (Round 2)"
+ply = "outputs/spacegen/new_home_r2/exp/n_fus_mvsa/splat/scene.ply"
+cameras = "outputs/spacegen/new_home_r2/exp/n_fus_mvsa/splat/cameras.json"
+frames = "outputs/spacegen/new_home_r2/frames/frames.json"
+frame_images = "outputs/spacegen/new_home_r2/frames/images"
+scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
+timestamps = "frames_json"
+video = "videos/new home.mp4"
+start_t = 258.9
+
+[[scene]]
+id = "vyas-room-r2"
+title = "Hostel Room (Round 2)"
+ply = "outputs/spacegen/vyas_room_r2/exp/p3_fd/splat/scene.ply"
+cameras = "outputs/spacegen/vyas_room_r2/exp/p3_fd/splat/cameras.json"
+frames = "outputs/spacegen/vyas_room_r2/frames/frames.json"
+frame_images = "outputs/spacegen/vyas_room_r2/frames/images"
+scene_frame = "outputs/spacegen/r2/wp1/vyas_room_r2_scene_frame_new.json"
+timestamps = "frames_json"
+video = "videos/vyas-room.mp4"
+start_t = 70.0
