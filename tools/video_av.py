@@ -13,7 +13,6 @@ from pathlib import Path
 
 import av
 import numpy as np
-from PIL import Image
 
 
 def probe(path: Path) -> dict:
@@ -47,7 +46,10 @@ def _upright(frame: av.VideoFrame, long_side: int) -> np.ndarray:
 
 
 def write_video(source: Path, out: Path, long_side: int = 1280) -> None:
-    with av.open(str(source)) as src, av.open(str(out), "w", options={"movflags": "+faststart"}) as dst:
+    with (
+        av.open(str(source)) as src,
+        av.open(str(out), "w", options={"movflags": "+faststart"}) as dst,
+    ):
         in_stream = src.streams.video[0]
         in_stream.thread_type = "AUTO"
         stream = None
