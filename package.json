@@ -8,7 +8,8 @@
     "preview": "vite preview",
     "pages:dev": "npm run build && wrangler pages dev dist",
     "assets:upload": "bash tools/upload_r2.sh",
-    "test:nav": "node --test tests/*.test.mjs"
+    "test:nav": "node --test tests/nav.test.mjs",
+    "test:poi": "node --test tests/poi.test.mjs"
   },
   "type": "module",
   "dependencies": {

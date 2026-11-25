@@ -23,6 +23,7 @@ import {
   stateOf,
 } from "./model.ts";
 import type { NavBundle, NavKit, Poi, PoiEdits } from "./model.ts";
+import { searchPlaces } from "./search.ts";
 import { PoiPanel, roomName, type PoiMode } from "./panel.ts";
 
 const COLOUR = { backend: "#4cc3e6", manual: "#b388ff", selected: "#ff7a45" };
@@ -216,7 +217,7 @@ export class PoiLayer {
   private runSearch(query: string): void {
     this.query = query;
     if (!this.kit) return;
-    const hits = query.trim() ? this.kit.search(query, RESULT_LIMIT) : [];
+    const hits = query.trim() ? searchPlaces(this.kit, query, RESULT_LIMIT) : [];
     const rooms = this.kit.rooms;
     this.panel.showResults(
       hits.map((hit) => {

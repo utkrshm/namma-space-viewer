@@ -8,3 +8,4 @@ export type { PoiHost } from "./layer.ts";
 export * from "./model.ts";
 export { exportEdits, importEdits, loadEdits, manualLayer, saveEdits } from "./io.ts";
 export type { PoiExport } from "./io.ts";
+export { searchPlaces } from "./search.ts";
