@@ -89,6 +89,26 @@ uv run python -m tools.check_video_sync hostel-1  # → build/checks/hostel-1_vi
 The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
 `scene.sog` already exists. Delete it to rebuild.
 
+## Points of interest (POIs)
+
+A scene built with `tools/add_nav_bundle.sh` has a `nav_bundle.json` (the pipeline's POIs and
+rooms, in metres on the floor). The viewer then shows a label per POI in the 3D view and a dot
+on the plan, a card on click (photo, room, type, confidence), and a search box that flies the
+camera to the match ("bed", "sofa in bedroom"; synonyms and room names count).
+
+Manual tagging, in the panel at the top left of the 3D view:
+
+- **Add POI:** click the scene where it goes (Spark's splat raycast), type a name, Enter.
+- **Rename / Move / Delete** on the card work for pipeline POIs too. They are saved as patches
+  over the pipeline's POI, never overwriting it; **Undo edits** and **Restore deleted** revert.
+- Edits are kept in this browser's `localStorage` per scene. **Export** writes
+  `<scene>-pois.json`, **Import** reads it back. Nothing is sent to a server.
+
+The code is in `src/poi/`: `model.ts` (data model and edit operations, no DOM), `io.ts`
+(export, import, storage), `search.ts` (ranking), `fly.ts` (camera move), `panel.ts` (DOM),
+`layer.ts` (wiring to the viewer). Tests: `npm run test:poi` (real bundles, see the header of
+`tests/poi.test.mjs`); `tests/browser/poi-check.mjs` drives real Chrome end to end.
+
 ## Source files
 
 `sources/` (gitignored) holds symlinks to the original captures and full-size splats in
