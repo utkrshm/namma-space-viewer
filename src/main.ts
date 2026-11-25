@@ -6,6 +6,7 @@ import { ASSET_BASE, loadIndex, loadScene, sceneUrl, type SceneMeta, type SceneS
 import { CaptureTrack, type TrackSample } from "./capture-track";
 import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
+import { NavDirector } from "./nav/director";
 import { Viewer } from "./viewer";
 import { WalkableArea } from "./walkable";
 
@@ -49,6 +50,9 @@ const ui = {
 const viewer = new Viewer(ui.viewport);
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const minimap = new Minimap(ui.minimap);
+const director = new NavDirector(viewer, controls, minimap, document.querySelector<HTMLElement>(".panel")!, {
+  ensureFreeMode: () => setMode("free"),
+});
 
 const state = {
   scenes: [] as SceneSummary[],
@@ -166,6 +170,7 @@ async function openScene(id: string): Promise<void> {
   state.frameTime = meta.start_t;
   ui.scrub.max = String(meta.video.duration_s);
 
+  void director.setScene(meta);
   void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url), poses);
   // Until the outline arrives the camera is unconstrained; it starts inside anyway.
   void WalkableArea.load(meta.walkable, sceneUrl(meta.id, meta.walkable.url)).then(
@@ -207,6 +212,7 @@ function routeFromHash(): void {
 // ── Camera modes ───────────────────────────────────────────────────────
 
 function setMode(mode: Mode): void {
+  director.stop();
   state.mode = mode;
   controls.enabled = mode === "free";
   if (mode === "free") controls.syncFromCamera();
@@ -218,12 +224,14 @@ function setMode(mode: Mode): void {
 }
 
 controls.onInput = () => {
+  director.stop();
   if (state.mode === "follow") setMode("free");
 };
 ui.modeFollow.addEventListener("click", () => setMode("follow"));
 ui.modeFree.addEventListener("click", () => setMode("free"));
 
 minimap.onTeleport = (x, z) => {
+  director.stop();
   if (state.mode === "follow") setMode("free");
   const spot = controls.area ? controls.area.nearest(x, z) : { x, z };
   viewer.camera.position.x = spot.x;
@@ -376,6 +384,7 @@ viewer.onFrame((deltaTime) => {
     layoutGuide(state.capture);
     drawWipe();
   } else {
+    director.update(deltaTime);
     controls.update(deltaTime);
     if (Math.abs(camera.fov - FREE_FOV) > 0.01) {
       camera.fov += (FREE_FOV - camera.fov) * (1 - Math.exp(-FOV_RESPONSE * deltaTime));

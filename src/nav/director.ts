@@ -1,0 +1,275 @@
+// Navigation director: ties the planner, the guided walk, the 3D route, the plan overlay and
+// the "Walk to" panel together for the scene on screen.
+//
+// Flow: a destination is chosen (list, plan click, or the `nav:go` event) -> a route is planned
+// from where the camera stands and drawn in 3D and on the plan -> "Walk there" starts the guided
+// walk -> the camera arrives, turns to the object, and `nav:arrived` is dispatched. Any camera
+// input (keys, mouse look, wheel, plan click, mode change) stops the walk where it is.
+//
+// Events (on `window`, `detail` in brackets):
+//   nav:go       {id: string}   in: plan a route to the POI or room with this id and walk it
+//   nav:route    {id, plan}     out: a route was planned (plan: PlanFound)
+//   nav:arrived  {id, kind}     out: the walk reached the destination (kind: "poi" | "room" | "point")
+//   nav:stopped  {}             out: the walk was stopped before the end
+//
+// Frames: the camera and the minimap are in viewer space; planning is in the floor frame
+// (metres). `NavKit` converts both ways.
+
+import * as THREE from "three";
+import type { FlyControls } from "../controls";
+import type { Minimap } from "../minimap";
+import { ASSET_BASE, type SceneMeta } from "../assets";
+import type { Viewer } from "../viewer";
+import { FloorWalker } from "./floor-walker";
+import { loadBundle, type NavKit, type Poi, type Room, type Vec2 } from "./kit/navkit.js";
+import { MinimapRouteLayer } from "./minimap-layer";
+import { RoutePlanner, type Plan, type PlanFound } from "./planner";
+import { RoutePanel, isPoi } from "./route-panel";
+import { RouteView } from "./route-view";
+
+/** How far from walkable floor the camera may stand and still start a walk, metres. */
+const START_SNAP_M = 1.5;
+
+interface Destination {
+  /** POI or room id; null for a point picked on the plan. */
+  id: string | null;
+  label: string;
+  item: Poi | Room | null;
+  point: Vec2;
+}
+
+export interface DirectorHooks {
+  /** Make sure the camera is in free-fly mode (the walk drives the camera there). */
+  ensureFreeMode(): void;
+}
+
+export class NavDirector {
+  private readonly walker: FloorWalker;
+  private readonly routeView: RouteView;
+  private readonly layer = new MinimapRouteLayer();
+  private readonly panel: RoutePanel;
+  private kit: NavKit | null = null;
+  private planner: RoutePlanner | null = null;
+  private plan: PlanFound | null = null;
+  private destination: Destination | null = null;
+  private walking = false;
+  private token = 0;
+
+  constructor(
+    private readonly viewer: Viewer,
+    private readonly controls: FlyControls,
+    private readonly minimap: Minimap,
+    panelHost: HTMLElement,
+    private readonly hooks: DirectorHooks,
+  ) {
+    this.walker = new FloorWalker(viewer.camera);
+    this.routeView = new RouteView(viewer.scene);
+    this.panel = new RoutePanel(panelHost, {
+      onChoose: (id) => this.preview(id),
+      onPickMode: (on) => (this.minimap.picking = on),
+      onWalk: () => this.startWalk(),
+      onStop: () => this.stop(),
+    });
+
+    this.walker.onDone = () => this.arrive();
+    this.minimap.overlays.push(this.layer.draw);
+    this.minimap.onPick = (x, z) => this.pickOnPlan(x, z);
+    window.addEventListener("nav:go", (event) => this.goTo((event as CustomEvent<{ id: string }>).detail.id));
+  }
+
+  get isWalking(): boolean {
+    return this.walking;
+  }
+
+  /** Load the navigation bundle of a scene. Scenes without one just hide the panel. */
+  async setScene(meta: SceneMeta): Promise<void> {
+    const token = ++this.token;
+    this.reset();
+
+    const url = `${ASSET_BASE}/${meta.id}/${(meta as SceneMeta & { nav?: { url: string } }).nav?.url ?? "nav_bundle.json"}`;
+    let kit: NavKit;
+    try {
+      kit = await loadBundle(url, { viewerFromWorld: meta.viewer_from_world });
+    } catch (error) {
+      console.info("no navigation data for this scene", error);
+      return;
+    }
+    if (token !== this.token) return;
+
+    this.kit = kit;
+    this.planner = new RoutePlanner(kit.grid);
+    this.layer.setKit(kit);
+    this.panel.setPlaces([
+      ...kit.pois.filter((poi) => poi.standing_point).map((poi) => ({ id: poi.id, label: poi.label, kind: "poi" as const })),
+      ...kit.rooms.filter((room) => room.standing_point).map((room) => ({ id: room.id, label: room.label, kind: "room" as const })),
+    ]);
+  }
+
+  /** Plan a route to a POI or room and walk it. */
+  goTo(id: string): void {
+    if (!this.preview(id)) return;
+    this.panel.setChoice(id);
+    this.startWalk();
+  }
+
+  /** Stop a walk in progress; the camera stays where it is and free fly resumes. */
+  stop(): void {
+    if (!this.walking) return;
+    this.finish();
+    this.panel.setState(this.plan ? "planned" : "idle");
+    if (this.plan) this.panel.showPlan(this.plan, this.destination!.label);
+    window.dispatchEvent(new CustomEvent("nav:stopped"));
+  }
+
+  /** Once per frame, before the camera is rendered. */
+  update(deltaTime: number): void {
+    this.routeView.update(deltaTime);
+    if (!this.walking || !this.plan) return;
+
+    this.walker.update(deltaTime);
+    if (!this.walking) return;
+
+    // The walk's rounded path is a little shorter than the plan: scale to the plan's length.
+    const share = this.walker.totalM > 0 ? this.walker.distanceM / this.walker.totalM : 0;
+    const walked = share * this.plan.length_m;
+    this.routeView.setProgress(walked);
+    this.layer.setProgress(walked);
+    this.panel.showProgress(this.plan.length_m - walked, this.walker.remainingS);
+  }
+
+  // ── Choosing and planning ───────────────────────────────────────────
+
+  /** Plan and show a route to a place by id. Returns true when a route was found. */
+  private preview(id: string): boolean {
+    const kit = this.kit;
+    const item = kit?.get(id);
+    if (!kit || !item) return false;
+
+    const point = kit.resolvePoint(item);
+    if (!point) {
+      this.panel.showFailure("This place has no walkable spot next to it, so there is no route to it.");
+      return false;
+    }
+    return this.planTo({ id, label: item.label, item, point });
+  }
+
+  private pickOnPlan(x: number, z: number): void {
+    const kit = this.kit;
+    if (!kit) return;
+
+    // The plan shows viewer x and z; the floor point is where that column meets the floor.
+    const floorY = kit.frames.floorToViewer([0, 0, 0])[1];
+    const floor = kit.floorFromViewerPoint([x, floorY, z]);
+    const poi = this.layer.poiNear(floor);
+    if (this.walking) this.finish();
+
+    if (poi) {
+      this.panel.setChoice(poi.id);
+      this.preview(poi.id);
+    } else {
+      this.panel.setChoice("");
+      this.planTo({ id: null, label: "The spot you picked", item: null, point: floor });
+    }
+  }
+
+  private planTo(destination: Destination): boolean {
+    const kit = this.kit;
+    const planner = this.planner;
+    if (!kit || !planner) return false;
+    this.finish();
+
+    const result = this.planFrom(destination.point);
+    if (!result.found) {
+      this.plan = null;
+      this.destination = null;
+      this.routeView.show(kit, null);
+      this.layer.setPlan(null);
+      this.panel.showFailure(result.message);
+      return false;
+    }
+
+    this.destination = destination;
+    this.plan = result;
+    this.routeView.show(kit, result);
+    this.layer.setPlan(result);
+    this.layer.setSelected(destination.id);
+    this.panel.showPlan(result, destination.label);
+    this.panel.setState("planned");
+    window.dispatchEvent(new CustomEvent("nav:route", { detail: { id: destination.id, plan: result } }));
+    return true;
+  }
+
+  /** Plan from where the camera stands (snapped to the nearest walkable floor). */
+  private planFrom(goal: Vec2): Plan {
+    const kit = this.kit!;
+    const planner = this.planner!;
+    const here = kit.floorFromViewerPoint([this.viewer.camera.position.x, this.viewer.camera.position.y, this.viewer.camera.position.z]);
+    const start = kit.nearestWalkable(here, START_SNAP_M);
+    if (!start) return planner.plan(here, goal); // fails with the "you are not on a walkable spot" message
+    return planner.plan(start.xy, goal);
+  }
+
+  // ── Walking ─────────────────────────────────────────────────────────
+
+  private startWalk(): void {
+    const kit = this.kit;
+    const planner = this.planner;
+    const destination = this.destination;
+    if (!kit || !planner || !destination) return;
+
+    // Re-plan from the camera's current spot: it may have moved since the route was shown.
+    if (!this.planTo(destination)) return;
+    const plan = this.plan!;
+
+    this.hooks.ensureFreeMode();
+    const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
+    const walk = planner.walk(plan, { startHeading: kit.headingFromYaw(yaw) });
+
+    const look = destination.item ? kit.flyTo(destination.item) : null;
+    this.walker.begin(kit, walk, look ? { yaw: look.yaw, pitch: look.pitch } : null);
+    this.walking = true;
+    this.controls.enabled = false;
+    this.panel.setState("walking");
+  }
+
+  /** The walk reached the destination. */
+  private arrive(): void {
+    const destination = this.destination;
+    this.finish();
+    if (!destination) return;
+
+    const kit = this.kit!;
+    if (destination.item) {
+      this.panel.showArrival(destination.item, isPoi(destination.item) ? kit.thumbnailUrl(destination.item) : null);
+    } else {
+      this.panel.setState("arrived");
+    }
+    window.dispatchEvent(
+      new CustomEvent("nav:arrived", { detail: { id: destination.id, kind: destination.item ? (isPoi(destination.item) ? "poi" : "room") : "point" } }),
+    );
+  }
+
+  /** Leave the walk: hand the camera back to free fly at its current pose. */
+  private finish(): void {
+    const wasWalking = this.walking;
+    this.walking = false;
+    this.walker.stop();
+    if (wasWalking) {
+      this.controls.enabled = true;
+      this.controls.syncFromCamera();
+    }
+    this.layer.setProgress(0);
+    this.routeView.setProgress(0);
+  }
+
+  private reset(): void {
+    this.finish();
+    this.kit = null;
+    this.planner = null;
+    this.plan = null;
+    this.destination = null;
+    this.routeView.clear();
+    this.layer.setKit(null);
+    this.panel.setPlaces([]);
+  }
+}

@@ -16,8 +16,16 @@ interface Plan {
   path: [number, number][];
 }
 
+/** Maps a viewer-space plan point (x, z) to canvas pixels (CSS px). */
+export type PlanProjection = (x: number, z: number) => [number, number];
+
 export class Minimap {
   onTeleport: (x: number, z: number) => void = () => {};
+  /** Receives clicks in place of `onTeleport` while `picking` is true or Shift is held. */
+  onPick: (x: number, z: number) => void = () => {};
+  picking = false;
+  /** Drawn over the plan image and path, under the camera markers (see src/nav/minimap-layer.ts). */
+  overlays: ((ctx: CanvasRenderingContext2D, project: PlanProjection) => void)[] = [];
 
   private plan: Plan | null = null;
   private base: HTMLCanvasElement | null = null;
@@ -36,7 +44,7 @@ export class Minimap {
       canvas.setPointerCapture(event.pointerId);
       this.teleportTo(event);
     });
-    canvas.addEventListener("pointermove", (event) => this.pressed && this.teleportTo(event));
+    canvas.addEventListener("pointermove", (event) => this.pressed && !this.picking && !event.shiftKey && this.teleportTo(event));
     canvas.addEventListener("pointerup", () => (this.pressed = false));
     canvas.addEventListener("pointercancel", () => (this.pressed = false));
   }
@@ -69,6 +77,7 @@ export class Minimap {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const overlay of this.overlays) overlay(ctx, (x, z) => this.toCanvas(x, z));
 
     if (capture) {
       const [x, y] = this.toCanvas(capture.position.x, capture.position.z);
@@ -175,7 +184,8 @@ export class Minimap {
     const { meta } = this.plan;
     const x = meta.x[0] + (event.clientX - rect.left - this.offsetX) / this.scale;
     const z = meta.z[0] + (event.clientY - rect.top - this.offsetY) / this.scale;
-    this.onTeleport(x, z);
+    if (this.picking || event.shiftKey) this.onPick(x, z);
+    else this.onTeleport(x, z);
   }
 }
 

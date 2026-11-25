@@ -1,0 +1,170 @@
+// The "Walk to" card of the side panel: pick a destination from the list (or on the plan),
+// see the route's distance, walk time and turns, start and stop the guided walk, and read
+// the arrival card.
+//
+// This file only builds and updates DOM; planning and camera work live in director.ts.
+
+import "./route-panel.css";
+import type { Poi, Room } from "./kit/navkit.js";
+import { formatDuration, type PlanFound } from "./planner";
+
+export interface PanelCallbacks {
+  /** A place was chosen from the list (POI or room id). */
+  onChoose(id: string): void;
+  /** "Pick on plan" was switched on or off. */
+  onPickMode(on: boolean): void;
+  /** Start the guided walk of the shown route. */
+  onWalk(): void;
+  /** Stop the walk in progress. */
+  onStop(): void;
+}
+
+export interface Place {
+  id: string;
+  label: string;
+  kind: "poi" | "room";
+}
+
+export type PanelState = "idle" | "planned" | "walking" | "arrived";
+
+export class RoutePanel {
+  readonly element: HTMLElement;
+  private readonly select: HTMLSelectElement;
+  private readonly pickButton: HTMLButtonElement;
+  private readonly walkButton: HTMLButtonElement;
+  private readonly stopButton: HTMLButtonElement;
+  private readonly summary: HTMLElement;
+  private readonly steps: HTMLOListElement;
+  private readonly message: HTMLElement;
+  private readonly arrival: HTMLElement;
+
+  constructor(
+    host: HTMLElement,
+    private readonly callbacks: PanelCallbacks,
+  ) {
+    this.element = document.createElement("section");
+    this.element.className = "card card-route";
+    this.element.hidden = true;
+    this.element.innerHTML = `
+      <header class="card-head"><h2>Walk to</h2><span class="card-meta" id="route-hint">Shift-click the plan to pick a spot</span></header>
+      <div class="route-body">
+        <label class="route-select-label">
+          <span class="visually-hidden">Destination</span>
+          <select class="route-select" id="route-select"></select>
+        </label>
+        <div class="route-actions">
+          <button type="button" class="route-button" id="route-pick" aria-pressed="false">Pick on plan</button>
+          <button type="button" class="route-button primary" id="route-walk" disabled>Walk there</button>
+          <button type="button" class="route-button" id="route-stop" hidden>Stop</button>
+        </div>
+        <p class="route-summary" id="route-summary" aria-live="polite"></p>
+        <p class="route-message" id="route-message" role="status" hidden></p>
+        <ol class="route-steps" id="route-steps"></ol>
+        <div class="route-arrival" id="route-arrival" hidden></div>
+      </div>`;
+
+    const find = <T extends HTMLElement>(id: string) => this.element.querySelector<T>(`#${id}`)!;
+    this.select = find("route-select");
+    this.pickButton = find("route-pick");
+    this.walkButton = find("route-walk");
+    this.stopButton = find("route-stop");
+    this.summary = find("route-summary");
+    this.message = find("route-message");
+    this.steps = find("route-steps");
+    this.arrival = find("route-arrival");
+
+    this.select.addEventListener("change", () => this.select.value && callbacks.onChoose(this.select.value));
+    this.pickButton.addEventListener("click", () => this.setPickMode(this.pickButton.getAttribute("aria-pressed") !== "true"));
+    this.walkButton.addEventListener("click", () => callbacks.onWalk());
+    this.stopButton.addEventListener("click", () => callbacks.onStop());
+
+    host.append(this.element);
+  }
+
+  /** Fill the destination list; an empty list hides the card (the scene has no navigation data). */
+  setPlaces(places: Place[]): void {
+    this.element.hidden = places.length === 0;
+    this.select.replaceChildren(new Option("Choose a place…", "", true, true));
+    for (const [kind, title] of [["poi", "Objects"], ["room", "Rooms"]] as const) {
+      const group = places.filter((place) => place.kind === kind).sort((a, b) => a.label.localeCompare(b.label));
+      if (group.length === 0) continue;
+      const optgroup = document.createElement("optgroup");
+      optgroup.label = title;
+      optgroup.append(...group.map((place) => new Option(place.label, place.id)));
+      this.select.append(optgroup);
+    }
+    this.setState("idle");
+    this.setPickMode(false);
+  }
+
+  /** Mark the list entry of the chosen destination (an empty string when it is a point on the plan). */
+  setChoice(id: string): void {
+    this.select.value = id;
+  }
+
+  setPickMode(on: boolean): void {
+    this.pickButton.setAttribute("aria-pressed", String(on));
+    this.callbacks.onPickMode(on);
+  }
+
+  setState(state: PanelState): void {
+    this.walkButton.disabled = state === "idle";
+    this.walkButton.hidden = state === "walking";
+    this.stopButton.hidden = state !== "walking";
+    this.walkButton.textContent = state === "arrived" ? "Walk again" : "Walk there";
+    if (state !== "arrived") this.arrival.hidden = true;
+  }
+
+  /** Show the route's numbers and turn-by-turn steps. */
+  showPlan(plan: PlanFound, label: string): void {
+    this.message.hidden = true;
+    const turns = plan.steps.length - 1;
+    this.summary.textContent = `${label}: ${plan.length_m.toFixed(1)} m, about ${formatDuration(plan.duration_s)} at walking pace` + (turns > 0 ? `, ${turns} turn${turns > 1 ? "s" : ""}` : "");
+    this.steps.replaceChildren(
+      ...plan.steps.map((step) => {
+        const item = document.createElement("li");
+        item.textContent = step.text;
+        return item;
+      }),
+    );
+  }
+
+  /** Show why there is no route. */
+  showFailure(text: string): void {
+    this.summary.textContent = "";
+    this.steps.replaceChildren();
+    this.message.textContent = text;
+    this.message.hidden = false;
+    this.setState("idle");
+  }
+
+  /** Remaining distance while walking. */
+  showProgress(remainingM: number, remainingS: number): void {
+    this.summary.textContent = `Walking: ${remainingM.toFixed(1)} m to go, about ${formatDuration(remainingS)}`;
+  }
+
+  /** The arrival card: the place's name, category and thumbnail. */
+  showArrival(place: Poi | Room, thumbnailUrl: string | null): void {
+    const category = isPoi(place) && place.category ? place.category : "room";
+    this.arrival.replaceChildren();
+    if (thumbnailUrl) {
+      const image = document.createElement("img");
+      image.src = thumbnailUrl;
+      image.alt = "";
+      this.arrival.append(image);
+    }
+    const text = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = place.label;
+    const meta = document.createElement("span");
+    meta.textContent = `You have arrived · ${category}`;
+    text.append(title, meta);
+    this.arrival.append(text);
+    this.arrival.hidden = false;
+    this.summary.textContent = "";
+    this.setState("arrived");
+  }
+}
+
+/** POIs carry a `category`; rooms do not. */
+export const isPoi = (place: Poi | Room): place is Poi => "category" in place;
