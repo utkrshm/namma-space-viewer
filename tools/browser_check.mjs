@@ -1,7 +1,7 @@
 // Drives a local headless Chrome through the guided-walk flow and saves screenshots.
 //
 //   npx vite preview --host 127.0.0.1 --port 4173 &      (serves dist/ and build/assets/)
-//   node tools/browser_check.mjs <scene-id> <out dir> [--poi <label part>] [--url http://127.0.0.1:4173]
+//   node tools/browser_check.mjs <scene-id> <out dir> [--poi <label part>] [--id <poi id>] [--size WxH] [--arrival-only] [--url http://127.0.0.1:4173]
 //
 // Steps: load the scene, choose a destination, plan the route, start the walk, press a key
 // to stop it, start again and let it arrive. Needs Google Chrome; WebGL runs in software
@@ -19,6 +19,9 @@ const outDir = args[1];
 const flag = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const base = flag("--url", "http://127.0.0.1:4173");
 const wanted = flag("--poi", "");
+const wantedId = flag("--id", "");
+const [width, height] = flag("--size", "1000x640").split("x").map(Number);
+const arrivalOnly = args.includes("--arrival-only");
 if (!scene || !outDir) throw new Error("usage: browser_check.mjs <scene-id> <out dir> [--poi text] [--url base]");
 mkdirSync(outDir, { recursive: true });
 
@@ -33,7 +36,7 @@ const chrome = spawn(
     "--use-angle=swiftshader",
     "--enable-unsafe-swiftshader",
     "--ignore-gpu-blocklist",
-    "--window-size=1000,640",
+    `--window-size=${width},${height}`,
     "--no-first-run",
     "--disable-extensions",
     "about:blank",
@@ -108,7 +111,7 @@ const text = (selector) => evaluate(`document.querySelector(${JSON.stringify(sel
 try {
   await send("Runtime.enable");
   await send("Page.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 640, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
   await send("Page.navigate", { url: `${base}/#${scene}` });
 
   await waitFor(`document.querySelector("#loader")?.classList.contains("done")`, "the scene to load", 240000);
@@ -116,11 +119,11 @@ try {
   await sleep(1500);
   await shot("1-loaded");
 
-  // Choose a destination: the first POI whose label contains --poi, else the farthest option in the list order.
+  // Choose a destination: the first POI whose label contains --poi, else the middle one of the list.
   const chosen = await evaluate(`(() => {
     const select = document.querySelector("#route-select");
     const options = [...select.options].filter((o) => o.value);
-    const pick = options.find((o) => o.textContent.toLowerCase().includes(${JSON.stringify(wanted.toLowerCase())})) ?? options[Math.floor(options.length / 2)];
+    const pick = options.find((o) => o.value === ${JSON.stringify(wantedId)}) ?? options.find((o) => o.textContent.toLowerCase().includes(${JSON.stringify(wanted.toLowerCase())})) ?? options[Math.floor(options.length / 2)];
     select.value = pick.value;
     select.dispatchEvent(new Event("change"));
     return pick.textContent;
@@ -130,25 +133,38 @@ try {
   console.log(`summary: ${await text("#route-summary")}${await text("#route-message")}`);
   await shot("2-route-planned");
 
-  await evaluate(`document.querySelector("#route-walk").click()`);
-  await sleep(4000);
-  console.log(`walking: ${await text("#route-summary")}`);
-  await shot("3-walking-a");
-  await sleep(6000);
-  console.log(`walking: ${await text("#route-summary")}`);
-  await shot("4-walking-b");
+  if (!arrivalOnly) {
+    await evaluate(`document.querySelector("#route-walk").click()`);
+    await sleep(4000);
+    console.log(`walking: ${await text("#route-summary")}`);
+    await shot("3-walking-a");
+    await sleep(6000);
+    console.log(`walking: ${await text("#route-summary")}`);
+    await shot("4-walking-b");
 
-  // Any input stops the walk.
-  await send("Input.dispatchKeyEvent", { type: "keyDown", key: "w", code: "KeyW", windowsVirtualKeyCode: 87 });
-  await send("Input.dispatchKeyEvent", { type: "keyUp", key: "w", code: "KeyW", windowsVirtualKeyCode: 87 });
-  await sleep(800);
-  const stopHidden = await evaluate(`document.querySelector("#route-stop").hidden`);
-  console.log(`after a key press: stop button hidden = ${stopHidden}; ${await text("#route-summary")}`);
-  await shot("5-stopped-by-key");
+    // Any input stops the walk.
+    await send("Input.dispatchKeyEvent", { type: "keyDown", key: "w", code: "KeyW", windowsVirtualKeyCode: 87 });
+    await send("Input.dispatchKeyEvent", { type: "keyUp", key: "w", code: "KeyW", windowsVirtualKeyCode: 87 });
+    await sleep(800);
+    const stopHidden = await evaluate(`document.querySelector("#route-stop").hidden`);
+    console.log(`after a key press: stop button hidden = ${stopHidden}; ${await text("#route-summary")}`);
+    await shot("5-stopped-by-key");
+  }
 
-  // Walk again and let it arrive.
+  // Walk (again) and let it arrive. --arrival-only skips the stop test, for slow software rendering.
+  // A picture is taken when 60 % and 25 % of the route is left, to see the route ahead.
   await evaluate(`document.querySelector("#route-walk").click()`);
-  await waitFor(`!document.querySelector("#route-arrival").hidden`, "arrival", 420000);
+  const total = Number((await text("#route-summary")).match(/([\d.]+) m/)?.[1] ?? 0);
+  const marks = [0.6, 0.25];
+  const start = Date.now();
+  while (Date.now() - start < 1500000 && (await evaluate(`document.querySelector("#route-arrival").hidden`))) {
+    const left = Number((await text("#route-summary")).match(/Walking: ([\d.]+) m to go/)?.[1] ?? NaN);
+    if (marks.length && left <= total * marks[0]) {
+      console.log(`${left} m of ${total} m left`);
+      await shot(`5-walk-${Math.round(marks.shift() * 100)}-percent-left`);
+    }
+    await sleep(500);
+  }
   await sleep(1000);
   console.log(`arrived: ${await text("#route-arrival")}`);
   await shot("6-arrived");
