@@ -40,6 +40,8 @@ export class FlyControls {
   onInput: () => void = () => {};
   /** Where the camera may go; null lets it fly anywhere. */
   area: WalkableArea | null = null;
+  /** When it returns true, a click does not capture the mouse (a marker or an edit mode wants the click). */
+  blockLock: () => boolean = () => false;
 
   private yaw = 0;
   private pitch = 0;
@@ -166,7 +168,7 @@ export class FlyControls {
     if (event.button !== 0 || this.dragging) return;
     // A mouse click captures the mouse for looking around; touch and pen drag instead.
     if (event.pointerType === "mouse") {
-      if (!this.mouseCaptured) void this.element.requestPointerLock();
+      if (!this.mouseCaptured && !this.blockLock()) void this.element.requestPointerLock();
       return;
     }
     this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false };

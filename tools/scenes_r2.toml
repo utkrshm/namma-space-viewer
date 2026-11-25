@@ -16,7 +16,7 @@ frames = "outputs/spacegen/new_home_r2/frames/frames.json"
 frame_images = "outputs/spacegen/new_home_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
 timestamps = "frames_json"
-video = "videos/new home.mp4"
+video = "data/videos/new home.mp4"
 start_t = 258.9
 
 [[scene]]
@@ -28,5 +28,5 @@ frames = "outputs/spacegen/vyas_room_r2/frames/frames.json"
 frame_images = "outputs/spacegen/vyas_room_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/vyas_room_r2_scene_frame_new.json"
 timestamps = "frames_json"
-video = "videos/vyas-room.mp4"
+video = "data/videos/vyas-room.mp4"
 start_t = 70.0

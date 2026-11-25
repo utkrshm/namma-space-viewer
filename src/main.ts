@@ -2,10 +2,11 @@
 
 import "./style.css";
 import * as THREE from "three";
-import { ASSET_BASE, loadIndex, loadScene, sceneUrl, type SceneMeta, type SceneSummary } from "./assets";
+import { ASSET_BASE, loadIndex, loadNavBundle, loadScene, sceneUrl, type SceneMeta, type SceneSummary } from "./assets";
 import { CaptureTrack, type TrackSample } from "./capture-track";
 import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
+import { PoiLayer } from "./poi";
 import { Viewer } from "./viewer";
 import { WalkableArea } from "./walkable";
 
@@ -49,6 +50,7 @@ const ui = {
 const viewer = new Viewer(ui.viewport);
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const minimap = new Minimap(ui.minimap);
+const poi = new PoiLayer({ viewport: ui.viewport, viewer, controls, minimap, freeMode: () => setMode("free") });
 
 const state = {
   scenes: [] as SceneSummary[],
@@ -147,6 +149,7 @@ async function openScene(id: string): Promise<void> {
   window.dispatchEvent(new CustomEvent("scene:change", { detail: { id: summary.id, title: summary.title } }));
   showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
+  poi.clear();
   controls.area = null;
   state.track = null;
   state.capture = null;
@@ -166,6 +169,12 @@ async function openScene(id: string): Promise<void> {
   state.frameTime = meta.start_t;
   ui.scrub.max = String(meta.video.duration_s);
 
+  void loadNavBundle(meta).then(
+    (bundle) => {
+      if (token === state.loadToken) poi.setScene(meta.id, `${ASSET_BASE}/${meta.id}/`, meta.viewer_from_world, bundle);
+    },
+    (error: unknown) => console.warn("POI data unavailable", error),
+  );
   void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url), poses);
   // Until the outline arrives the camera is unconstrained; it starts inside anyway.
   void WalkableArea.load(meta.walkable, sceneUrl(meta.id, meta.walkable.url)).then(
@@ -383,6 +392,7 @@ viewer.onFrame((deltaTime) => {
     }
   }
 
+  poi.update(deltaTime);
   minimap.draw(camera, state.capture);
 
   hudClock += deltaTime;

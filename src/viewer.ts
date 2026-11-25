@@ -76,6 +76,20 @@ export class Viewer {
     this.scene.add(mesh);
   }
 
+  /**
+   * The point of the splat under a screen position (viewer space), or null. It uses Spark's
+   * own raycast against the splats' ellipsoids, so it hits what is drawn, not a depth buffer.
+   */
+  pick(clientX: number, clientY: number): THREE.Vector3 | null {
+    if (this.mesh === null) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -(((clientY - rect.top) / rect.height) * 2 - 1));
+    const raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(ndc, this.camera);
+    const hit = raycaster.intersectObject(this.mesh, false)[0];
+    return hit ? hit.point.clone() : null;
+  }
+
   private unload(): void {
     if (this.mesh === null) return;
     this.scene.remove(this.mesh);

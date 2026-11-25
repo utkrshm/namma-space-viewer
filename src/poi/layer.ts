@@ -1,0 +1,382 @@
+// POI layer of the viewer: markers in the 3D view and on the plan, search, fly-to, and the
+// editing modes (add, rename, move, delete). The data logic is in model.ts and io.ts.
+
+import * as THREE from "three";
+import { createPoiMarkers, type PoiMarkers } from "../nav/kit/navkit-three.js";
+import { createNavKit } from "../nav/kit/navkit.js";
+import type { FlyControls } from "../controls";
+import type { Minimap } from "../minimap";
+import type { Viewer } from "../viewer";
+import { CameraFlight } from "./fly.ts";
+import { exportEdits, importEdits, loadEdits, saveEdits } from "./io.ts";
+import {
+  addPoi,
+  deletePoi,
+  editCount,
+  emptyEdits,
+  floorPoint,
+  isAdded,
+  mergedKit,
+  movePoi,
+  renamePoi,
+  resetPoi,
+  stateOf,
+} from "./model.ts";
+import type { NavBundle, NavKit, Poi, PoiEdits } from "./model.ts";
+import { PoiPanel, roomName, type PoiMode } from "./panel.ts";
+
+const COLOUR = { backend: "#4cc3e6", manual: "#b388ff", selected: "#ff7a45" };
+/** A press that moves more than this many pixels is a look-drag, not a click. */
+const CLICK_SLOP_PX = 5;
+const RESULT_LIMIT = 6;
+
+export interface PoiHost {
+  viewport: HTMLElement;
+  viewer: Viewer;
+  controls: FlyControls;
+  minimap: Minimap;
+  /** Leave "follow capture" so the camera can be moved. */
+  freeMode(): void;
+}
+
+export class PoiLayer {
+  private readonly panel: PoiPanel;
+  private readonly flight: CameraFlight;
+  private scene = "";
+  private assetBase = "";
+  private viewerFromWorld: number[] | null = null;
+  private bundle: NavBundle | null = null;
+  private base: NavKit | null = null;
+  private kit: NavKit | null = null;
+  private edits: PoiEdits = emptyEdits("");
+  private markers: PoiMarkers | null = null;
+  private selected: string | null = null;
+  private naming = false;
+  private mode: PoiMode = "browse";
+  private movingId: string | null = null;
+  private hovering = false;
+  private press: { x: number; y: number } | null = null;
+  private query = "";
+
+  constructor(private readonly host: PoiHost) {
+    this.panel = new PoiPanel({
+      onSearch: (query) => this.runSearch(query),
+      onChoose: (id) => this.select(id, true),
+      onToggleAdd: () => this.setMode(this.mode === "add" ? "browse" : "add"),
+      onExport: () => this.download(),
+      onImport: (file) => void this.upload(file),
+      onRestoreDeleted: () => this.change({ ...this.edits, deleted: [] }),
+      onResetAll: () => this.change(emptyEdits(this.scene)),
+      onRename: (id, label) => this.rename(id, label),
+      onCancelNaming: (id) => this.cancelNaming(id),
+      onMove: (id) => this.startMove(id),
+      onDelete: (id) => this.remove(id),
+      onResetPoi: (id) => this.change(resetPoi(this.edits, id)),
+      onClose: () => this.select(null, false),
+    });
+    host.viewport.append(this.panel.root);
+    this.flight = new CameraFlight(host.viewer.camera, () => {
+      host.controls.enabled = true;
+      host.controls.syncFromCamera();
+    });
+
+    const canvas = host.viewer.canvas;
+    canvas.addEventListener("pointerdown", (event) => (this.press = { x: event.clientX, y: event.clientY }));
+    canvas.addEventListener("pointerup", (event) => this.onCanvasClick(event));
+    window.addEventListener("keydown", (event) => {
+      if (event.code === "Escape" && this.mode !== "browse") this.setMode("browse");
+    });
+    // A click on a marker or in an edit mode must not capture the mouse.
+    host.controls.blockLock = () => this.hovering || this.mode !== "browse";
+    host.minimap.overlay = (ctx, toCanvas) => this.drawPlan(ctx, toCanvas);
+  }
+
+  // ── Scene ───────────────────────────────────────────────────────────
+
+  /** Show the POIs of a scene. `bundle` is its nav_bundle.json (null when the scene has none). */
+  setScene(sceneId: string, assetBase: string, viewerFromWorld: number[], bundle: NavBundle | null): void {
+    this.clear();
+    if (!bundle) return;
+
+    this.scene = sceneId;
+    this.assetBase = assetBase;
+    this.viewerFromWorld = viewerFromWorld;
+    this.bundle = bundle;
+    this.base = createNavKit(bundle, this.kitOptions());
+    this.edits = loadEdits(this.storage(), sceneId);
+    this.rebuild();
+    this.panel.show(true);
+    if (editCount(this.edits)) this.panel.say(`Restored ${editCount(this.edits)} saved edit(s) from this browser.`);
+  }
+
+  clear(): void {
+    this.setMode("browse");
+    this.disposeMarkers();
+    this.bundle = this.base = this.kit = null;
+    this.selected = null;
+    this.flight.cancel();
+    this.panel.show(false);
+    this.panel.hideCard();
+    this.panel.clearSearch();
+  }
+
+  /** Once per frame, `deltaTime` in seconds. */
+  update(deltaTime: number): void {
+    this.markers?.update(this.host.viewer.camera);
+    if (this.flight.active) this.flight.update(deltaTime);
+  }
+
+  // ── State changes ───────────────────────────────────────────────────
+
+  private kitOptions() {
+    return { viewerFromWorld: this.viewerFromWorld, baseUrl: this.assetBase };
+  }
+
+  private storage(): Storage {
+    // Some browsers throw on access when storage is blocked; an empty stand-in keeps the viewer usable.
+    try {
+      return window.localStorage;
+    } catch {
+      return { getItem: () => null, setItem: () => {}, removeItem: () => {} } as unknown as Storage;
+    }
+  }
+
+  /** Make `edits` current: save them and redraw. */
+  private change(edits: PoiEdits): void {
+    this.edits = edits;
+    try {
+      saveEdits(this.storage(), edits);
+    } catch {
+      this.panel.say("Could not save in this browser; export to keep your edits.");
+    }
+    this.rebuild();
+  }
+
+  /** Rebuild the merged kit, markers, panel counts and card from the current edits. */
+  private rebuild(): void {
+    if (!this.bundle) return;
+    this.kit = mergedKit(this.bundle, this.edits, this.kitOptions());
+    this.disposeMarkers();
+
+    const { viewer } = this.host;
+    this.markers = createPoiMarkers(THREE, this.kit, {
+      pois: this.kit.pois,
+      camera: viewer.camera,
+      domElement: viewer.canvas,
+      onHover: (poi) => (this.hovering = poi !== null),
+      onClick: (poi) => this.mode === "browse" && this.select(poi.id, true),
+      makeLabelTexture: (text, selected, poi) => labelTexture(text, selected, poi),
+    });
+    viewer.scene.add(this.markers.object);
+    this.markers.setSelected(this.selected);
+
+    this.panel.setCounts(editCount(this.edits) - this.edits.deleted.length, this.edits.deleted.length);
+    if (this.selected && !this.kit.get(this.selected)) this.selected = null;
+    this.showCard();
+    this.runSearch(this.query);
+  }
+
+  private disposeMarkers(): void {
+    if (!this.markers) return;
+    this.host.viewer.scene.remove(this.markers.object);
+    this.markers.dispose();
+    this.markers = null;
+    this.hovering = false;
+  }
+
+  // ── Selection and search ────────────────────────────────────────────
+
+  private poiById(id: string): Poi | null {
+    return this.kit?.pois.find((poi) => poi.id === id) ?? null;
+  }
+
+  private select(id: string | null, fly: boolean): void {
+    this.selected = id;
+    this.naming = false;
+    this.markers?.setSelected(id);
+    this.showCard();
+    if (id && fly) this.flyTo(id);
+  }
+
+  private showCard(): void {
+    const poi = this.selected ? this.poiById(this.selected) : null;
+    if (!poi || !this.kit) {
+      this.panel.hideCard();
+      return;
+    }
+    this.panel.showCard({
+      poi,
+      state: stateOf(this.edits, poi.id),
+      roomLabel: roomName(this.kit.rooms, poi),
+      thumbnailUrl: this.kit.thumbnailUrl(poi),
+      naming: this.naming,
+    });
+  }
+
+  private runSearch(query: string): void {
+    this.query = query;
+    if (!this.kit) return;
+    const hits = query.trim() ? this.kit.search(query, RESULT_LIMIT) : [];
+    const rooms = this.kit.rooms;
+    this.panel.showResults(
+      hits.map((hit) => {
+        const poi = hit.type === "poi" ? this.poiById(hit.id) : null;
+        const where = poi ? roomName(rooms, poi) : null;
+        const note = hit.unmatched.length ? `no match for ${hit.unmatched.join(", ")}` : "";
+        return { id: hit.id, label: hit.label, type: hit.type, detail: [where ?? (poi ? "" : "room"), note].filter(Boolean).join(" · ") };
+      }),
+      query,
+    );
+    // While searching, only the matching places keep a label in the view.
+    this.markers?.setVisibleIds(query.trim() ? hits.filter((h) => h.type === "poi").map((h) => h.id) : null);
+  }
+
+  private flyTo(id: string): void {
+    const kit = this.kit;
+    const target = kit?.flyTo(id);
+    if (!target) return;
+
+    this.host.freeMode();
+    this.host.controls.enabled = false;
+    this.flight.start({ position: target.position, yaw: target.yaw, pitch: target.pitch });
+  }
+
+  // ── Editing ─────────────────────────────────────────────────────────
+
+  private setMode(mode: PoiMode, movingId: string | null = null): void {
+    this.mode = mode;
+    this.movingId = movingId;
+    const moving = movingId ? this.poiById(movingId)?.label : undefined;
+    this.panel.setMode(mode, moving);
+    if (mode === "browse") this.panel.say("");
+    else if (document.pointerLockElement) document.exitPointerLock();
+    this.host.viewer.canvas.style.cursor = mode === "browse" ? "" : "crosshair";
+  }
+
+  private startMove(id: string): void {
+    this.setMode("move", id);
+  }
+
+  private onCanvasClick(event: PointerEvent): void {
+    const press = this.press;
+    this.press = null;
+    if (!press || this.mode === "browse" || !this.base) return;
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > CLICK_SLOP_PX) return;
+
+    // The splat point under the cursor, viewer space; converted to the floor frame for the model.
+    const hit = this.host.viewer.pick(event.clientX, event.clientY);
+    if (!hit) {
+      this.panel.say("No surface under the cursor. Click on part of the scene.", true);
+      return;
+    }
+    const floor = floorPoint(this.base, [hit.x, hit.y, hit.z]);
+
+    if (this.mode === "add") {
+      const { edits, poi } = addPoi(this.edits, this.base, "New POI", floor);
+      this.setMode("browse");
+      this.change(edits);
+      this.select(poi.id, false);
+      this.naming = true;
+      this.showCard();
+    } else if (this.movingId) {
+      const id = this.movingId;
+      this.setMode("browse");
+      this.change(movePoi(this.edits, this.base, id, floor));
+      this.select(id, false);
+    }
+  }
+
+  private rename(id: string, label: string): void {
+    this.naming = false;
+    this.change(renamePoi(this.edits, id, label));
+    this.select(id, false);
+  }
+
+  private cancelNaming(id: string): void {
+    this.naming = false;
+    this.selected = null;
+    this.change(deletePoi(this.edits, id));
+  }
+
+  private remove(id: string): void {
+    const poi = this.poiById(id);
+    this.selected = null;
+    this.change(deletePoi(this.edits, id));
+    this.panel.say(`Deleted "${poi?.label ?? id}"${isAdded(this.edits, id) ? "" : ". Use Restore deleted to undo."}`);
+  }
+
+  // ── Export and import ───────────────────────────────────────────────
+
+  private download(): void {
+    if (!this.bundle) return;
+    const text = JSON.stringify(exportEdits(this.bundle, this.edits), null, 2);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    link.download = `${this.scene}-pois.json`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+    this.panel.say(`Exported ${this.kit?.pois.length ?? 0} POIs to ${link.download}.`);
+  }
+
+  private async upload(file: File): Promise<void> {
+    if (!this.base) return;
+    try {
+      const edits = importEdits(this.base, this.scene, await file.text());
+      this.change(edits);
+      this.panel.say(`Imported ${editCount(edits)} edit(s) from ${file.name}.`);
+    } catch (error) {
+      this.panel.say(`Could not import ${file.name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  // ── Plan overlay ────────────────────────────────────────────────────
+
+  private drawPlan(ctx: CanvasRenderingContext2D, toCanvas: (x: number, z: number) => [number, number]): void {
+    const kit = this.kit;
+    if (!kit) return;
+
+    for (const poi of kit.pois) {
+      const [vx, , vz] = kit.floorToViewer([poi.centre_m[0], poi.centre_m[1], 0]);
+      const [x, y] = toCanvas(vx, vz);
+      const chosen = poi.id === this.selected;
+      ctx.beginPath();
+      ctx.arc(x, y, chosen ? 5.5 : 3.5, 0, 2 * Math.PI);
+      ctx.fillStyle = chosen ? COLOUR.selected : poi.kind === "manual" ? COLOUR.manual : COLOUR.backend;
+      ctx.strokeStyle = "#07080a";
+      ctx.lineWidth = 1.2;
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+}
+
+/** Pill with the POI name, drawn on a canvas (same look as the kit's default). */
+function labelTexture(text: string, selected: boolean, poi: Poi): { texture: THREE.Texture; aspect: number } {
+  const dpr = 2;
+  const font = 13 * dpr;
+  const pad = 6 * dpr;
+  const canvas = document.createElement("canvas");
+  const context = canvas.getContext("2d")!;
+  context.font = `600 ${font}px system-ui, sans-serif`;
+  const width = Math.ceil(context.measureText(text).width) + 2 * pad + 16 * dpr;
+  const height = font + 2 * pad;
+  canvas.width = width;
+  canvas.height = height;
+
+  context.font = `600 ${font}px system-ui, sans-serif`;
+  context.fillStyle = selected ? "rgba(255,122,69,0.95)" : "rgba(14,18,22,0.78)";
+  context.beginPath();
+  context.roundRect(0, 0, width, height, height / 2);
+  context.fill();
+  context.fillStyle = poi.kind === "manual" ? COLOUR.manual : COLOUR.backend;
+  context.beginPath();
+  context.arc(pad + 5 * dpr, height / 2, 5 * dpr, 0, 2 * Math.PI);
+  context.fill();
+  context.fillStyle = "#ffffff";
+  context.textBaseline = "middle";
+  context.fillText(text, pad + 16 * dpr, height / 2 + dpr);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return { texture, aspect: width / height };
+}

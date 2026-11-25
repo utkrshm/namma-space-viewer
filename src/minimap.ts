@@ -18,6 +18,8 @@ interface Plan {
 
 export class Minimap {
   onTeleport: (x: number, z: number) => void = () => {};
+  /** Drawn over the plan every frame; `toCanvas` maps viewer x, z to CSS pixels of the canvas. */
+  overlay: ((ctx: CanvasRenderingContext2D, toCanvas: (x: number, z: number) => [number, number]) => void) | null = null;
 
   private plan: Plan | null = null;
   private base: HTMLCanvasElement | null = null;
@@ -85,6 +87,8 @@ export class Minimap {
       ctx.fill();
       ctx.restore();
     }
+
+    this.overlay?.(ctx, (x, z) => this.toCanvas(x, z));
 
     const [x, y] = this.toCanvas(camera.position.x, camera.position.z);
     const angle = headingAngle(camera.quaternion);
