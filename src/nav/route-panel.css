@@ -1,5 +1,9 @@
 /* The "Walk to" card (route-panel.ts). Uses the page's colour variables. */
 
+.card-route {
+  flex: none;
+}
+
 .card-route .route-body {
   display: flex;
   flex-direction: column;
@@ -122,4 +126,16 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+@media (max-width: 900px) {
+  .card-route {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+  }
+
+  .route-steps {
+    display: none;
+  }
 }

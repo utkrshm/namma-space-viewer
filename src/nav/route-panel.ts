@@ -46,7 +46,7 @@ export class RoutePanel {
     this.element.className = "card card-route";
     this.element.hidden = true;
     this.element.innerHTML = `
-      <header class="card-head"><h2>Walk to</h2><span class="card-meta" id="route-hint">Shift-click the plan to pick a spot</span></header>
+      <header class="card-head"><h2>Walk to</h2><span class="card-meta">Shift-click the plan</span></header>
       <div class="route-body">
         <label class="route-select-label">
           <span class="visually-hidden">Destination</span>
@@ -78,7 +78,10 @@ export class RoutePanel {
     this.walkButton.addEventListener("click", () => callbacks.onWalk());
     this.stopButton.addEventListener("click", () => callbacks.onStop());
 
-    host.append(this.element);
+    // Between the plan and the capture video, so the video card is the one that gives way.
+    const after = host.querySelector(".card-map");
+    if (after) after.after(this.element);
+    else host.append(this.element);
   }
 
   /** Fill the destination list; an empty list hides the card (the scene has no navigation data). */

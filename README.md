@@ -27,6 +27,15 @@ reconstruction is.
   view, so the page stays one screen. Edit the text in `src/limitations/content.ts`. To
   switch it on or off, uncomment or comment the `void import("./limitations")…` line in
   `src/main.ts`.
+- **Walk to (navigation):** the "Walk to" card plans a route on the scene's navigation grid
+  (`nav_bundle.json`, see `docs/ASSETS.md`) from where you stand to a place from the list, or to a
+  point on the plan (switch on "Pick on plan", or Shift-click the plan; a click near a place marker
+  chooses that place). The route is drawn on the plan and as an orange ribbon in the 3D view, with
+  its length, walk time at 1.2 m/s and turn-by-turn steps. "Walk there" moves the camera along it,
+  turns it to face the object at the end and shows an arrival card. Any key, mouse look, wheel,
+  plan click or mode change stops the walk where it is. Code: `src/nav/` (`planner.ts`,
+  `floor-walker.ts`, `route-view.ts`, `minimap-layer.ts`, `route-panel.ts`, `director.ts`).
+  Tests: `npm run test:route`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
 - **Scene picker:** loads one of the four scenes. The URL hash (`#hostel-1`) links
   straight to a scene; with no hash the viewer opens Apartment 1 (`DEFAULT_SCENE` in `src/main.ts`).
 
