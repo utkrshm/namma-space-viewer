@@ -1,0 +1,318 @@
+{
+ "seed": 7,
+ "nav": "/home/utkarsh/namma-space-iitb-vyas/outputs/spacegen/r2/wp5/round2/room_m_block_v4/nav",
+ "queries": [
+  {
+   "from": [
+    0.1369,
+    1.3436
+   ],
+   "to": [
+    0.3716,
+    -0.1149
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "goal is not reachable from start"
+  },
+  {
+   "from": [
+    -1.7467,
+    0.1198
+   ],
+   "to": [
+    -0.2241,
+    -0.0376
+   ],
+   "found": true,
+   "length_m": 1.5075,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.7576,
+    -0.1041
+   ],
+   "to": [
+    -1.3359,
+    0.1168
+   ],
+   "found": true,
+   "length_m": 0.65,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.9181,
+    0.5282
+   ],
+   "to": [
+    -0.2531,
+    -0.2968
+   ],
+   "found": true,
+   "length_m": 1.907,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.594,
+    0.3176
+   ],
+   "to": [
+    -1.4972,
+    -0.0116
+   ],
+   "found": true,
+   "length_m": 0.364,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.1857,
+    -0.12
+   ],
+   "to": [
+    -0.3642,
+    -0.3621
+   ],
+   "found": true,
+   "length_m": 0.3202,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.9081,
+    0.0945
+   ],
+   "to": [
+    -0.3013,
+    -0.1029
+   ],
+   "found": true,
+   "length_m": 0.6801,
+   "reason": ""
+  },
+  {
+   "from": [
+    1.0996,
+    3.6985
+   ],
+   "to": [
+    3.1008,
+    3.2648
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "start is not near a walkable cell"
+  },
+  {
+   "from": [
+    -1.7971,
+    0.0628
+   ],
+   "to": [
+    0.0994,
+    1.3644
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "goal is not reachable from start"
+  },
+  {
+   "from": [
+    -1.7557,
+    0.4066
+   ],
+   "to": [
+    -1.2615,
+    0.0824
+   ],
+   "found": true,
+   "length_m": 0.5701,
+   "reason": ""
+  },
+  {
+   "from": [
+    0.2178,
+    0.0781
+   ],
+   "to": [
+    -0.3137,
+    -0.3131
+   ],
+   "found": true,
+   "length_m": 0.6801,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.8265,
+    0.3305
+   ],
+   "to": [
+    0.1706,
+    -0.2264
+   ],
+   "found": true,
+   "length_m": 2.0742,
+   "reason": ""
+  },
+  {
+   "from": [
+    0.0669,
+    1.2172
+   ],
+   "to": [
+    0.0541,
+    1.4567
+   ],
+   "found": true,
+   "length_m": 0.25,
+   "reason": ""
+  },
+  {
+   "from": [
+    0.0517,
+    1.5394
+   ],
+   "to": [
+    -1.2141,
+    -0.0218
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "goal is not reachable from start"
+  },
+  {
+   "from": [
+    -0.5979,
+    -0.3767
+   ],
+   "to": [
+    0.1582,
+    0.2424
+   ],
+   "found": true,
+   "length_m": 0.9605,
+   "reason": ""
+  },
+  {
+   "from": [
+    -2.7348,
+    2.8881
+   ],
+   "to": [
+    -2.6017,
+    0.553
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "start is not near a walkable cell"
+  },
+  {
+   "from": [
+    0.1055,
+    0.1488
+   ],
+   "to": [
+    0.3936,
+    0.011
+   ],
+   "found": true,
+   "length_m": 0.3162,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.5824,
+    -0.2028
+   ],
+   "to": [
+    -1.075,
+    -0.0238
+   ],
+   "found": true,
+   "length_m": 0.5385,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.0208,
+    0.1594
+   ],
+   "to": [
+    -0.0817,
+    1.4485
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "goal is not reachable from start"
+  },
+  {
+   "from": [
+    -1.2809,
+    0.1302
+   ],
+   "to": [
+    -1.6284,
+    0.189
+   ],
+   "found": true,
+   "length_m": 0.3536,
+   "reason": ""
+  },
+  {
+   "from": [
+    0.2102,
+    0.0847
+   ],
+   "to": [
+    -1.0401,
+    -0.0692
+   ],
+   "found": true,
+   "length_m": 1.259,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.7549,
+    0.4742
+   ],
+   "to": [
+    -0.0625,
+    0.0124
+   ],
+   "found": true,
+   "length_m": 1.8558,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.2004,
+    0.0956
+   ],
+   "to": [
+    0.2888,
+    0.2051
+   ],
+   "found": true,
+   "length_m": 0.4743,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.4053,
+    3.6464
+   ],
+   "to": [
+    1.9105,
+    2.7885
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "start is not near a walkable cell"
+  }
+ ]
+}
