@@ -43,8 +43,10 @@ function check(name, ok, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${detail}`);
 }
 
-async function open() {
-  await page.goto(PAGE_URL, { waitUntil: "domcontentloaded" });
+async function open(reload = false) {
+  // goto() to the same URL only changes the hash and does not reload, so use reload() for that.
+  if (reload) await page.reload({ waitUntil: "domcontentloaded" });
+  else await page.goto(PAGE_URL, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#loader.done", { timeout: 600000 });
   await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
   await sleep(1500);
@@ -56,7 +58,7 @@ const clickText = (selector, text) =>
 const clearSearch = () => page.evaluate(() => { const i = document.querySelector(".poi-search"); i.value = ""; i.dispatchEvent(new Event("input")); });
 const search = async (q) => { await clearSearch(); await page.type(".poi-search", q); await sleep(500); };
 async function waitFlight() {
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 400; i++) {
     if (!(await page.evaluate(() => window.gausswalk.poi.flying))) return;
     await sleep(2000);
   }
@@ -97,7 +99,9 @@ let saved = await stored();
 check("added POI is saved in localStorage", saved?.added?.[0]?.label === "Study lamp", JSON.stringify(saved?.added?.[0]?.centre_m));
 
 // Reload ------------------------------------------------------------------
-await open();
+await page.evaluate(() => (window.__beforeReload = true));
+await open(true);
+check("the page really reloaded", (await page.evaluate(() => window.__beforeReload)) === undefined);
 saved = await stored();
 check("edits survive a reload", saved?.added?.[0]?.label === "Study lamp");
 check("the added POI is drawn after reload", (await page.evaluate(() => window.gausswalk.poi.markerCount)) === markerCount + 1);
@@ -105,14 +109,17 @@ await shot("03-after-reload");
 
 // Search and fly-to -----------------------------------------------------------
 const before = await camera();
+const t0 = Date.now();
 await search("study lamp");
 const found = await page.$$eval(".poi-result-label", (b) => b.map((x) => x.textContent));
 check("the added POI is the first search result after reload", found[0] === "Study lamp", JSON.stringify(found));
 await page.click(".poi-result");
 await waitFlight();
+const flightS = ((Date.now() - t0) / 1000).toFixed(0);
+const fps = await page.evaluate(() => window.gausswalk.viewer.fps.toFixed(2));
 const after = await camera();
 const moved = Math.hypot(...after.map((v, i) => v - before[i]));
-check("fly-to moved the camera", moved > 0.2, `moved ${moved.toFixed(2)} viewer units`);
+check("fly-to moved the camera", moved > 0.2, `moved ${moved.toFixed(2)} viewer units in ${flightS} s wall time at ${fps} fps (software GL)`);
 check("card shows the POI", await page.$eval(".poi-card", (c) => !c.hidden && c.querySelector(".poi-name").value === "Study lamp"));
 await sleep(3000);
 await shot("04-flown-to-added-poi");
