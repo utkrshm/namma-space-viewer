@@ -46,8 +46,11 @@ export class FloorWalker {
   private blendS = BLEND_MIN_S;
   private final: FinalView | null = null;
   private finished = false;
+  private readonly camera: THREE.PerspectiveCamera;
 
-  constructor(private readonly camera: THREE.PerspectiveCamera) {}
+  constructor(camera: THREE.PerspectiveCamera) {
+    this.camera = camera;
+  }
 
   get active(): boolean {
     return this.walk !== null;

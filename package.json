@@ -9,7 +9,7 @@
     "pages:dev": "npm run build && wrangler pages dev dist",
     "assets:upload": "bash tools/upload_r2.sh",
     "test:nav": "node --test tests/*.test.mjs",
-    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs"
+    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs"
   },
   "type": "module",
   "dependencies": {
