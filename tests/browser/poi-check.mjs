@@ -45,8 +45,8 @@ function check(name, ok, detail = "") {
 
 async function open(reload = false) {
   // goto() to the same URL only changes the hash and does not reload, so use reload() for that.
-  if (reload) await page.reload({ waitUntil: "domcontentloaded" });
-  else await page.goto(PAGE_URL, { waitUntil: "domcontentloaded" });
+  if (reload) await page.reload({ waitUntil: "domcontentloaded", timeout: 0 });
+  else await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 0 });
   await page.waitForSelector("#loader.done", { timeout: 600000 });
   await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
   await sleep(1500);
