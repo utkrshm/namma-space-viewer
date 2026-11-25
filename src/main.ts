@@ -433,4 +433,7 @@ async function start(): Promise<void> {
   routeFromHash();
 }
 
+// Handle for the browser checks in tests/browser (they read the camera and call `pick`).
+(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi };
+
 void start();

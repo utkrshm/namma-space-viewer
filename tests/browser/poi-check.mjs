@@ -4,26 +4,28 @@
 //   node tests/browser/poi-check.mjs [scene-id] [out-dir]
 //
 // Needs puppeteer-core (not a dependency of this repo): PUPPETEER_CORE=<path to its folder>.
-// Steps: open the scene, search and fly to a POI, add a POI by clicking the splat, rename it,
-// reload and see it persist, move and delete a pipeline POI, export, reset, import.
-// Screenshots and the exported file go to <out-dir>. It exits non-zero when a check fails.
+// Steps: open the scene, add a POI by clicking the splat and name it, reload and see it
+// persist, search for it and fly to it, rename / move / delete a pipeline POI, export,
+// reset, import. Screenshots and the exported file go to <out-dir>. Exits non-zero when a
+// check fails. Software rendering is slow (about 0.3 frames per second), so it takes a while.
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const SCENE = process.argv[2] ?? "vyas-room-r2";
-const OUT = process.argv[3] ?? "outputs/spacegen/r2/web_poi/browser";
+const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/web_poi/screens");
 const PAGE_URL = `http://localhost:4175/#${SCENE}`;
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
 mkdirSync(OUT, { recursive: true });
+for (const f of readdirSync(OUT)) if (f.endsWith("-pois.json")) rmSync(`${OUT}/${f}`);
 
 const browser = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",
   headless: true,
   args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1000,640"],
-  protocolTimeout: 600000,
+  protocolTimeout: 900000,
   defaultViewport: { width: 1000, height: 640 },
 });
 const page = await browser.newPage();
@@ -31,68 +33,66 @@ const log = [];
 page.on("console", (m) => log.push(`${m.type()}: ${m.text()}`));
 page.on("pageerror", (e) => log.push(`pageerror: ${e.message}`));
 const client = await page.createCDPSession();
-await client.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: resolve(OUT) });
+await client.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: OUT });
 
 const shot = (name) => page.screenshot({ path: `${OUT}/${name}.png` });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
-const check = (name, ok, detail = "") => {
+function check(name, ok, detail = "") {
   results.push({ name, ok, detail });
   console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${detail}`);
-};
+}
 
 async function open() {
   await page.goto(PAGE_URL, { waitUntil: "domcontentloaded" });
-  await page.waitForSelector("#loader.done", { timeout: 240000 });
-  await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 30000 });
+  await page.waitForSelector("#loader.done", { timeout: 600000 });
+  await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
   await sleep(1500);
 }
 const stored = () => page.evaluate((s) => JSON.parse(localStorage.getItem(`gausswalk.poi-edits.v1.${s}`) ?? "null"), SCENE);
-/** Pixel-level change between two screenshots of the 3D view, as a share of differing bytes. */
-const canvasHash = () => page.evaluate(() => {
-  const c = document.querySelector("#viewport canvas");
-  const d = document.createElement("canvas");
-  d.width = 64; d.height = 40;
-  d.getContext("2d").drawImage(c, 0, 0, 64, 40);
-  return Array.from(d.getContext("2d").getImageData(0, 0, 64, 40).data);
+const camera = () => page.evaluate(() => window.gausswalk.viewer.camera.position.toArray());
+const clickText = (selector, text) =>
+  page.evaluate((sel, t) => [...document.querySelectorAll(sel)].find((b) => b.textContent.startsWith(t)).click(), selector, text);
+const clearSearch = () => page.evaluate(() => { const i = document.querySelector(".poi-search"); i.value = ""; i.dispatchEvent(new Event("input")); });
+const search = async (q) => { await clearSearch(); await page.type(".poi-search", q); await sleep(500); };
+async function waitFlight() {
+  for (let i = 0; i < 300; i++) {
+    if (!(await page.evaluate(() => window.gausswalk.poi.flying))) return;
+    await sleep(2000);
+  }
+}
+/** A screen point (page coordinates) where the splat raycast hits, searched on a grid. */
+const surfacePoint = () => page.evaluate(() => {
+  const { viewer } = window.gausswalk;
+  const r = viewer.canvas.getBoundingClientRect();
+  for (const fy of [0.6, 0.7, 0.5, 0.8, 0.4]) for (const fx of [0.6, 0.5, 0.7, 0.4, 0.8]) {
+    const x = r.left + r.width * fx, y = r.top + r.height * fy;
+    if (viewer.pick(x, y)) return { x, y };
+  }
+  return null;
 });
-const diff = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
 
 await open();
 await shot("01-scene-with-markers");
-const counts = await page.evaluate(() => ({ minimap: !!document.querySelector("#minimap"), panel: !!document.querySelector(".poi-panel") }));
-check("POI panel and plan are present", counts.panel && counts.minimap);
-
-// Search and fly-to ------------------------------------------------------
-const before = await canvasHash();
-await page.type(".poi-search", "bed");
-await sleep(300);
-const rows = await page.$$eval(".poi-result", (b) => b.map((x) => x.textContent));
-check("search lists results", rows.length > 0, JSON.stringify(rows));
-await shot("02-search-results");
-await page.click(".poi-result");
-await sleep(2500);
-await shot("03-after-fly-to");
-const after = await canvasHash();
-check("fly-to moved the camera (view changed)", diff(before, after) > 2, `mean pixel change ${diff(before, after).toFixed(1)}`);
-check("card shows the POI", await page.$eval(".poi-card", (c) => !c.hidden && c.querySelector(".poi-name").value.length > 0));
-await page.evaluate(() => document.querySelector(".poi-close").click());
-await page.evaluate(() => { const i = document.querySelector(".poi-search"); i.value = ""; i.dispatchEvent(new Event("input")); });
+check("POI panel and plan are present", await page.evaluate(() => !!document.querySelector(".poi-panel") && !!document.querySelector("#minimap")));
+const markerCount = await page.evaluate(() => window.gausswalk.poi.markerCount);
+check("markers are drawn for the scene's POIs", markerCount > 0, `${markerCount} markers`);
 
 // Add a POI by clicking the splat ---------------------------------------------
 await page.click(".poi-tool-add");
-const box = await (await page.$("#viewport canvas")).boundingBox();
-await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.62);
+const spot = await surfacePoint();
+check("splat raycast finds a surface to click", !!spot);
+await page.mouse.click(spot.x, spot.y);
 await sleep(1500);
 const naming = await page.$(".poi-card .poi-name:not([readonly])");
-check("click on the splat placed a POI and asks for a name", !!naming, (await page.$eval(".poi-status", (s) => s.textContent)));
+check("click on the splat placed a POI and asks for a name", !!naming, await page.$eval(".poi-status", (s) => s.textContent));
+await shot("02-new-poi-asks-for-name");
 if (naming) {
   await page.$eval(".poi-name", (i) => i.select());
   await page.keyboard.type("Study lamp");
   await page.keyboard.press("Enter");
 }
 await sleep(800);
-await shot("04-poi-added");
 let saved = await stored();
 check("added POI is saved in localStorage", saved?.added?.[0]?.label === "Study lamp", JSON.stringify(saved?.added?.[0]?.centre_m));
 
@@ -100,64 +100,73 @@ check("added POI is saved in localStorage", saved?.added?.[0]?.label === "Study 
 await open();
 saved = await stored();
 check("edits survive a reload", saved?.added?.[0]?.label === "Study lamp");
-await page.type(".poi-search", "study lamp");
-await sleep(300);
+check("the added POI is drawn after reload", (await page.evaluate(() => window.gausswalk.poi.markerCount)) === markerCount + 1);
+await shot("03-after-reload");
+
+// Search and fly-to -----------------------------------------------------------
+const before = await camera();
+await search("study lamp");
 const found = await page.$$eval(".poi-result-label", (b) => b.map((x) => x.textContent));
-check("the added POI is searchable after reload", found[0] === "Study lamp", JSON.stringify(found));
+check("the added POI is the first search result after reload", found[0] === "Study lamp", JSON.stringify(found));
 await page.click(".poi-result");
-await sleep(2500);
-await shot("05-reload-found-and-flown-to");
+await waitFlight();
+const after = await camera();
+const moved = Math.hypot(...after.map((v, i) => v - before[i]));
+check("fly-to moved the camera", moved > 0.2, `moved ${moved.toFixed(2)} viewer units`);
+check("card shows the POI", await page.$eval(".poi-card", (c) => !c.hidden && c.querySelector(".poi-name").value === "Study lamp"));
+await sleep(3000);
+await shot("04-flown-to-added-poi");
 
 // Rename, move and delete a pipeline POI ------------------------------------
-await page.evaluate(() => { const i = document.querySelector(".poi-search"); i.value = ""; i.dispatchEvent(new Event("input")); });
-await page.type(".poi-search", "bed");
-await sleep(300);
+await search("bed");
+const rows = await page.$$eval(".poi-result", (b) => b.map((x) => x.textContent));
+check("search finds pipeline POIs by name and synonym", rows.length >= 2, JSON.stringify(rows));
 await page.click(".poi-result");
-await sleep(2000);
+await waitFlight();
 const original = await page.$eval(".poi-name", (i) => i.value);
-await page.evaluate(() => [...document.querySelectorAll(".poi-actions button")].find((b) => b.textContent === "Rename").click());
+const hasPhoto = await page.$(".poi-thumb");
+check("card of a pipeline POI shows its room and photo", !!hasPhoto && (await page.$eval(".poi-facts", (f) => f.textContent.includes("bedroom"))));
+await clickText(".poi-actions button", "Rename");
 await page.keyboard.type("Sleeping bed");
 await page.keyboard.press("Enter");
 await sleep(800);
 saved = await stored();
-const patchKeys = Object.values(saved.changed)[0] ?? {};
-check("renaming a pipeline POI saves a patch, not a copy", patchKeys.label === "Sleeping bed" && Object.keys(saved.changed).length === 1, `was "${original}"`);
+const patch = Object.values(saved.changed)[0] ?? {};
+check("renaming a pipeline POI saves a patch, not a copy", patch.label === "Sleeping bed" && Object.keys(saved.changed).length === 1, `was "${original}"`);
 
-await page.evaluate(() => [...document.querySelectorAll(".poi-actions button")].find((b) => b.textContent === "Move").click());
-await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.7);
+await clickText(".poi-actions button", "Move");
+const target = await surfacePoint();
+await page.mouse.click(target.x, target.y);
 await sleep(1500);
 saved = await stored();
-const moved = Object.values(saved.changed)[0];
-check("moving a pipeline POI saves its new position", Array.isArray(moved?.centre_m));
-await shot("06-renamed-and-moved");
+check("moving a pipeline POI saves its new position", Array.isArray(Object.values(saved.changed)[0]?.centre_m));
+await shot("05-renamed-and-moved");
 
-await page.evaluate(() => [...document.querySelectorAll(".poi-actions button")].find((b) => b.textContent === "Delete").click());
+await clickText(".poi-actions button", "Delete");
 await sleep(600);
 saved = await stored();
 check("deleting a pipeline POI hides it (id kept for the backend)", saved.deleted.length === 1 && Object.keys(saved.changed).length === 0);
-await shot("07-deleted");
 
 // Export, reset, import -------------------------------------------------------
-await page.evaluate(() => [...document.querySelectorAll(".poi-tools button")].find((b) => b.textContent === "Export").click());
-await sleep(1500);
+await clickText(".poi-tools button", "Export");
+await sleep(2000);
 const files = readdirSync(OUT).filter((f) => f.endsWith("-pois.json"));
 check("export wrote a JSON file", files.length === 1, files.join());
 const exported = JSON.parse(readFileSync(`${OUT}/${files[0]}`, "utf8"));
 check("export has the pois.json keys", ["version", "pois", "rooms", "search", "manual"].every((k) => k in exported));
 check("export manual layer lists the edits", exported.manual.add.some((a) => a.label === "Study lamp") && exported.manual.delete.length === 1, JSON.stringify(exported.manual).slice(0, 300));
 
-await page.evaluate(() => [...document.querySelectorAll(".poi-tools button")].find((b) => b.textContent.startsWith("Reset edits")).click());
+await clickText(".poi-tools button", "Reset edits");
 await sleep(500);
 check("reset clears the saved edits", (await stored()) === null);
-const input = await page.$(".poi-panel input[type=file]");
-await input.uploadFile(`${OUT}/${files[0]}`);
-await sleep(1500);
+await (await page.$(".poi-panel input[type=file]")).uploadFile(`${OUT}/${files[0]}`);
+await sleep(2000);
 saved = await stored();
 check("import restores the same edits", saved?.added?.[0]?.label === "Study lamp" && saved.deleted.length === 1, `${saved?.added?.length} added, ${saved?.deleted?.length} deleted`);
-await shot("08-after-import");
+await shot("06-after-import");
 
 writeFileSync(`${OUT}/console.log`, log.join("\n"));
+writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
 await browser.close();
 const failed = results.filter((r) => !r.ok);
-writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
 assert.equal(failed.length, 0, `${failed.length} checks failed`);

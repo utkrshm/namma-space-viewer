@@ -92,6 +92,16 @@ export class PoiLayer {
     host.minimap.overlay = (ctx, toCanvas) => this.drawPlan(ctx, toCanvas);
   }
 
+  /** Number of POI labels in the 3D view (for the browser checks). */
+  get markerCount(): number {
+    return this.markers?.sprites.length ?? 0;
+  }
+
+  /** True while the camera is moving to a POI. */
+  get flying(): boolean {
+    return this.flight.active;
+  }
+
   // ── Scene ───────────────────────────────────────────────────────────
 
   /** Show the POIs of a scene. `bundle` is its nav_bundle.json (null when the scene has none). */
