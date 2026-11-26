@@ -124,7 +124,9 @@ await sleep(300);
 const confirmText = await page.$eval(".poi-menu-title", (t) => t.textContent);
 check("Remove asks for confirmation in the page", confirmText.startsWith("Remove"), confirmText);
 await shot("4-poi-remove-confirm");
-await page.keyboard.press("Enter"); // focused item is the Remove button of the confirmation
+check("confirmation focuses Keep (the safe choice)", await page.evaluate(() => document.activeElement?.textContent === "Keep"));
+await page.keyboard.press("ArrowUp"); // to Remove
+await page.keyboard.press("Enter");
 await sleep(2500);
 check("POI is removed", (await labelOf(pick.id)) === null);
 check("removal is stored in localStorage", ((await stored())?.deleted ?? []).includes(pick.id));
@@ -137,7 +139,7 @@ await sleep(3000);
 check("removal and rename persist after a reload", (await labelOf(pick.id)) === null);
 
 // Phone width.
-await page.setViewport({ width: 390, height: 780, isMobile: true, hasTouch: false });
+await page.setViewport({ width: 390, height: 780 }); // no isMobile: that would reload the page
 await sleep(4000);
 const phone = await page.evaluate(() => {
   const g = window.gausswalk, rect = g.viewer.canvas.getBoundingClientRect();
