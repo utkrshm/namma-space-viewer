@@ -37,6 +37,11 @@ export class Viewer {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  /** The loaded splat, or null while loading. */
+  get splat(): SplatMesh | null {
+    return this.mesh;
+  }
+
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
   }

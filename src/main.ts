@@ -189,7 +189,7 @@ async function openScene(id: string): Promise<void> {
 
   void loadNavBundle(meta).then(
     (bundle) => {
-      if (token === state.loadToken) poi.setScene(meta.id, `${ASSET_BASE}/${meta.id}/`, meta.viewer_from_world, bundle);
+      if (token === state.loadToken) poi.setScene(meta.id, `${ASSET_BASE}/${meta.id}/`, meta.viewer_from_world, bundle, { meshUrl: meta.mesh?.url, bounds: meta.bounds });
     },
     (error: unknown) => console.warn("POI data unavailable", error),
   );

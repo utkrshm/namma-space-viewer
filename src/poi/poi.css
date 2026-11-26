@@ -177,3 +177,97 @@
     max-height: 45%;
   }
 }
+
+/* POI click menu (Rename, Remove, Cancel): a floating card, fixed to the window, no layout shift. */
+.poi-menu {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+  max-width: min(260px, calc(100vw - 16px));
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: rgba(12, 14, 17, 0.96);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 13px;
+}
+
+.poi-menu[hidden] {
+  display: none;
+}
+
+.poi-menu-title {
+  padding: 2px 6px 4px;
+  color: var(--muted);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.poi-menu-hint {
+  padding: 0 6px;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+.poi-menu-item {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  text-align: left;
+}
+
+.poi-menu-item:hover,
+.poi-menu-item:focus-visible {
+  background: var(--card-raised);
+  outline: 1px solid var(--line-strong);
+}
+
+.poi-menu-danger {
+  color: var(--danger);
+}
+
+.poi-menu-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+/* Mesh checkbox row of the top-left panel. */
+.poi-mesh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.poi-mesh input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--you);
+}
+
+.poi-mesh input:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}
+
+.poi-mesh.disabled {
+  color: var(--dim);
+  cursor: not-allowed;
+}
+
+@media (max-width: 900px) {
+  .poi-menu-item {
+    padding: 11px 12px;
+  }
+}

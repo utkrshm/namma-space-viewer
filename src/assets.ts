@@ -29,6 +29,8 @@ export interface SceneMeta {
   poses: { url: string; count: number };
   /** Navigation bundle (POIs, rooms, walkable grid); added by tools/add_nav_bundle.sh. */
   nav?: { url: string };
+  /** Optional mesh of the room (GLB, floor frame: metres, z up), placed with the bundle's viewer_from_floor. */
+  mesh?: { url: string; frame?: string };
   /** Video time (s) the viewer opens on. */
   start_t: number;
   /** Top-down plan. Image right = +x, image down = +z, spanning the given ranges. */

@@ -10,6 +10,8 @@
     "assets:upload": "bash tools/upload_r2.sh",
     "test:nav": "node --test tests/nav.test.mjs",
     "test:poi": "node --test tests/poi.test.mjs",
+    "test:poimenu": "node --test tests/poi-menu.test.mjs",
+    "test:wave": "node --test tests/wave.test.mjs",
     "test:rooms": "node --test tests/rooms.test.mjs",
     "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs"
   },

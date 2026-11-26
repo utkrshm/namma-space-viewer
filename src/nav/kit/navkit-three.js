@@ -115,7 +115,7 @@ function defaultLabelTexture(THREE, text, color, selected) {
 /**
  * Label sprites at the POIs, with hover and click.
  *
- * Options: `pois` (default: all of `kit.pois` that have a standing point), `height` (viewer
+ * Options: `anchor` ("top": above the object's top, the default; "centre": at the object's box centre), `pois` (default: all of `kit.pois` that have a standing point), `height` (viewer
  * units above the floor, 0.55), `size` (sprite height as a fraction of the screen, 0.035),
  * `maxDistance` (hide labels further away than this many viewer units, 14), `camera` (the
  * THREE.PerspectiveCamera), `domElement` (the canvas: pointer events are listened to here),
@@ -131,6 +131,7 @@ export function createPoiMarkers(THREE, kit, options = {}) {
   const group = new THREE.Group();
   group.name = "navkit-poi-markers";
   const pois = options.pois ?? kit.pois.filter((p) => p.standing_point);
+  const anchor = options.anchor ?? "top";
   const height = options.height ?? 0.55, size = options.size ?? 0.035, maxDistance = options.maxDistance ?? 14;
   const make = options.makeLabelTexture ?? ((text, selected, poi) => defaultLabelTexture(THREE, text, poi.kind === "manual" ? "#b388ff" : "#4cc3e6", selected));
   const entries = [];
@@ -148,7 +149,12 @@ export function createPoiMarkers(THREE, kit, options = {}) {
     // Sit at the object's top (box centre z plus half its height), not on the floor.
     const z = poi.box?.centre_m ? poi.box.centre_m[2] + (poi.box.size_m?.[2] ?? 0) / 2 : poi.centre_m[2] ?? 0;
     const top = kit.floorToViewer([poi.centre_m[0], poi.centre_m[1], z]);
-    sprite.position.set(base[0], Math.max(top[1], 0) + height * 0.3, base[2]);
+    if (anchor === "centre") {
+      // On the object itself: the box centre (or the POI centre when it has no box).
+      const zc = poi.box?.centre_m?.[2] ?? poi.centre_m[2] ?? 0;
+      const mid = kit.floorToViewer([poi.centre_m[0], poi.centre_m[1], zc]);
+      sprite.position.set(mid[0], mid[1], mid[2]);
+    } else sprite.position.set(base[0], Math.max(top[1], 0) + height * 0.3, base[2]);
     sprite.renderOrder = RENDER_ORDER + 10;
     sprite.userData.poiId = poi.id;
     const entry = {poi, sprite, material, textures: {}};

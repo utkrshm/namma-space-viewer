@@ -25,8 +25,10 @@ import {
 import type { NavBundle, NavKit, Poi, PoiEdits } from "./model.ts";
 import { searchPlaces } from "./search.ts";
 import { PoiPanel, roomName, type PoiMode } from "./panel.ts";
+import { PoiMenu } from "./menu.ts";
+import { MeshReveal } from "../meshview/reveal.ts";
 import { RoomsLayer } from "../rooms/layer.ts";
-import { renameRoom } from "../rooms/model.ts";
+import { renameRoom, viewerFromFloorOf } from "../rooms/model.ts";
 import type { Boundary } from "../walkable";
 
 const COLOUR = { backend: "#4cc3e6", manual: "#b388ff", selected: "#ff7a45" };
@@ -51,6 +53,12 @@ export class PoiLayer {
   private readonly panel: PoiPanel;
   private readonly flight: CameraFlight;
   private readonly rooms: RoomsLayer;
+  private readonly menu: PoiMenu;
+  private readonly reveal: MeshReveal;
+  /** Where the open menu sits: on a marker (follows it) or on a plan dot (fixed page point). */
+  private menuAnchor: { id: string; x?: number; y?: number } | null = null;
+  /** Plan dots of the last redraw: POI id and position in CSS pixels of the plan canvas. */
+  private planDots: { id: string; x: number; y: number }[] = [];
   private scene = "";
   private assetBase = "";
   private viewerFromWorld: number[] | null = null;
@@ -82,7 +90,17 @@ export class PoiLayer {
       onDelete: (id) => this.remove(id),
       onResetPoi: (id) => this.change(resetPoi(this.edits, id)),
       onClose: () => this.select(null, false),
+      onToggleMesh: (on) => void this.toggleMesh(on),
     });
+    this.menu = new PoiMenu({
+      onRename: (id, label) => this.menuRename(id, label),
+      onRemove: (id) => this.remove(id),
+      onClose: () => {
+        this.menuAnchor = null;
+        this.markers?.setSelected(this.selected);
+      },
+    });
+    this.reveal = new MeshReveal(host.viewer);
     host.viewport.append(this.panel.root);
     this.rooms = new RoomsLayer({
       scene: host.viewer.scene,
@@ -107,6 +125,11 @@ export class PoiLayer {
     // A click on a marker or in an edit mode must not capture the mouse.
     host.controls.blockLock = () => this.hovering || this.mode !== "browse";
     host.minimap.overlay = (ctx, toCanvas) => this.drawPlan(ctx, toCanvas);
+    // A click outside the menu closes it. A click on a plan dot opens it (and does not teleport).
+    document.addEventListener("pointerdown", (event) => {
+      if (this.menu.isOpen && !this.menu.root.contains(event.target as Node)) this.menu.close(false);
+    });
+    host.minimap.element.addEventListener("pointerdown", (event) => this.onPlanPress(event), { capture: true });
   }
 
   /** Number of POI labels in the 3D view (for the browser checks). */
@@ -115,6 +138,11 @@ export class PoiLayer {
   }
 
   /** True while the camera is moving to a POI. */
+  /** The reveal controller, for the browser checks. */
+  get meshReveal(): MeshReveal {
+    return this.reveal;
+  }
+
   get flying(): boolean {
     return this.flight.active;
   }
@@ -122,7 +150,13 @@ export class PoiLayer {
   // ── Scene ───────────────────────────────────────────────────────────
 
   /** Show the POIs of a scene. `bundle` is its nav_bundle.json (null when the scene has none). */
-  setScene(sceneId: string, assetBase: string, viewerFromWorld: number[], bundle: NavBundle | null): void {
+  setScene(
+    sceneId: string,
+    assetBase: string,
+    viewerFromWorld: number[],
+    bundle: NavBundle | null,
+    extra: { meshUrl?: string; bounds: { min: number[]; max: number[] } } | null = null,
+  ): void {
     this.clear();
     if (!bundle) return;
 
@@ -133,6 +167,13 @@ export class PoiLayer {
     this.base = createNavKit(bundle, this.kitOptions());
     this.edits = loadEdits(this.storage(), sceneId);
     this.rooms.setScene(bundle, this.base, assetBase);
+    const meshUrl = extra?.meshUrl ?? (bundle as { mesh?: { url: string } }).mesh?.url ?? null;
+    this.reveal.setScene(
+      meshUrl && extra
+        ? { meshUrl: assetBase + meshUrl, viewerFromFloor: viewerFromFloorOf(this.base), bounds: extra.bounds }
+        : null,
+    );
+    this.panel.setMeshAvailable(this.reveal.available);
     this.rebuild();
     this.panel.show(true);
     if (editCount(this.edits)) this.panel.say(`Restored ${editCount(this.edits)} saved edit(s) from this browser.`);
@@ -140,6 +181,9 @@ export class PoiLayer {
 
   clear(): void {
     this.setMode("browse");
+    this.menu.close(false);
+    this.reveal.clear();
+    this.panel.setMeshAvailable(false);
     this.disposeMarkers();
     this.bundle = this.base = this.kit = null;
     this.selected = null;
@@ -154,7 +198,76 @@ export class PoiLayer {
   update(deltaTime: number): void {
     this.markers?.update(this.host.viewer.camera);
     this.rooms.update();
+    this.reveal.update(deltaTime);
+    this.followMenu();
     if (this.flight.active) this.flight.update(deltaTime);
+  }
+
+  // ── Click menu and mesh toggle ──────────────────────────────────────
+
+  private openMenu(id: string): void {
+    const poi = this.poiById(id);
+    if (!poi) return;
+    this.menuAnchor = { id };
+    this.markers?.setSelected(id);
+    const at = this.markerScreen(id);
+    this.menu.open(id, poi.label, at?.x ?? 16, at?.y ?? 16);
+  }
+
+  /** Page position of a marker, or null when it is behind the camera or off screen. */
+  markerScreen(id: string): { x: number; y: number } | null {
+    const sprite = this.markers?.sprites.find((s) => s.userData.poiId === id);
+    if (!sprite) return null;
+    const { camera, canvas } = this.host.viewer;
+    const p = sprite.position.clone().project(camera);
+    if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
+    const rect = canvas.getBoundingClientRect();
+    return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height };
+  }
+
+  private followMenu(): void {
+    const anchor = this.menuAnchor;
+    if (!anchor || !this.menu.isOpen) return;
+    if (anchor.x !== undefined && anchor.y !== undefined) return;
+    const at = this.markerScreen(anchor.id);
+    this.menu.moveTo(at?.x ?? null, at?.y ?? null);
+  }
+
+  private onPlanPress(event: PointerEvent): void {
+    if (this.mode !== "browse" || event.shiftKey || this.host.minimap.picking) return;
+    const rect = this.host.minimap.element.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    let best: { id: string; d: number; x: number; y: number } | null = null;
+    for (const dot of this.planDots) {
+      const d = Math.hypot(dot.x - x, dot.y - y);
+      if (d <= 8 && (!best || d < best.d)) best = { id: dot.id, d, x: dot.x, y: dot.y };
+    }
+    if (!best) return;
+
+    event.stopImmediatePropagation();
+    event.preventDefault();
+    const poi = this.poiById(best.id);
+    if (!poi) return;
+    const page = { x: rect.left + best.x, y: rect.top + best.y };
+    this.menuAnchor = { id: best.id, ...page };
+    this.markers?.setSelected(best.id);
+    this.menu.open(best.id, poi.label, page.x, page.y);
+  }
+
+  private menuRename(id: string, label: string): void {
+    this.change(renamePoi(this.edits, id, label));
+    this.panel.say(`Renamed to "${label}".`);
+  }
+
+  private async toggleMesh(on: boolean): Promise<void> {
+    try {
+      await this.reveal.setOn(on);
+    } catch (error) {
+      console.warn("mesh unavailable", error);
+      this.panel.setMeshAvailable(false);
+      this.panel.say("Could not load the mesh of this scene.", true);
+    }
   }
 
   // ── State changes ───────────────────────────────────────────────────
@@ -195,7 +308,8 @@ export class PoiLayer {
       camera: viewer.camera,
       domElement: viewer.canvas,
       onHover: (poi) => (this.hovering = poi !== null),
-      onClick: (poi) => this.mode === "browse" && this.select(poi.id, true),
+      onClick: (poi) => this.mode === "browse" && this.openMenu(poi.id),
+      anchor: "centre",
       makeLabelTexture: (text, selected, poi) => labelTexture(text, selected, poi),
     });
     viewer.scene.add(this.markers.object);
@@ -373,9 +487,11 @@ export class PoiLayer {
     if (!kit) return;
 
     this.rooms.drawPlan(ctx, toCanvas);
+    this.planDots = [];
     for (const poi of kit.pois) {
       const [vx, , vz] = kit.floorToViewer([poi.centre_m[0], poi.centre_m[1], 0]);
       const [x, y] = toCanvas(vx, vz);
+      this.planDots.push({ id: poi.id, x, y });
       const chosen = poi.id === this.selected;
       ctx.beginPath();
       ctx.arc(x, y, chosen ? 5.5 : 3.5, 0, 2 * Math.PI);

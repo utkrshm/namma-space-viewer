@@ -29,6 +29,8 @@ export interface RouteLine {
 export function createRouteLine(THREE: ThreeNamespace, kit: NavKit, route: NavRoute | null, options?: RouteLineOptions): RouteLine;
 
 export interface PoiMarkerOptions {
+  /** "top": above the object (default); "centre": at the object's box centre. */
+  anchor?: "top" | "centre";
   /** POIs to mark (default: all with a standing point). */
   pois?: Poi[];
   /** Height of the label above the object's top, viewer units (0.55). */

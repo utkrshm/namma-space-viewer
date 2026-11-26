@@ -51,6 +51,11 @@ export class Minimap {
     canvas.addEventListener("pointercancel", () => (this.pressed = false));
   }
 
+  /** The plan's canvas element. */
+  get element(): HTMLCanvasElement {
+    return this.canvas;
+  }
+
   async setScene(meta: SceneMeta["minimap"], imageUrl: string, poses: CapturePose[]): Promise<void> {
     const token = ++this.sceneToken;
     const image = new Image();

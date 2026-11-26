@@ -37,6 +37,7 @@ export interface PanelHandlers {
   onDelete(id: string): void;
   onResetPoi(id: string): void;
   onClose(): void;
+  onToggleMesh(on: boolean): void;
 }
 
 const STATE_TEXT: Record<PoiState, string> = {
@@ -69,6 +70,8 @@ export class PoiPanel {
   private readonly status = el("p", "poi-status");
   private readonly card = el("div", "poi-card");
   private readonly fileInput = el("input");
+  private readonly meshLabel = el("label", "poi-mesh");
+  private readonly meshBox = el("input");
   private toastTimer = 0;
 
   constructor(private readonly handlers: PanelHandlers) {
@@ -108,9 +111,26 @@ export class PoiPanel {
       this.resetButton,
     );
 
+    this.meshBox.type = "checkbox";
+    this.meshBox.addEventListener("change", () => handlers.onToggleMesh(this.meshBox.checked));
+    this.meshLabel.append(this.meshBox, el("span", "", "Mesh"));
+    this.setMeshAvailable(false);
+
     this.card.hidden = true;
-    this.root.append(this.search, this.results, tools, this.status, this.card, this.fileInput);
+    this.root.append(this.search, this.results, tools, this.meshLabel, this.status, this.card, this.fileInput);
     this.root.hidden = true;
+  }
+
+  /** Enable the Mesh checkbox, or disable it with a tooltip when the scene has no mesh. */
+  setMeshAvailable(available: boolean): void {
+    this.meshBox.disabled = !available;
+    this.meshLabel.classList.toggle("disabled", !available);
+    this.meshLabel.title = available ? "Show the room as a mesh: a wave spreads out from the camera" : "This scene has no mesh";
+    if (!available) this.meshBox.checked = false;
+  }
+
+  get meshChecked(): boolean {
+    return this.meshBox.checked;
   }
 
   show(visible: boolean): void {
