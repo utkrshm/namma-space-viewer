@@ -9,7 +9,8 @@
     "pages:dev": "npm run build && wrangler pages dev dist",
     "assets:upload": "bash tools/upload_r2.sh",
     "test:nav": "node --test tests/nav.test.mjs",
-    "test:poi": "node --test tests/poi.test.mjs"
+    "test:poi": "node --test tests/poi.test.mjs",
+    "test:rooms": "node --test tests/rooms.test.mjs"
   },
   "type": "module",
   "dependencies": {

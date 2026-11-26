@@ -9,9 +9,18 @@ import type { SceneMeta } from "./assets";
 
 type WalkableInfo = SceneMeta["walkable"];
 
+/** What free fly asks of a movement boundary: the building outline (`WalkableArea`) or the
+ * scene's mesh (`MeshCollider`, `src/rooms/`). */
+export interface Boundary {
+  /** Move `position` toward `target` without passing a wall. */
+  move(position: THREE.Vector3, target: THREE.Vector3): void;
+  /** The allowed point nearest to (x, z), for jumps from the minimap. */
+  nearest(x: number, z: number): { x: number; z: number };
+}
+
 const SUBSTEP = 0.5; // longest move tested at once, in cells, so fast moves cannot skip a wall
 
-export class WalkableArea {
+export class WalkableArea implements Boundary {
   private constructor(
     private readonly info: WalkableInfo,
     private readonly cells: Uint8Array,

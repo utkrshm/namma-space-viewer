@@ -25,6 +25,9 @@ import {
 import type { NavBundle, NavKit, Poi, PoiEdits } from "./model.ts";
 import { searchPlaces } from "./search.ts";
 import { PoiPanel, roomName, type PoiMode } from "./panel.ts";
+import { RoomsLayer } from "../rooms/layer.ts";
+import { renameRoom } from "../rooms/model.ts";
+import type { Boundary } from "../walkable";
 
 const COLOUR = { backend: "#4cc3e6", manual: "#b388ff", selected: "#ff7a45" };
 /** A press that moves more than this many pixels is a look-drag, not a click. */
@@ -38,11 +41,16 @@ export interface PoiHost {
   minimap: Minimap;
   /** Leave "follow capture" so the camera can be moved. */
   freeMode(): void;
+  /** The right-hand column of the page, where the rooms card goes. */
+  column: HTMLElement;
+  /** Free fly should use this boundary (the scene's mesh), or its default when null. */
+  setBoundary(boundary: Boundary | null): void;
 }
 
 export class PoiLayer {
   private readonly panel: PoiPanel;
   private readonly flight: CameraFlight;
+  private readonly rooms: RoomsLayer;
   private scene = "";
   private assetBase = "";
   private viewerFromWorld: number[] | null = null;
@@ -62,7 +70,7 @@ export class PoiLayer {
   constructor(private readonly host: PoiHost) {
     this.panel = new PoiPanel({
       onSearch: (query) => this.runSearch(query),
-      onChoose: (id) => this.select(id, true),
+      onChoose: (id) => (this.kit?.rooms.some((r) => r.id === id) ? this.rooms.select(id, true) : this.select(id, true)),
       onToggleAdd: () => this.setMode(this.mode === "add" ? "browse" : "add"),
       onExport: () => this.download(),
       onImport: (file) => void this.upload(file),
@@ -76,6 +84,15 @@ export class PoiLayer {
       onClose: () => this.select(null, false),
     });
     host.viewport.append(this.panel.root);
+    this.rooms = new RoomsLayer({
+      scene: host.viewer.scene,
+      camera: host.viewer.camera,
+      column: host.column,
+      names: () => this.edits.rooms ?? {},
+      rename: (id, name) => this.change({ ...this.edits, rooms: renameRoom(this.edits.rooms ?? {}, id, name) }),
+      flyTo: (id) => this.flyTo(id),
+      setBoundary: (boundary) => host.setBoundary(boundary),
+    });
     this.flight = new CameraFlight(host.viewer.camera, () => {
       host.controls.enabled = true;
       host.controls.syncFromCamera();
@@ -115,6 +132,7 @@ export class PoiLayer {
     this.bundle = bundle;
     this.base = createNavKit(bundle, this.kitOptions());
     this.edits = loadEdits(this.storage(), sceneId);
+    this.rooms.setScene(bundle, this.base, assetBase);
     this.rebuild();
     this.panel.show(true);
     if (editCount(this.edits)) this.panel.say(`Restored ${editCount(this.edits)} saved edit(s) from this browser.`);
@@ -126,6 +144,7 @@ export class PoiLayer {
     this.bundle = this.base = this.kit = null;
     this.selected = null;
     this.flight.cancel();
+    this.rooms.clear();
     this.panel.show(false);
     this.panel.hideCard();
     this.panel.clearSearch();
@@ -134,6 +153,7 @@ export class PoiLayer {
   /** Once per frame, `deltaTime` in seconds. */
   update(deltaTime: number): void {
     this.markers?.update(this.host.viewer.camera);
+    this.rooms.update();
     if (this.flight.active) this.flight.update(deltaTime);
   }
 
@@ -181,6 +201,7 @@ export class PoiLayer {
     viewer.scene.add(this.markers.object);
     this.markers.setSelected(this.selected);
 
+    this.rooms.refresh(this.kit);
     this.panel.setCounts(editCount(this.edits) - this.edits.deleted.length, this.edits.deleted.length);
     if (this.selected && !this.kit.get(this.selected)) this.selected = null;
     this.showCard();
@@ -245,7 +266,12 @@ export class PoiLayer {
   private flyTo(id: string): void {
     const kit = this.kit;
     const target = kit?.flyTo(id);
-    if (!target) return;
+    if (!target || !kit) return;
+    // A room has no object to look at: keep the heading when its standing point is at its centre.
+    if (kit.rooms.some((r) => r.id === id)) {
+      const near = Math.hypot(target.lookAt[0] - target.position[0], target.lookAt[2] - target.position[2]) < 0.4 * kit.viewerUnitsPerMetre;
+      if (near) Object.assign(target, { yaw: this.host.controls.heading, pitch: 0 });
+    }
 
     this.host.freeMode();
     this.host.controls.enabled = false;
@@ -346,6 +372,7 @@ export class PoiLayer {
     const kit = this.kit;
     if (!kit) return;
 
+    this.rooms.drawPlan(ctx, toCanvas);
     for (const poi of kit.pois) {
       const [vx, , vz] = kit.floorToViewer([poi.centre_m[0], poi.centre_m[1], 0]);
       const [x, y] = toCanvas(vx, vz);

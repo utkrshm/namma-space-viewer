@@ -1,0 +1,64 @@
+// Load the scene's GLB mesh as collision triangles in viewer space.
+//
+// The GLB is in the floor frame: metres, z up, floor z = 0 (not glTF's y-up). The bundle's
+// `transforms.viewer_from_floor` (row-major 4x4) maps it into the splat's viewer space.
+
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshCollider } from "./collision.ts";
+
+/** Triangles of every mesh in `root`, with `viewerFromFloor` applied: x, y, z per vertex. */
+export function trianglesFromObject(root: THREE.Object3D, viewerFromFloor: number[]): Float32Array {
+  const matrix = new THREE.Matrix4().fromArray(viewerFromFloor).transpose(); // row-major -> column-major
+  root.updateMatrixWorld(true);
+  const out: number[] = [];
+  const v = new THREE.Vector3();
+
+  root.traverse((node) => {
+    const mesh = node as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const position = mesh.geometry.getAttribute("position");
+    const index = mesh.geometry.getIndex();
+    // The GLB's own node transform is applied first (it is the identity for spacegen's export).
+    const full = matrix.clone().multiply(mesh.matrixWorld);
+    const count = index ? index.count : position.count;
+    for (let i = 0; i < count; i++) {
+      v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(full);
+      out.push(v.x, v.y, v.z);
+    }
+  });
+  return Float32Array.from(out);
+}
+
+/** Viewer units per metre of the floor frame (length of the matrix's first column). */
+export function viewerUnitsPerMetre(viewerFromFloor: number[]): number {
+  const [m0, , , , m4, , , , m8] = viewerFromFloor;
+  return Math.hypot(m0, m4, m8);
+}
+
+export interface MeshColliderSetup {
+  viewerFromFloor: number[];
+  /** Sphere radius, metres (0.25). */
+  radiusM?: number;
+  /** Camera height range above the floor, metres. */
+  minHeightM?: number;
+  maxHeightM?: number;
+}
+
+/** A collider over `triangles` (viewer space), with the height limits placed from the floor plane. */
+export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup): MeshCollider {
+  const m = setup.viewerFromFloor;
+  const unit = viewerUnitsPerMetre(m);
+  const floorY = m[7]; // viewer y of floor point (0, 0, 0): row 1, column 3
+  return new MeshCollider(triangles, {
+    radius: (setup.radiusM ?? 0.25) * unit,
+    minY: floorY + (setup.minHeightM ?? 0.3) * unit,
+    maxY: floorY + (setup.maxHeightM ?? 2.4) * unit,
+  });
+}
+
+/** Fetch and parse a GLB, then build the collider. */
+export async function loadMeshCollider(url: string, setup: MeshColliderSetup): Promise<MeshCollider> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  return makeCollider(trianglesFromObject(gltf.scene, setup.viewerFromFloor), setup);
+}

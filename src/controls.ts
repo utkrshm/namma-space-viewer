@@ -4,7 +4,7 @@
 // second (one camera height ≈ 1.5 m).
 
 import * as THREE from "three";
-import type { WalkableArea } from "./walkable";
+import type { Boundary } from "./walkable";
 
 const MOVE_SPEED = 1.3;
 const FAST_MULTIPLIER = 3;
@@ -38,8 +38,8 @@ export class FlyControls {
   enabled = true;
   /** Called on any navigation input, before it is applied. */
   onInput: () => void = () => {};
-  /** Where the camera may go; null lets it fly anywhere. */
-  area: WalkableArea | null = null;
+  /** Keeps free fly inside the building (outline) or out of walls (mesh); null = unconstrained. */
+  area: Boundary | null = null;
   /** When it returns true, a click does not capture the mouse (a marker or an edit mode wants the click). */
   blockLock: () => boolean = () => false;
 

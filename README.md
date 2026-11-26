@@ -44,6 +44,28 @@ not `fill/` or `blocks/merged`, since fidelity is what is being judged. Apartmen
 pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour), not
 `scene.splat`, which drops it.
 
+## Rooms, doorways and wall collision
+
+`src/rooms/` (pure logic in `model.ts`, `collision.ts`; DOM and three.js in `panel.ts`, `layer.ts`, `mesh.ts`).
+
+- **Rooms card** (top of the right column): a dropdown of the rooms (`Room A`, `Room B`, ...; the
+  backend numbers them by area, largest first and guesses no names). Selecting one outlines it on
+  the plan and in the 3D view and flies the camera there. **Rename** names the room ("Bedroom 1");
+  names live in `PoiEdits.rooms` (localStorage, same key as the POI edits), show in the dropdown
+  and the search, and are written to the exported POI JSON as the room's `label`
+  (`id` stays `Room B`; `manual.rooms` lists `{at, label}` for the backend's manual layer).
+- **Pictures**: a sideways-scrolling strip of up to 12 small frames taken inside the room
+  (`rooms[].room_images` of the bundle, thumbnails under `room_thumbs/`), each with its video time.
+- **Doorway markers**: one label at the centre of each `doorways[]` entry of the bundle
+  (`centre_m` floor metres, `width_m`, the two room ids), 1.2 m above the floor, "Room A <-> Room B"
+  with the user's names.
+- **Wall collision**: when the bundle has `mesh` (a GLB in the floor frame, z up) the camera is a
+  0.25 m sphere that is pushed out of the mesh's wall triangles, so it slides along walls and does
+  not pass through them. The splat stays the picture. Without `mesh` the building outline
+  (`walkable.png`) is used as before. The GLB is placed with the nav kit's floor -> viewer matrix.
+- Tests: `npm run test:rooms` (real New Home bundle and mesh; set `ROOMS_BUNDLE` to the bundle
+  folder), browser check `tests/browser/rooms-check.mjs`.
+
 ## Stack
 
 - [Spark](https://sparkjs.dev) 2.3 (World Labs) on three.js. It uses WebGL2, which works

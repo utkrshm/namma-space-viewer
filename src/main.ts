@@ -8,7 +8,7 @@ import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
 import { PoiLayer } from "./poi";
 import { Viewer } from "./viewer";
-import { WalkableArea } from "./walkable";
+import { WalkableArea, type Boundary } from "./walkable";
 
 type Mode = "follow" | "free";
 
@@ -50,7 +50,21 @@ const ui = {
 const viewer = new Viewer(ui.viewport);
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const minimap = new Minimap(ui.minimap);
-const poi = new PoiLayer({ viewport: ui.viewport, viewer, controls, minimap, freeMode: () => setMode("free") });
+// Free fly is bounded by the scene's mesh when it has one, else by the building outline.
+let walkableBoundary: Boundary | null = null;
+let meshBoundary: Boundary | null = null;
+const poi = new PoiLayer({
+  viewport: ui.viewport,
+  viewer,
+  controls,
+  minimap,
+  freeMode: () => setMode("free"),
+  column: document.querySelector<HTMLElement>(".panel")!,
+  setBoundary: (boundary) => {
+    meshBoundary = boundary;
+    controls.area = meshBoundary ?? walkableBoundary;
+  },
+});
 
 const state = {
   scenes: [] as SceneSummary[],
@@ -150,7 +164,7 @@ async function openScene(id: string): Promise<void> {
   showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
   poi.clear();
-  controls.area = null;
+  controls.area = walkableBoundary = meshBoundary = null;
   state.track = null;
   state.capture = null;
 
@@ -179,7 +193,9 @@ async function openScene(id: string): Promise<void> {
   // Until the outline arrives the camera is unconstrained; it starts inside anyway.
   void WalkableArea.load(meta.walkable, sceneUrl(meta.id, meta.walkable.url)).then(
     (area) => {
-      if (token === state.loadToken) controls.area = area;
+      if (token !== state.loadToken) return;
+      walkableBoundary = area;
+      controls.area = meshBoundary ?? area;
     },
     (error: unknown) => console.warn("building outline unavailable; free fly is unconstrained", error),
   );

@@ -12,6 +12,7 @@
 
 import { createNavKit, normalise, roomAt } from "../nav/kit/navkit.js";
 import type { NavBundle, NavKit, Poi, Room, SearchDoc, Vec2, Vec3 } from "../nav/kit/navkit.js";
+import { applyRoomNames, roomDocument, type RoomNames } from "../rooms/model.ts";
 
 export type { NavBundle, NavKit, Poi, Room };
 
@@ -42,14 +43,16 @@ export interface PoiEdits {
   changed: Record<string, PoiPatch>;
   /** Ids of backend POIs the user removed. */
   deleted: string[];
+  /** Names the user gave rooms, by room id (the backend's ids stay "Room A", ...). */
+  rooms: RoomNames;
 }
 
 export function emptyEdits(scene: string): PoiEdits {
-  return { version: 1, scene, added: [], changed: {}, deleted: [] };
+  return { version: 1, scene, added: [], changed: {}, deleted: [], rooms: {} };
 }
 
 export function editCount(edits: PoiEdits): number {
-  return edits.added.length + Object.keys(edits.changed).length + edits.deleted.length;
+  return edits.added.length + Object.keys(edits.changed).length + edits.deleted.length + Object.keys(edits.rooms ?? {}).length;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────
@@ -216,8 +219,9 @@ export function applyEdits(bundle: NavBundle, edits: PoiEdits): NavBundle {
     ...bundle.pois.filter((p) => !gone.has(p.id)).map((p) => (edits.changed[p.id] ? patched(p, edits.changed[p.id]) : p)),
     ...edits.added,
   ];
-  const rooms = bundle.rooms.map((r) => ({ ...r, pois: pois.filter((p) => p.room === r.id).map((p) => p.id) }));
-  const roomDocs = bundle.search.docs.filter((d) => d.type === "room");
+  const named = applyRoomNames(bundle.rooms, edits.rooms ?? {});
+  const rooms = named.map((r) => ({ ...r, pois: pois.filter((p) => p.room === r.id).map((p) => p.id) }));
+  const roomDocs = rooms.map((r) => roomDocument(r, normalise));
   return { ...bundle, pois, rooms, search: { docs: [...roomDocs, ...pois.map((p) => searchDocument(p, rooms))] } };
 }
 
