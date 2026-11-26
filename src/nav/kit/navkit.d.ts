@@ -237,6 +237,10 @@ export function turnSteps(poly: Vec2[], minTurnDeg?: number): RouteStep[];
 export function route(g: Grid, start: Vec2, goal: Vec2): GridRoute;
 export function roomAt(rooms: Room[], xy: Vec2): Room | null;
 export function clampMove(g: Grid, from: Vec2, to: Vec2, snapLimit?: number): { xy: Vec2; blocked: boolean; snapped: boolean };
+/** Line-of-sight smoothing of a cell path [[iy, ix], ...] on a grid (the planner's own rule). */
+export function smoothCells(g: Grid, cells: Array<[number, number]>): Array<[number, number]>;
+/** True when the straight segment between two cells [iy, ix] lies on walkable cells. */
+export function cellsSegmentFree(g: Grid, a: [number, number], b: [number, number]): boolean;
 export function roundCorners(g: Grid, poly: Vec2[], radius?: number): Vec2[];
 export function createWalk(g: Grid, routeResult: RouteFound, options?: WalkOptions): GridWalk;
 export function makeFrames(transforms: Transforms, viewerFromWorld?: Matrix16 | null): Frames;

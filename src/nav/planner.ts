@@ -11,7 +11,9 @@
 // obstacles and falls back to the grid's own cells when that margin closes a passage (a
 // doorway) or the points cannot be reached with it. The tier used is reported in the result.
 
-import { centreOf, createWalk, isWalkable, route as gridRoute, snap, type Grid, type GridWalk, type RouteStep, type Vec2, type WalkOptions } from "./kit/navkit.js";
+import { cellsSegmentFree, centreOf, createWalk, isWalkable, route as gridRoute, smoothCells, snap, turnSteps, type Grid, type GridWalk, type RouteStep, type Vec2, type WalkOptions } from "./kit/navkit.js";
+import type { ViewGoal } from "./view-goal.ts";
+import { searchView, type ViewSearchOptions } from "./view-search.ts";
 
 /** Walking speed of the time estimate and of the guided walk, m/s. */
 export const WALKING_SPEED_MPS = 1.2;
@@ -40,11 +42,28 @@ export interface PlanFound {
   /** Requested ends (the polyline starts and ends on the walkable cells they snapped to). */
   from: Vec2;
   to: Vec2;
+  /** Present for a route to a view goal (`planToView`): where the walk stops and what it sees there. */
+  view?: PlanView;
+}
+
+/** The stop of a view route: the POI, the distance to it, and the final turn to face it. */
+export interface PlanView {
+  poiId: string;
+  /** The stop (floor xy, metres): the end of the polyline. */
+  stop: Vec2;
+  /** Camera to POI centre at the stop, 3D, metres. */
+  distanceM: number;
+  /** Angle between the heading at the stop and the POI, degrees (inside the 60 degree view when <= 30). */
+  offsetDeg: number;
+  /** Heading the camera turns to at the stop to face the POI (radians, floor frame). */
+  finalHeadingRad: number;
+  /** Pitch at the stop to look at the POI centre (radians, negative looks down). */
+  finalPitchRad: number;
 }
 
 export interface PlanFailure {
   found: false;
-  code: "start_unwalkable" | "goal_unwalkable" | "disconnected";
+  code: "start_unwalkable" | "goal_unwalkable" | "disconnected" | "no_view";
   /** Sentence to show to the user. */
   message: string;
 }
@@ -55,7 +74,23 @@ const MESSAGES: Record<PlanFailure["code"], string> = {
   start_unwalkable: "You are not on a walkable spot (a wall, furniture or unmapped floor is in the way). Move to the open floor and try again.",
   goal_unwalkable: "That destination is not on walkable floor. Pick a point on the open floor, or a place from the list.",
   disconnected: "There is no walkable way to that spot from here: it is closed off by walls, furniture or an unmapped gap.",
+  no_view: "No spot with a clear view of that object can be reached from here: walls or furniture block the view from every nearby walkable spot.",
 };
+
+/** Look-back distance that defines the heading at a route's stop, metres (as `searchView`). */
+const APPROACH_M = 0.5;
+
+/** Heading of the walk over the last `APPROACH_M` metres of a polyline, or `fallback` when it has not moved. */
+function approachAlong(polyline: Vec2[], fallback: number | null): number | null {
+  const [sx, sy] = polyline[polyline.length - 1];
+  for (let i = polyline.length - 2; i >= 0; i--) {
+    const [x, y] = polyline[i];
+    if (Math.hypot(sx - x, sy - y) >= APPROACH_M) return Math.atan2(sy - y, sx - x);
+  }
+  return polyline.length > 1 && Math.hypot(sx - polyline[0][0], sy - polyline[0][1]) > 0
+    ? Math.atan2(sy - polyline[0][1], sx - polyline[0][0])
+    : fallback;
+}
 
 /** Copy of `grid` whose walkable cells are those at least `marginM` further from obstacles than the grid's own. */
 export function shrinkGrid(grid: Grid, marginM: number): Grid {
@@ -152,6 +187,75 @@ export class RoutePlanner {
   walk(plan: PlanFound, options: WalkOptions = {}): GridWalk {
     const grid = this.gridOf(plan);
     return createWalk(grid, { ...plan, found: true, start_cell: [0, 0], goal_cell: [0, 0] }, { speed: this.speed, ...options });
+  }
+
+  /**
+   * Route from a floor point to a view goal (a POI seen from a standing point, see `view-goal.ts`).
+   * The walk stops at the first walkable point that the goal accepts, not at a fixed cell next to
+   * the POI. `startHeading` (radians, or null) is the camera's heading at the start.
+   */
+  planToView(from: Vec2, goal: ViewGoal, startHeading: number | null = null, search: ViewSearchOptions = {}): Plan {
+    const start = snap(this.grid, from[0], from[1]);
+    if (!start) return { found: false, code: "start_unwalkable", message: MESSAGES.start_unwalkable };
+
+    const [tx, ty] = goal.target.centre;
+    const found = searchView(this.grid, centreOf(this.grid, start[0], start[1]), startHeading, (xy, approach) => goal.accepts(xy, approach), {
+      ...search,
+      towards: [tx, ty],
+    });
+    if (!found.found) {
+      const code = found.code === "start_unwalkable" ? "start_unwalkable" : "no_view";
+      return { found: false, code, message: MESSAGES[code] };
+    }
+
+    // Smooth the cell path like a plain route, but keep the last APPROACH_M metres as walked
+    // cells: the heading at the stop is then the one the goal test saw. If that still fails, walk
+    // the raw cells (they pass the goal by construction).
+    const cells = found.cells;
+    const end = centreOf(this.grid, cells[cells.length - 1][0], cells[cells.length - 1][1]) as Vec2;
+    let tail = cells.length - 1;
+    while (tail > 0) {
+      const [y, x] = cells[tail];
+      if (Math.hypot(centreOf(this.grid, y, x)[0] - end[0], centreOf(this.grid, y, x)[1] - end[1]) >= APPROACH_M) break;
+      tail -= 1;
+    }
+    // The last APPROACH_M metres are one straight leg when it lies on walkable cells: its heading
+    // is the approach heading the goal test used, and it has no staircase turns.
+    const head = smoothCells(this.grid, cells.slice(0, tail + 1));
+    const last = cells[cells.length - 1];
+    const straight = tail < cells.length - 1 && cellsSegmentFree(this.grid, cells[tail], last);
+    const tailCells = straight ? [last] : cells.slice(tail + 1);
+    const smoothed = [...head, ...tailCells].map(([iy, ix]) => centreOf(this.grid, iy, ix) as Vec2);
+    const raw = cells.map(([iy, ix]) => centreOf(this.grid, iy, ix) as Vec2);
+    const stopOf = (polyline: Vec2[]) => polyline[polyline.length - 1];
+    const smoothApproach = approachAlong(smoothed, startHeading);
+    const usable = smoothApproach !== null && goal.accepts(stopOf(smoothed), smoothApproach);
+    const polyline = usable ? smoothed : raw;
+    const approach = usable ? smoothApproach! : found.approachRad;
+
+    const stop = stopOf(polyline);
+    const check = goal.check(stop, approach);
+    const final = goal.finalView(stop);
+    const length = polylineLength(polyline);
+    return {
+      found: true,
+      polyline,
+      length_m: length,
+      duration_s: length / this.speed,
+      steps: turnSteps(polyline),
+      marginM: 0,
+      reducedMargin: false,
+      from,
+      to: [tx, ty],
+      view: {
+        poiId: goal.target.id,
+        stop,
+        distanceM: check.distanceM,
+        offsetDeg: (check.offsetRad * 180) / Math.PI,
+        finalHeadingRad: final.headingRad,
+        finalPitchRad: final.pitchRad,
+      },
+    };
   }
 
   /** True when a floor point lies on a walkable cell of the grid. */

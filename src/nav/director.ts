@@ -26,6 +26,8 @@ import { MinimapRouteLayer } from "./minimap-layer";
 import { RoutePlanner, type Plan, type PlanFound } from "./planner";
 import { RoutePanel, isPoi } from "./route-panel";
 import { RouteView } from "./route-view";
+import { SightIndex, parseGlbTriangles } from "./sight.ts";
+import { ViewGoal, type ViewTarget } from "./view-goal.ts";
 
 /** How far from walkable floor the camera may stand and still start a walk, metres. */
 const START_SNAP_M = 1.5;
@@ -36,6 +38,8 @@ interface Destination {
   label: string;
   item: Poi | Room | null;
   point: Vec2;
+  /** For a POI with a known position: the route ends where the POI is in view (see `view-goal.ts`). */
+  view: ViewTarget | null;
 }
 
 export interface DirectorHooks {
@@ -50,6 +54,8 @@ export class NavDirector {
   private readonly panel: RoutePanel;
   private kit: NavKit | null = null;
   private planner: RoutePlanner | null = null;
+  /** The scene mesh for sight lines (floor frame); null when the scene has no mesh. */
+  private sight: SightIndex | null = null;
   private plan: PlanFound | null = null;
   private destination: Destination | null = null;
   private walking = false;
@@ -98,6 +104,7 @@ export class NavDirector {
 
     this.kit = kit;
     this.planner = new RoutePlanner(kit.grid);
+    this.sight = await this.loadSight(meta, token);
     this.layer.setKit(kit);
     this.panel.setPlaces([
       ...kit.pois.filter((poi) => poi.standing_point).map((poi) => ({ id: poi.id, label: poi.label, kind: "poi" as const })),
@@ -139,18 +146,32 @@ export class NavDirector {
 
   // ── Choosing and planning ───────────────────────────────────────────
 
+  /** The scene mesh as a sight index, or null when the scene has none (routes then stop at the standing point). */
+  private async loadSight(meta: SceneMeta, token: number): Promise<SightIndex | null> {
+    try {
+      const response = await fetch(`${ASSET_BASE}/${meta.id}/mesh_web.glb`);
+      if (!response.ok) return null;
+      const sight = new SightIndex(parseGlbTriangles(await response.arrayBuffer()));
+      return token === this.token ? sight : null;
+    } catch (error) {
+      console.info("no mesh for sight lines; routes end at the standing point", error);
+      return null;
+    }
+  }
+
   /** Plan and show a route to a place by id. Returns true when a route was found. */
   private preview(id: string): boolean {
     const kit = this.kit;
     const item = kit?.get(id);
     if (!kit || !item) return false;
 
+    const view = isPoi(item) && this.sight ? viewTargetOf(item) : null;
     const point = kit.resolvePoint(item);
-    if (!point) {
+    if (!point && !view) {
       this.panel.showFailure("This place has no walkable spot next to it, so there is no route to it.");
       return false;
     }
-    return this.planTo({ id, label: item.label, item, point });
+    return this.planTo({ id, label: item.label, item, point: point ?? item.centre_m.slice(0, 2) as Vec2, view });
   }
 
   private pickOnPlan(x: number, z: number): void {
@@ -168,7 +189,7 @@ export class NavDirector {
       this.preview(poi.id);
     } else {
       this.panel.setChoice("");
-      this.planTo({ id: null, label: "The spot you picked", item: null, point: floor });
+      this.planTo({ id: null, label: "The spot you picked", item: null, point: floor, view: null });
     }
   }
 
@@ -178,7 +199,7 @@ export class NavDirector {
     if (!kit || !planner) return false;
     this.finish();
 
-    const result = this.planFrom(destination.point);
+    const result = this.planFrom(destination);
     if (!result.found) {
       this.plan = null;
       this.destination = null;
@@ -199,14 +220,21 @@ export class NavDirector {
     return true;
   }
 
-  /** Plan from where the camera stands (snapped to the nearest walkable floor). */
-  private planFrom(goal: Vec2): Plan {
+  /**
+   * Plan from where the camera stands (snapped to the nearest walkable floor). A POI with a view
+   * target ends at the first spot from which it is in view; anything else ends at the point.
+   */
+  private planFrom(destination: Destination): Plan {
     const kit = this.kit!;
     const planner = this.planner!;
     const here = kit.floorFromViewerPoint([this.viewer.camera.position.x, this.viewer.camera.position.y, this.viewer.camera.position.z]);
     const start = kit.nearestWalkable(here, START_SNAP_M);
-    if (!start) return planner.plan(here, goal); // fails with the "you are not on a walkable spot" message
-    return planner.plan(start.xy, goal);
+    const from = start ? start.xy : here; // an unwalkable start fails with the "not on a walkable spot" message
+    if (destination.view && this.sight) {
+      const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
+      return planner.planToView(from, new ViewGoal(this.sight, destination.view), kit.headingFromYaw(yaw));
+    }
+    return planner.plan(from, destination.point);
   }
 
   // ── Walking ─────────────────────────────────────────────────────────
@@ -225,7 +253,12 @@ export class NavDirector {
     const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
     const walk = planner.walk(plan, { startHeading: kit.headingFromYaw(yaw) });
 
-    const look = destination.item ? kit.flyTo(destination.item) : null;
+    // A view route turns to face the POI from its stop; other routes use the kit's view of the POI.
+    const look = plan.view
+      ? { yaw: kit.yawFromHeading(plan.view.finalHeadingRad), pitch: plan.view.finalPitchRad }
+      : destination.item
+        ? kit.flyTo(destination.item)
+        : null;
     this.walker.begin(kit, walk, look ? { yaw: look.yaw, pitch: look.pitch } : null);
     this.walking = true;
     this.controls.enabled = false;
@@ -266,10 +299,22 @@ export class NavDirector {
     this.finish();
     this.kit = null;
     this.planner = null;
+    this.sight = null;
     this.plan = null;
     this.destination = null;
     this.routeView.clear();
     this.layer.setKit(null);
     this.panel.setPlaces([]);
   }
+}
+
+/** The view target of a POI: its centre and its box (its own surfaces do not block the view). */
+function viewTargetOf(poi: Poi): ViewTarget {
+  const box = poi.box;
+  const centre = box.centre_m ?? poi.centre_m;
+  return {
+    id: poi.id,
+    centre: poi.centre_m,
+    box: box.size_m && box.yaw_rad !== undefined ? { centre, size: box.size_m, yawRad: box.yaw_rad } : null,
+  };
 }

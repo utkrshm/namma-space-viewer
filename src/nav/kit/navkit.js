@@ -290,6 +290,12 @@ function smooth(g, cells) {
   return out;
 }
 
+/** Line-of-sight smoothing of a cell path (the planner's own rule), exported for the view route. */
+export function smoothCells(g, cells) { return smooth(g, cells); }
+
+/** True when the straight segment between two cells [iy, ix] lies on walkable cells (the planner's own rule). */
+export function cellsSegmentFree(g, a, b) { return segmentFree(g, a, b); }
+
 /**
  * Round to `digits` decimals like Python's `round` / `format`: exact ties (only values such as
  * 0.25 that binary floats hold exactly) go to the even digit, where `toFixed` rounds them up.

@@ -13,7 +13,7 @@
     "test:poimenu": "node --test tests/poi-menu.test.mjs",
     "test:wave": "node --test tests/wave.test.mjs",
     "test:rooms": "node --test tests/rooms.test.mjs",
-    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs"
+    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs"
   },
   "type": "module",
   "dependencies": {
