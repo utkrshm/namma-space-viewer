@@ -9,6 +9,9 @@ to build/assets/<id>/ (the same layout as the R2 bucket, served at /assets/<id>/
     minimap.png   top-down plan of the splat (RGBA), bounds in meta.json
     walkable.png  where free fly may go: inside the building's outer walls (tools/walkable.py)
     poses.json    capture camera poses in viewer coordinates, sorted by video time
+    nav_bundle.json, thumbs/, room_thumbs/, mesh_web.glb
+                  navigation bundle and collision mesh: symlinks to the spacegen bundle
+                  folder named by `nav_bundle` in the scenes file (see link_nav_bundle)
     meta.json     everything the viewer needs to place the above (see docs/ASSETS.md)
 
 and build/assets/index.json listing all scenes.
@@ -531,9 +534,47 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "minimap": minimap,
         "bounds": bounds,
         "walkable": walkable,
+        **link_nav_bundle(scene, root, out),
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     return meta
+
+
+NAV_BUNDLE_LINKS = ("nav_bundle.json", "thumbs", "room_thumbs")
+
+
+def link_nav_bundle(scene: dict, root: Path, out: Path) -> dict:
+    """Symlink the navigation bundle and collision mesh of `scene` into `out`; return meta keys.
+
+    `nav_bundle` in the scenes file is a spacegen bundle folder (under outputs/, so it is
+    referenced in place, never copied). It holds nav_bundle.json (whose `mesh.url` names the
+    GLB next to it), thumbs/ and room_thumbs/. The bundle MUST come from the same run as the
+    scene's splat. Returns {} when the scene has no `nav_bundle`.
+    """
+    if "nav_bundle" not in scene:
+        return {}
+    source = (root / scene["nav_bundle"]).resolve()
+    bundle = json.loads((source / "nav_bundle.json").read_text())
+    mesh = bundle["mesh"]
+    names = [*NAV_BUNDLE_LINKS, mesh["url"]]
+    for name in names:
+        target = source / name
+        if not target.exists():
+            raise FileNotFoundError(f"{scene['id']}: {target} is missing from the nav bundle")
+        link = out / name
+        if link.is_symlink() or link.exists():
+            link.unlink()
+        link.symlink_to(target)
+    return {"nav": {"url": "nav_bundle.json"}, "mesh": {"url": mesh["url"], "frame": mesh["frame"]}}
+
+
+def add_nav_bundle_to_meta(scene: dict, root: Path) -> None:
+    """Link the nav bundle into an already built scene and add `nav` and `mesh` to its meta.json."""
+    out = OUT_ROOT / scene["id"]
+    meta_path = out / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    meta.update(link_nav_bundle(scene, root, out))
+    meta_path.write_text(json.dumps(meta, indent=1))
 
 
 def write_index() -> None:
@@ -566,6 +607,9 @@ def main() -> int:
     parser.add_argument(
         "--config", type=Path, default=CONFIG, help="scenes file (default: tools/scenes.toml)"
     )
+    parser.add_argument(
+        "--link-nav", action="store_true", help="only link the nav bundle into built scenes"
+    )
     args = parser.parse_args()
 
     config = tomllib.loads(args.config.read_text())
@@ -573,7 +617,10 @@ def main() -> int:
     selected = [s for s in config["scene"] if not args.ids or s["id"] in args.ids]
 
     for scene in selected:
-        build_scene(scene, root, args.skip_video)
+        if args.link_nav:
+            add_nav_bundle_to_meta(scene, root)
+        else:
+            build_scene(scene, root, args.skip_video)
 
     write_index()
     return 0

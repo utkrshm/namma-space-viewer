@@ -14,7 +14,21 @@ assets/
   <id>/minimap.png           top-down plan
   <id>/walkable.png          where free fly may go (white): inside the building's outer walls
   <id>/poster.jpg            one capture frame (picker thumbnail, loader backdrop)
+  <id>/nav_bundle.json       navigation bundle: POIs, rooms, doorways, walkable grid (spacegen export)
+  <id>/mesh_web.glb          collision mesh, floor frame (metres, z up); named by `mesh.url`
+  <id>/thumbs/               POI pictures used by nav_bundle.json
+  <id>/room_thumbs/          room pictures used by nav_bundle.json
 ```
+
+The last four are the navigation bundle. Locally they are symlinks to the spacegen bundle
+folder under `outputs/` (never copies); in production they are uploaded like the other files.
+The bundle MUST come from the same run as the scene's splat (same SfM world). A scene file
+set is complete when all eleven per-scene entries exist; the viewer still opens a scene without the
+bundle (no rooms, no mesh collision, building outline only).
+
+The builder links the bundle from `nav_bundle = "<spacegen bundle folder>"` in the scene's
+entry of `tools/scenes*.toml` (`tools/build_scene.py`; `--link-nav` links it into an already
+built scene).
 
 ## Coordinate frames
 
@@ -46,6 +60,8 @@ assets/
 | `minimap` | `url`, pixel `width`/`height`, and the viewer-space `x` and `z` ranges the image spans. Image right = +x, image down = +z. |
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
 | `walkable` | `url`, pixel `width`/`height`, viewer-space `x` and `z` ranges (same orientation as the minimap), allowed camera height range `y`, and `share` (allowed fraction of the grid). Built by `tools/walkable.py`. |
+| `nav` | `url` of `nav_bundle.json` |
+| `mesh` | `url` of the collision mesh and its `frame` (text; the floor frame: metres, z up, floor at z = 0). `viewer_from_floor` in `nav_bundle.json` (`transforms`) maps it to viewer space. Free fly collides with it: all triangles in the camera's body band, and the mesh floor and ceiling limit the camera height. |
 | `scene_frame_source` | where up/floor came from |
 
 ## `poses.json`

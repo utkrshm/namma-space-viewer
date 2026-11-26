@@ -15,6 +15,7 @@ cameras = "outputs/spacegen/new_home_r2/exp/n_fus_mvsa/splat/cameras.json"
 frames = "outputs/spacegen/new_home_r2/frames/frames.json"
 frame_images = "outputs/spacegen/new_home_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
+nav_bundle = "outputs/spacegen/r2/rooms_v2/bundle"
 timestamps = "frames_json"
 video = "data/videos/new home.mp4"
 start_t = 258.9
