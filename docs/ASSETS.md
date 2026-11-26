@@ -46,7 +46,29 @@ assets/
 | `minimap` | `url`, pixel `width`/`height`, and the viewer-space `x` and `z` ranges the image spans. Image right = +x, image down = +z. |
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
 | `walkable` | `url`, pixel `width`/`height`, viewer-space `x` and `z` ranges (same orientation as the minimap), allowed camera height range `y`, and `share` (allowed fraction of the grid). Built by `tools/walkable.py`. |
+| `mesh` | `url` (GLB, `mesh_web.glb`) and `frame`: the collision mesh, in the floor frame (metres, z up, floor z = 0). The viewer places it with the bundle's `transforms.viewer_from_floor`. Present when the bundle has a mesh. |
 | `scene_frame_source` | where up/floor came from |
+
+## Collision mesh
+
+The viewer's free fly does not pass through the scene's mesh (`meta.mesh`, loaded by `src/rooms/mesh.ts`).
+The camera is a vertical body in viewer space:
+
+| Part | Value (metres) | Meaning |
+|---|---|---|
+| Radius | 0.10 | the body is a capsule of this radius around its axis |
+| Lower end | 0.10 above the floor | the axis starts here; the radius reaches down to the floor |
+| Upper end | 0.30 above the camera | the axis ends here; the head is the radius above it |
+| Floor | triangles wholly below the lower end | treated as floor (the height limits handle it), not as obstacles |
+| Camera height | 0.30 to 2.40 above the floor | the lowest and highest camera height |
+| Floor margin | 0.50 | the camera stays this far above the mesh's up-facing surface under it |
+| Ceiling margin | 0.15 | the camera stays this far below the mesh's down-facing surface over it |
+
+Sideways contacts push the body out, so a table, a chair or a wall stops it at its surface at any
+height from the floor to the head. Heights are only clamped (floor and ceiling limits), never pushed.
+The values are metres; the collider converts them with the viewer's scale (`viewerUnitsPerMetre`).
+The body is only as closed as the mesh: where the mesh has a gap (a hole at a table edge, a missing
+wall patch), the body can pass through it.
 
 ## `poses.json`
 

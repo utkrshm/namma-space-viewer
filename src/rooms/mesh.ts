@@ -43,7 +43,7 @@ export interface MeshColliderSetup {
   /** Camera height range above the floor, metres. */
   minHeightM?: number;
   maxHeightM?: number;
-  /** Body band: from this far above the floor (0.10) up to this far above the camera (0.30), metres. */
+  /** Body: a vertical capsule from this far above the floor (0.10) to this far above the camera (0.30), metres. */
   bodyBottomM?: number;
   bodyTopM?: number;
   /** Margins to the mesh floor under and ceiling over the camera, metres (0.5 and 0.15). */
