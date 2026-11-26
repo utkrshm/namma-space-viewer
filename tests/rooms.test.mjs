@@ -193,7 +193,7 @@ test("20 straight moves inside the rooms never cross a wall of the real mesh", {
   const collider = makeCollider(triangles, { viewerFromFloor: matrix });
   const upm = viewerUnitsPerMetre(matrix);
   assert.ok(collider.walls.length / 9 > 1000, "the mesh has walls");
-  assert.ok(Math.abs(collider.radius / upm - 0.25) < 1e-9);
+  assert.ok(Math.abs(collider.radius / upm - 0.1) < 1e-9);
 
   const rand = seeded(20260611);
   const walls = collider.walls;
@@ -230,9 +230,14 @@ test("20 straight moves inside the rooms never cross a wall of the real mesh", {
       path.push({ ...position });
     }
     for (let i = 1; i < path.length; i++) {
-      assert.ok(!crosses(path[i - 1], path[i]), `move ${done}: step ${i} crosses a wall`);
+      if (crosses(path[i - 1], path[i])) {
+        const q = path[i - 1], r = path[i];
+        let info = "";
+        for (let t = 0; t < walls.length; t += 9) if (segmentHitsTriangle(walls, t, q, r)) info += ` tri y ${[1, 4, 7].map((k) => ((walls[t + k] - collider.floorY) / upm).toFixed(2))} `;
+        assert.fail(`move ${done}: step ${i} crosses a wall; from y ${((q.y - collider.floorY) / upm).toFixed(2)} to ${((r.y - collider.floorY) / upm).toFixed(2)} len ${(Math.hypot(r.x - q.x, r.z - q.z) / upm).toFixed(3)}${info}`);
+      }
     }
-    assert.ok(collider.clearance(position) >= collider.radius - 0.05 * upm, `move ${done}: ends inside a wall (${(collider.clearance(position) / upm).toFixed(3)} m of 0.25)`);
+    assert.ok(collider.clearance(position) >= collider.radius - 0.02 * upm, `move ${done}: ends inside a wall (${(collider.clearance(position) / upm).toFixed(3)} m of 0.1)`);
     worstOverlap = Math.max(worstOverlap, (collider.radius - collider.clearance(position)) / upm);
 
     const moved = Math.hypot(position.x - start.x, position.z - start.z) / upm;
@@ -252,4 +257,193 @@ test("20 straight moves inside the rooms never cross a wall of the real mesh", {
   const out = { x: 0, y: 0, z: 0 };
   assert.ok(Math.abs(distanceToTriangle(tri, 0, 0.25, 0.25, 0.5, out) - 0.5) < 1e-9);
   assert.ok(Math.abs(distanceToTriangle(tri, 0, 2, 0, 0, out) - 1) < 1e-9);
+});
+
+// ── Furniture collision ─────────────────────────────────────────────────
+
+test("the camera stops at low objects at 0.9 m and walks past them at 1.6 m (real mesh)", { skip: skip || !existsSync(`${BUNDLE_DIR}/${bundle?.mesh?.url}`) && "no mesh in the bundle" }, async () => {
+  const buffer = readFileSync(`${BUNDLE_DIR}/${bundle.mesh.url}`);
+  const gltf = await new GLTFLoader().parseAsync(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength), "");
+  const matrix = viewerFromFloorOf(kitOf());
+  const triangles = trianglesFromObject(gltf.scene, matrix);
+  const collider = makeCollider(triangles, { viewerFromFloor: matrix });
+  const upm = viewerUnitsPerMetre(matrix);
+  const floorY = collider.floorY;
+  const tris = collider.triangles;
+  const yAt = (h) => floorY + h * upm;
+
+  // Smallest distance from a sphere centre to any triangle of the body band at that camera height.
+  const clearanceAt = (p) => {
+    let best = Infinity;
+    const out = { x: 0, y: 0, z: 0 };
+    for (let t = 0; t < tris.length; t += 9) {
+      const low = Math.min(tris[t + 1], tris[t + 4], tris[t + 7]);
+      const high = Math.max(tris[t + 1], tris[t + 4], tris[t + 7]);
+      if (high < floorY + 0.1 * upm || low > p.y + 0.3 * upm) continue;
+      best = Math.min(best, distanceToTriangle(tris, t, p.x, p.y, p.z, out));
+    }
+    return best;
+  };
+  const walk = (start, dir, metres) => {
+    const position = { ...start };
+    for (let i = 0; i < metres * 10; i++) {
+      collider.move(position, { x: position.x + dir.x * 0.1 * upm, y: position.y, z: position.z + dir.z * 0.1 * upm });
+    }
+    return position;
+  };
+
+  // Candidate objects: a near-vertical surface triangle whose top is below 1.2 m (furniture, not wall)
+  // and that spans the 0.9 m height. The start is 0.4 m from its plane, facing it.
+  const rand = seeded(7);
+  const candidates = [];
+  for (let t = 0; t < tris.length; t += 9) {
+    const low = Math.min(tris[t + 1], tris[t + 4], tris[t + 7]);
+    const high = Math.max(tris[t + 1], tris[t + 4], tris[t + 7]);
+    if (low > yAt(0.9) || high < yAt(0.9) || high > yAt(1.2)) continue;
+    const ux = tris[t + 3] - tris[t], uy = tris[t + 4] - tris[t + 1], uz = tris[t + 5] - tris[t + 2];
+    const vx = tris[t + 6] - tris[t], vy = tris[t + 7] - tris[t + 1], vz = tris[t + 8] - tris[t + 2];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    const len = Math.hypot(...n);
+    if (len < 1e-9 || Math.abs(n[1] / len) > 0.3) continue; // horizontal normal only
+    const area = len / 2 / (upm * upm);
+    if (area < 0.003) continue; // ignore slivers
+    candidates.push({ t, n: n.map((c) => c / len), area });
+  }
+  assert.ok(candidates.length > 0, "the mesh has low objects with a horizontal normal");
+
+  let result = null;
+  for (let tries = 0; tries < 400 && !result; tries++) {
+    const c = candidates[Math.floor(rand() * candidates.length)];
+    const t = c.t;
+    // Point on the triangle at 0.9 m height: its centroid, moved along the plane to that height is
+    // not needed; use the centroid x/z and require the triangle's height range to cover 0.9 m.
+    const cx = (tris[t] + tris[t + 3] + tris[t + 6]) / 3, cz = (tris[t + 2] + tris[t + 5] + tris[t + 8]) / 3;
+    for (const sign of [1, -1]) {
+      const h = Math.hypot(c.n[0], c.n[2]);
+      const dir = { x: (-sign * c.n[0]) / h, z: (-sign * c.n[2]) / h };
+      const start = { x: cx - dir.x * 0.4 * upm, y: yAt(0.9), z: cz - dir.z * 0.4 * upm };
+      if (clearanceAt(start) < 0.39 * upm) continue; // 0.4 m from this triangle and clear of everything else
+      const high = { ...start, y: yAt(1.6) };
+      if (clearanceAt(high) < 0.3 * upm) continue;
+      const lowEnd = walk(start, dir, 1.2);
+      const highEnd = walk(high, dir, 1.2);
+      const highMoved = Math.hypot(highEnd.x - high.x, highEnd.z - high.z) / upm;
+      if (highMoved < 1.15) continue; // the 1.6 m camera must be free on this line
+      result = { start, dir, lowEnd, highEnd, highMoved, area: c.area };
+      break;
+    }
+  }
+  assert.ok(result, "found an object that stops a 0.9 m camera and lets a 1.6 m camera pass");
+
+  const lowMoved = Math.hypot(result.lowEnd.x - result.start.x, result.lowEnd.z - result.start.z) / upm;
+  const lowClear = clearanceAt(result.lowEnd) / upm;
+  const highClear = clearanceAt(result.highEnd) / upm;
+  console.log(`  object triangle area ${result.area.toFixed(3)} m2; band triangles ${tris.length / 9} of ${triangles.length / 9}`);
+  console.log(`  camera at 0.9 m: asked 1.2 m, moved ${lowMoved.toFixed(3)} m, closest band triangle ${lowClear.toFixed(3)} m`);
+  console.log(`  camera at 1.6 m: asked 1.2 m, moved ${result.highMoved.toFixed(3)} m, closest band triangle ${highClear.toFixed(3)} m`);
+  assert.ok(lowMoved < 1.0, `the 0.9 m camera was stopped (moved ${lowMoved.toFixed(3)} m of 1.2 m)`);
+  assert.ok(lowClear >= 0.1 - 1e-3, `the 0.9 m camera stays at least 0.1 m (the sphere radius) from every band triangle (${lowClear.toFixed(3)} m)`);
+  assert.ok(result.highMoved >= 1.15, "the 1.6 m camera walks past the spot");
+});
+
+// ── Floor and ceiling clamp ─────────────────────────────────────────────
+
+test("the camera cannot rise above the mesh ceiling or sink below the mesh floor", { skip: skip || !existsSync(`${BUNDLE_DIR}/${bundle?.mesh?.url}`) && "no mesh in the bundle" }, async () => {
+  const buffer = readFileSync(`${BUNDLE_DIR}/${bundle.mesh.url}`);
+  const gltf = await new GLTFLoader().parseAsync(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength), "");
+  const kit = kitOf();
+  const matrix = viewerFromFloorOf(kit);
+  const triangles = trianglesFromObject(gltf.scene, matrix);
+  const collider = makeCollider(triangles, { viewerFromFloor: matrix });
+  const upm = viewerUnitsPerMetre(matrix);
+  const floorY = collider.floorY;
+
+  // Independent check: a vertical line through (x, z), brute force over all triangles of the mesh.
+  const surfacesAt = (x, y, z) => {
+    let floor = -Infinity, ceiling = Infinity;
+    for (let t = 0; t < triangles.length; t += 9) {
+      const x0 = triangles[t], z0 = triangles[t + 2];
+      const e1x = triangles[t + 3] - x0, e1z = triangles[t + 5] - z0, e2x = triangles[t + 6] - x0, e2z = triangles[t + 8] - z0;
+      const det = e1x * e2z - e2x * e1z;
+      if (Math.abs(det) < 1e-12) continue;
+      const u = ((x - x0) * e2z - e2x * (z - z0)) / det, v = (e1x * (z - z0) - (x - x0) * e1z) / det;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const h = triangles[t + 1] + u * (triangles[t + 4] - triangles[t + 1]) + v * (triangles[t + 7] - triangles[t + 1]);
+      const e1 = [triangles[t + 3] - x0, triangles[t + 4] - triangles[t + 1], e1z], e2 = [triangles[t + 6] - x0, triangles[t + 7] - triangles[t + 1], e2z];
+      const normalY = e1[2] * e2[0] - e1[0] * e2[2];
+      const len = Math.hypot(e1[1] * e2[2] - e1[2] * e2[1], normalY, e1[0] * e2[1] - e1[1] * e2[0]);
+      if (len < 1e-12 || Math.abs(normalY / len) < 0.5) continue;
+      if (normalY > 0) { if (h <= y + 0.05 * upm && h > floor) floor = h; }
+      else if (h >= y - 0.05 * upm && h < ceiling) ceiling = h;
+    }
+    return { floor, ceiling };
+  };
+
+  // Sample points 1.4 m up inside the rooms on a 0.5 m grid.
+  const rand = seeded(11);
+  const samples = [];
+  for (const room of bundle.rooms) {
+    for (let x = -8; x <= 10; x += 0.5) {
+      for (let y = -8; y <= 8; y += 0.5) {
+        if (inside(room.polygon_m, [x, y])) {
+          const [vx, vy, vz] = kit.floorToViewer([x, y, 1.4]);
+          samples.push({ x: vx, y: vy, z: vz });
+        }
+      }
+    }
+  }
+  assert.ok(samples.length > 100, "enough samples inside the rooms");
+  collider.lookups = 0;
+  collider.noCeiling = 0;
+  for (const p of samples) collider.heightLimits(p.x, p.y, p.z);
+  const holes = collider.noCeiling;
+  console.log(`  ceiling lookups with no mesh ceiling (fallback to the default cap): ${holes} of ${samples.length} (${((100 * holes) / samples.length).toFixed(1)}%)`);
+
+  // Under a ceiling: ask for 10 m up. The camera must stop 0.15 m under the lowest ceiling.
+  let underCeiling = null;
+  for (let tries = 0; tries < 300 && !underCeiling; tries++) {
+    const p = samples[Math.floor(rand() * samples.length)];
+    if (collider.clearance(p) < collider.radius * 1.5) continue;
+    const { ceiling, floor } = surfacesAt(p.x, p.y, p.z);
+    if (!collider.heightLimits(p.x, p.y, p.z).hasCeiling) continue;
+    if (ceiling < Infinity && ceiling - floorY < 4 * upm) underCeiling = { p, ceiling, floor };
+  }
+  assert.ok(underCeiling, "found a spot under a mesh ceiling");
+  const up = { ...underCeiling.p };
+  collider.move(up, { x: up.x, y: up.y + 10 * upm, z: up.z });
+  console.log(`  under a ceiling at ${((underCeiling.ceiling - floorY) / upm).toFixed(2)} m: asked +10 m, camera stopped at ${((up.y - floorY) / upm).toFixed(2)} m`);
+  const ceilingNow = surfacesAt(up.x, up.y, up.z).ceiling; // at the place the camera ended
+  assert.ok(up.y <= Math.min(ceilingNow - 0.15 * upm, collider.maxY) + 1e-6, "the camera stays 0.15 m below the mesh ceiling");
+  assert.ok(up.y > underCeiling.p.y, "the camera still rose up to the limit");
+
+  // The floor: ask for 10 m down. The camera must stay 0.5 m above the highest floor under it.
+  const down = { ...underCeiling.p };
+  collider.move(down, { x: down.x, y: down.y - 10 * upm, z: down.z });
+  const { floor } = surfacesAt(underCeiling.p.x, underCeiling.p.y, underCeiling.p.z);
+  assert.ok(down.y >= floor + 0.5 * upm - 1e-6, "the camera stays 0.5 m above the mesh floor");
+  console.log(`  floor at ${((floor - floorY) / upm).toFixed(2)} m: asked -10 m, camera stopped at ${((down.y - floorY) / upm).toFixed(2)} m`);
+
+  // Over a hole: a spot with no mesh ceiling (hole or outside) falls back to the default cap (maxY);
+  // a spot with no mesh floor falls back to minY.
+  const outside = [];
+  for (let x = -14; x <= 16; x += 0.5) {
+    for (let y = -14; y <= 14; y += 0.5) {
+      const [vx, vy, vz] = kit.floorToViewer([x, y, 1.4]);
+      const l = collider.heightLimits(vx, vy, vz);
+      if (!l.hasCeiling || !l.hasFloor) outside.push({ p: { x: vx, y: vy, z: vz }, l });
+    }
+  }
+  assert.ok(outside.length > 0, "the plan has places without a mesh floor or ceiling");
+  const noCeil = outside.find((o) => !o.l.hasCeiling);
+  assert.ok(noCeil, "found a place with no mesh ceiling");
+  const hole = { ...noCeil.p };
+  collider.move(hole, { x: hole.x, y: hole.y + 10 * upm, z: hole.z });
+  assert.ok(Math.abs(hole.y - collider.maxY) < 1e-6, "no ceiling: capped at the default maximum height");
+  const noFloor = outside.find((o) => !o.l.hasFloor);
+  if (noFloor) {
+    const pit = { ...noFloor.p };
+    collider.move(pit, { x: pit.x, y: pit.y - 10 * upm, z: pit.z });
+    assert.ok(Math.abs(pit.y - collider.minY) < 1e-6, "no floor: limited by the default minimum height");
+  }
+  console.log(`  no mesh ceiling: camera capped at ${((hole.y - floorY) / upm).toFixed(2)} m (default cap ${((collider.maxY - floorY) / upm).toFixed(2)} m); no-floor places: ${outside.filter((o) => !o.l.hasFloor).length} of the ${outside.length} sampled without floor or ceiling`);
 });

@@ -38,11 +38,17 @@ export function viewerUnitsPerMetre(viewerFromFloor: number[]): number {
 
 export interface MeshColliderSetup {
   viewerFromFloor: number[];
-  /** Sphere radius, metres (0.25). */
+  /** Sphere radius, metres (0.1). */
   radiusM?: number;
   /** Camera height range above the floor, metres. */
   minHeightM?: number;
   maxHeightM?: number;
+  /** Body band: from this far above the floor (0.10) up to this far above the camera (0.30), metres. */
+  bodyBottomM?: number;
+  bodyTopM?: number;
+  /** Margins to the mesh floor under and ceiling over the camera, metres (0.5 and 0.15). */
+  floorMarginM?: number;
+  ceilingMarginM?: number;
 }
 
 /** A collider over `triangles` (viewer space), with the height limits placed from the floor plane. */
@@ -51,9 +57,15 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
   const unit = viewerUnitsPerMetre(m);
   const floorY = m[7]; // viewer y of floor point (0, 0, 0): row 1, column 3
   return new MeshCollider(triangles, {
-    radius: (setup.radiusM ?? 0.25) * unit,
+    radius: (setup.radiusM ?? 0.1) * unit,
     minY: floorY + (setup.minHeightM ?? 0.3) * unit,
     maxY: floorY + (setup.maxHeightM ?? 2.4) * unit,
+    floorY,
+    bodyBottom: (setup.bodyBottomM ?? 0.1) * unit,
+    bodyTop: (setup.bodyTopM ?? 0.3) * unit,
+    cellSize: 0.2 * unit,
+    floorMargin: (setup.floorMarginM ?? 0.5) * unit,
+    ceilingMargin: (setup.ceilingMarginM ?? 0.15) * unit,
   });
 }
 
