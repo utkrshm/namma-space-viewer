@@ -17,13 +17,27 @@
 //   <scene>/pois_thumbs/<id>.jpg   the picture sent with the POI (a crop of the splat render at
 //                                  the click), referenced by the POI's `thumbnail`.
 //
-// Safety: the scene folder must be a real directory (not a symlink) under `root`, pois.json must
-// not be a symlink, ids and names are checked, bodies are limited to 2 MB, and writes go through
+// pois.json is required per scene (docs/ASSETS.md). It is normally a link to a copy under the
+// source checkout's outputs/ (outputs/spacegen/r2/scene_pois/<scene>/pois.json). Writing through
+// that link is allowed only when its resolved target lies inside `linkRoot` (that outputs/
+// folder); the file is then written at the resolved path, and pictures go to `pois_thumbs/` next
+// to it, linked into the scene folder. Every other link is refused.
+//
+// Safety: the scene folder must be a real directory (not a symlink) under `root`, links are
+// checked as above, ids and names are checked, bodies are limited to 2 MB, and writes go through
 // a temporary file and a rename so a crash cannot leave half a file.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
+
+/** Links may point into this folder (the source checkout's outputs/). */
+export const DEFAULT_LINK_ROOT = "/home/utkarsh/namma-space-iitb-vyas/outputs";
+
+export interface ApiOptions {
+  /** Resolved link targets must lie inside this folder; other links are refused. */
+  linkRoot?: string;
+}
 
 const MAX_BODY = 2 * 1024 * 1024;
 const MAX_THUMB = 1024 * 1024;
@@ -85,15 +99,42 @@ function writeAtomic(path: string, data: string | Buffer): void {
   renameSync(temp, path);
 }
 
-/** The scene's POI file, or a new one built from its nav_bundle.json. */
-export function readPoiFile(dir: string, scene: string): PoiFile {
+/** Where pois.json is really written: the file itself, or a link's target inside `linkRoot`. */
+export function poiFilePath(dir: string, options: ApiOptions = {}): { path: string; linked: boolean } {
   const path = join(dir, "pois.json");
+  if (!existsSync(path) && !lstatExists(path)) return { path, linked: false };
+  if (!lstatSync(path).isSymbolicLink()) return { path, linked: false };
+  const root = resolve(options.linkRoot ?? DEFAULT_LINK_ROOT);
+  let target: string;
+  try {
+    target = realpathSync(path);
+  } catch {
+    throw new HttpError(409, "pois.json is a broken link");
+  }
+  if (!target.startsWith(root + sep)) throw new HttpError(409, `pois.json is a link outside ${root}; refusing to write through it`);
+  return { path: target, linked: true };
+}
+
+function lstatExists(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The scene's POI file, or a new one built from its nav_bundle.json. */
+export function readPoiFile(dir: string, scene: string, options: ApiOptions = {}): PoiFile {
+  const { path } = poiFilePath(dir, options);
   if (existsSync(path)) {
-    if (lstatSync(path).isSymbolicLink()) throw new HttpError(409, "pois.json is a link; refusing to write through it");
     const data = JSON.parse(readFileSync(path, "utf8")) as PoiFile;
     if (!Array.isArray(data.pois)) throw new HttpError(500, "pois.json has no pois list");
     data.search ??= { docs: [] };
-    data.manual ??= { version: 1, rename: [], delete: [], add: [], rooms: [] };
+    data.search.docs ??= [];
+    // The pipeline's file has its own `manual` record ({unmatched}); add the manual-layer lists.
+    const manual = (data.manual ?? {}) as Partial<PoiFile["manual"]>;
+    data.manual = { ...manual, version: 1, rename: manual.rename ?? [], delete: manual.delete ?? [], add: manual.add ?? [], rooms: manual.rooms ?? [] } as PoiFile["manual"];
     return data;
   }
   const bundlePath = join(dir, "nav_bundle.json");
@@ -135,16 +176,16 @@ function decodeThumbnail(value: unknown): Buffer | null {
 }
 
 /** Add one POI to the scene's pois.json. Returns the stored record. */
-export function addPoiToFile(root: string, scene: string, body: Json): { poi: Json; file: string } {
+export function addPoiToFile(root: string, scene: string, body: Json, options: ApiOptions = {}): { poi: Json; file: string } {
   const dir = sceneDir(root, scene);
   const poi = { ...checkPoi(body.poi) };
-  const data = readPoiFile(dir, scene);
+  const target = poiFilePath(dir, options);
+  const data = readPoiFile(dir, scene, options);
   if (data.pois.some((p) => p.id === poi.id)) throw new HttpError(409, `a POI with id ${poi.id} is already there`);
 
   const thumbnail = decodeThumbnail(body.thumbnail);
   if (thumbnail) {
-    const thumbs = join(dir, "pois_thumbs");
-    if (existsSync(thumbs) && !lstatSync(thumbs).isDirectory()) throw new HttpError(409, "pois_thumbs is not a folder");
+    const thumbs = thumbsDir(dir, target);
     mkdirSync(thumbs, { recursive: true });
     writeAtomic(join(thumbs, `${poi.id}.jpg`), thumbnail);
     poi.thumbnail = `pois_thumbs/${poi.id}.jpg`;
@@ -163,24 +204,42 @@ export function addPoiToFile(root: string, scene: string, body: Json): { poi: Js
     size_m: (poi.box as { size_m?: number[] } | undefined)?.size_m ?? [0.8, 0.8, 1.0],
   });
   data.updated = new Date().toISOString();
-  writeAtomic(join(dir, "pois.json"), `${JSON.stringify(data, null, 2)}\n`);
+  writeAtomic(target.path, `${JSON.stringify(data, null, 2)}\n`);
   return { poi, file: `${scene}/pois.json` };
 }
 
+/**
+ * Folder for the pictures of added POIs. Next to the real pois.json; when that is a link's
+ * target, `<scene>/pois_thumbs` is made a link to it so the pictures are served.
+ */
+function thumbsDir(dir: string, target: { path: string; linked: boolean }): string {
+  const served = join(dir, "pois_thumbs");
+  if (!target.linked) {
+    if (existsSync(served) && !lstatSync(served).isDirectory()) throw new HttpError(409, "pois_thumbs is not a folder");
+    return served;
+  }
+  const real = join(dirname(target.path), "pois_thumbs");
+  mkdirSync(real, { recursive: true });
+  if (!lstatExists(served)) symlinkSync(real, served);
+  else if (!lstatSync(served).isSymbolicLink() || realpathSync(served) !== realpathSync(real)) throw new HttpError(409, "pois_thumbs exists and is not a link to the pictures next to pois.json");
+  return real;
+}
+
 /** Remove a POI that was added through this API. */
-export function removePoiFromFile(root: string, scene: string, id: string): boolean {
+export function removePoiFromFile(root: string, scene: string, id: string, options: ApiOptions = {}): boolean {
   const dir = sceneDir(root, scene);
   if (!POI_ID.test(id)) throw new HttpError(400, "only POIs added here can be removed");
-  if (!existsSync(join(dir, "pois.json"))) return false;
-  const data = readPoiFile(dir, scene);
+  const target = poiFilePath(dir, options);
+  if (!existsSync(target.path)) return false;
+  const data = readPoiFile(dir, scene, options);
   const before = data.pois.length;
   data.pois = data.pois.filter((p) => p.id !== id);
   if (data.pois.length === before) return false;
   data.search.docs = data.search.docs.filter((d) => d.id !== id);
   data.manual.add = data.manual.add.filter((a) => a.id !== id);
   data.updated = new Date().toISOString();
-  writeAtomic(join(dir, "pois.json"), `${JSON.stringify(data, null, 2)}\n`);
-  rmSync(join(dir, "pois_thumbs", `${id}.jpg`), { force: true });
+  writeAtomic(target.path, `${JSON.stringify(data, null, 2)}\n`);
+  rmSync(join(target.linked ? join(dirname(target.path), "pois_thumbs") : join(dir, "pois_thumbs"), `${id}.jpg`), { force: true });
   return true;
 }
 
@@ -188,7 +247,7 @@ export function removePoiFromFile(root: string, scene: string, id: string): bool
  * Connect-style middleware for /api/pois. `root` is the asset folder (build/assets). Writes are
  * done one at a time so two quick adds cannot overwrite each other.
  */
-export function poisApi(root: string) {
+export function poisApi(root: string, options: ApiOptions = {}) {
   const base = resolve(root);
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -202,9 +261,9 @@ export function poisApi(root: string) {
       try {
         if (req.method === "POST" && !id) {
           const body = JSON.parse(await readBody(req)) as Json;
-          send(res, 201, addPoiToFile(base, scene, body));
+          send(res, 201, addPoiToFile(base, scene, body, options));
         } else if (req.method === "DELETE" && id) {
-          send(res, 200, { removed: removePoiFromFile(base, scene, id) });
+          send(res, 200, { removed: removePoiFromFile(base, scene, id, options) });
         } else {
           send(res, 405, { error: "use POST /api/pois/<scene> or DELETE /api/pois/<scene>/<id>" });
         }

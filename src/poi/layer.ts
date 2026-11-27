@@ -3,10 +3,10 @@
 // The data logic is in model.ts and io.ts; the scene's POI file is read and written via persist.ts.
 //
 // Where POIs come from, in order:
-//   1. the scene's nav_bundle.json (the pipeline's POIs, read-only),
-//   2. the scene's pois.json, when it exists: POIs added in the viewer and saved to the file
-//      (server/pois-api.ts). It is applied on top of 1 and becomes the base the edits refer to,
-//   3. this browser's edits (localStorage): renames, moves, deletions, and POIs added where the
+//   1. the scene's pois.json (required): the pipeline's POIs and the places added with + (saved
+//      there by server/pois-api.ts). With nav_bundle.json's grid, rooms and doorways it makes
+//      the base the edits refer to (scene-pois.ts). The bundle's own `pois` are not used.
+//   2. this browser's edits (localStorage): renames, moves, deletions, and POIs added where the
 //      file cannot be written (a static host).
 
 import * as THREE from "three";
@@ -36,6 +36,7 @@ import { searchPlaces } from "./search.ts";
 import { PoiPanel, roomName, type PoiMode } from "./panel.ts";
 import { PoiMenu } from "./menu.ts";
 import { addToFile, readPoiFile, removeFromFile } from "./persist.ts";
+import { parsePoiFile, sceneBundle } from "./scene-pois.ts";
 import { MeshReveal } from "../meshview/reveal.ts";
 import { RoomsLayer } from "../rooms/layer.ts";
 import { renameRoom, viewerFromFloorOf, type BundleRoom } from "../rooms/model.ts";
@@ -93,9 +94,9 @@ export class PoiLayer {
   private scene = "";
   private assetBase = "";
   private viewerFromWorld: number[] | null = null;
-  /** nav_bundle.json as built by the pipeline. */
+  /** nav_bundle.json as built by the pipeline (grid, rooms, doorways; its `pois` are not used). */
   private navBundle: NavBundle | null = null;
-  /** nav_bundle.json with the scene's pois.json applied: the base the edits refer to. */
+  /** nav_bundle.json with the POIs of the scene's pois.json: the base the edits refer to. */
   private bundle: NavBundle | null = null;
   private base: NavKit | null = null;
   private kit: NavKit | null = null;
@@ -225,18 +226,20 @@ export class PoiLayer {
     if (editCount(this.edits)) this.panel.say(`Restored ${editCount(this.edits)} saved edit(s) from this browser.`);
   }
 
-  /** Read the scene's pois.json (if any) over the pipeline bundle. */
+  /** Load the scene's POIs from its pois.json, on the bundle's grid, rooms and doorways. */
   private async loadBase(): Promise<void> {
     const navBundle = this.navBundle!;
-    const navKit = createNavKit(navBundle, this.kitOptions());
-    let merged = navBundle;
+    let merged: NavBundle;
     const text = await readPoiFile(this.assetBase);
-    if (text) {
-      try {
-        merged = applyEdits(navBundle, importEdits(navKit, this.scene, text));
-      } catch (error) {
-        console.warn("pois.json could not be read; using the pipeline's POIs", error);
-      }
+    try {
+      if (!text) throw new Error("the scene has no pois.json");
+      merged = sceneBundle(navBundle, parsePoiFile(text));
+    } catch (error) {
+      // pois.json is required (docs/ASSETS.md); an old build without it still opens, with the
+      // bundle's POIs, and says so.
+      console.warn(`${error instanceof Error ? error.message : error}; showing the POIs of nav_bundle.json`);
+      this.panel.say("This scene has no readable pois.json; showing the navigation bundle's POIs.", true);
+      merged = applyEdits(navBundle, emptyEdits(""));
     }
     this.bundle = merged;
     this.base = createNavKit(merged, this.kitOptions());
@@ -594,7 +597,7 @@ export class PoiLayer {
 
   /** True for a POI that was added in the viewer and saved to the scene's pois.json. */
   private inFile(poi: Poi): boolean {
-    return poi.kind === "manual" && !isAdded(this.edits, poi.id) && !!this.navBundle && !this.navBundle.pois.some((p) => p.id === poi.id);
+    return poi.kind === "manual" && poi.id.startsWith("manual-") && !isAdded(this.edits, poi.id) && !!this.base?.get(poi.id);
   }
 
   private async remove(id: string): Promise<void> {
@@ -616,12 +619,11 @@ export class PoiLayer {
 
   private download(): void {
     if (!this.bundle) return;
-    // Export against the pipeline's bundle, so POIs saved in pois.json are in the manual layer too.
-    let data = exportEdits(this.bundle, this.edits);
-    if (this.navBundle) {
-      const navKit = createNavKit(this.navBundle, this.kitOptions());
-      data = exportEdits(this.navBundle, importEdits(navKit, this.scene, JSON.stringify(data)));
-    }
+    // Export against the pipeline's POIs (the base without places added here), so places saved
+    // in pois.json are in the manual layer too.
+    const pipeline = { ...this.bundle, pois: this.bundle.pois.filter((p) => !(p.kind === "manual" && p.id.startsWith("manual-"))) };
+    const pipelineKit = createNavKit(pipeline, this.kitOptions());
+    const data = exportEdits(pipeline, importEdits(pipelineKit, this.scene, JSON.stringify(exportEdits(this.bundle, this.edits))));
     const text = JSON.stringify(data, null, 2);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));

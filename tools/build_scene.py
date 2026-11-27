@@ -28,6 +28,8 @@ Usage:
     uv run python -m tools.build_scene hostel-1       # one scene
     uv run python -m tools.build_scene --skip-video    # reuse existing capture.mp4
     uv run python -m tools.build_scene --config tools/scenes_r2.toml new-home-r2
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml --check       # pois.json etc.
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml --link-pois   # link pois.json only
 """
 
 from __future__ import annotations
@@ -464,8 +466,64 @@ def write_poster(video: Path, t: float, out: Path) -> None:
 # --------------------------------------------------------------------------------------
 
 
+class SceneError(Exception):
+    """A scene's inputs or built assets break the contract in docs/ASSETS.md."""
+
+
+def scene_pois_source(scene: dict, root: Path) -> Path:
+    """The scene's pois.json (required): `pois` in the scenes file, relative to source_root."""
+    if "pois" not in scene:
+        raise SceneError(f"[{scene['id']}] no `pois` in the scenes file: every scene needs a pois.json")
+    path = (root / scene["pois"]).resolve()
+    problems = pois_file_problems(path)
+    if problems:
+        raise SceneError(f"[{scene['id']}] {path}: {'; '.join(problems)}")
+    return path
+
+
+def pois_file_problems(path: Path) -> list[str]:
+    """What is wrong with a pois.json (empty list when it is usable)."""
+    if not path.exists():
+        return ["pois.json is missing (required, see docs/ASSETS.md)"]
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        return [f"pois.json cannot be read: {error}"]
+    if not isinstance(data, dict) or not isinstance(data.get("pois"), list):
+        return ["pois.json has no `pois` list"]
+    bad = [p.get("id") for p in data["pois"] if not (isinstance(p, dict) and p.get("id") and p.get("label") and isinstance(p.get("centre_m"), list))]
+    return [f"POIs without id, label or centre_m: {bad[:5]}"] if bad else []
+
+
+def link_pois(source: Path, out: Path) -> None:
+    """Link the scene's pois.json (and the pictures of added POIs next to it) into its assets."""
+    for name, target in (("pois.json", source), ("pois_thumbs", source.parent / "pois_thumbs")):
+        link = out / name
+        if name == "pois_thumbs" and not target.exists():
+            continue
+        if link.is_symlink() or link.exists():
+            if link.is_symlink() and link.resolve() == target.resolve():
+                continue
+            if link.is_dir() and not link.is_symlink():
+                raise SceneError(f"{link} is a folder; move its pictures next to {source} and link it")
+            link.unlink()
+        link.symlink_to(target)
+
+
+def check_scene(out: Path) -> list[str]:
+    """Problems of a built scene folder; pois.json is required."""
+    problems = []
+    for name in ("meta.json", "poses.json", "scene.sog", "pois.json"):
+        if not (out / name).exists():
+            problems.append(f"{name} is missing")
+    if (out / "pois.json").exists():
+        problems += pois_file_problems(out / "pois.json")
+    return problems
+
+
 def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     out = OUT_ROOT / scene["id"]
+    pois = scene_pois_source(scene, root)  # fail before the slow steps when it is missing
     out.mkdir(parents=True, exist_ok=True)
     print(f"[{scene['id']}] reading sources")
 
@@ -533,6 +591,7 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "walkable": walkable,
     }
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    link_pois(pois, out)
     return meta
 
 
@@ -566,14 +625,47 @@ def main() -> int:
     parser.add_argument(
         "--config", type=Path, default=CONFIG, help="scenes file (default: tools/scenes.toml)"
     )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="build nothing; check the built scenes (pois.json required) and exit 1 on a problem",
+    )
+    parser.add_argument("--assets", type=Path, default=None, help="built assets folder (default: build/assets)")
+    parser.add_argument(
+        "--link-pois",
+        action="store_true",
+        help="build nothing; link each scene's pois.json (from the scenes file) into its assets",
+    )
     args = parser.parse_args()
 
+    global OUT_ROOT
+    if args.assets is not None:
+        OUT_ROOT = args.assets.resolve()
     config = tomllib.loads(args.config.read_text())
     root = (args.config.parent / config["source_root"]).resolve()
     selected = [s for s in config["scene"] if not args.ids or s["id"] in args.ids]
 
+    if args.check or args.link_pois:
+        failed = False
+        for scene in selected:
+            try:
+                if args.link_pois:
+                    link_pois(scene_pois_source(scene, root), OUT_ROOT / scene["id"])
+                problems = check_scene(OUT_ROOT / scene["id"])
+                if "pois" not in scene:
+                    problems.append("no `pois` in the scenes file")
+            except SceneError as error:
+                problems = [str(error)]
+            failed |= bool(problems)
+            print(f"[{scene['id']}] {'FAIL: ' + '; '.join(problems) if problems else 'ok'}")
+        return 1 if failed else 0
+
     for scene in selected:
-        build_scene(scene, root, args.skip_video)
+        try:
+            build_scene(scene, root, args.skip_video)
+        except SceneError as error:
+            print(f"error: {error}")
+            return 1
 
     write_index()
     return 0

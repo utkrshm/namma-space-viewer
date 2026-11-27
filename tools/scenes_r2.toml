@@ -4,6 +4,9 @@
 #   uv run python -m tools.build_scene --config tools/scenes_r2.toml
 #
 # scene_frame: the corrected frame of the Round 2 floor fit (wp1), not the run's own file.
+# pois: the scene's POI file (required, docs/ASSETS.md). A copy of the run's spacegen POI file
+# (outputs/spacegen/r2/wp6/<run>/pois/pois.json) kept under outputs/spacegen/r2/scene_pois/, so
+# places added in the viewer are written there and the pipeline output stays as it was.
 
 source_root = "../../../namma-space-iitb-vyas"  # this clone sits in /home/utkarsh/r2-wt/
 
@@ -17,6 +20,7 @@ frame_images = "outputs/spacegen/new_home_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
 timestamps = "frames_json"
 video = "data/videos/new home.mp4"
+pois = "outputs/spacegen/r2/scene_pois/new-home-r2/pois.json"
 start_t = 258.9
 
 [[scene]]
@@ -29,4 +33,5 @@ frame_images = "outputs/spacegen/vyas_room_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/vyas_room_r2_scene_frame_new.json"
 timestamps = "frames_json"
 video = "data/videos/vyas-room.mp4"
+pois = "outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json"
 start_t = 70.0
