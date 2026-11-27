@@ -91,8 +91,13 @@ export class FlyControls {
     window.addEventListener("blur", () => this.held.clear());
   }
 
-  /** Take position, yaw and pitch from the camera (roll is dropped) and stop any easing. */
+  /**
+   * Take position, yaw and pitch from the camera (roll is dropped) and stop any easing. A camera
+   * that was placed by something else (a fly-to, a walk, the path) and overlaps a wall or a piece
+   * of furniture is pushed out first.
+   */
   syncFromCamera(): void {
+    if (this.area) this.area.move(this.camera.position, this.camera.position.clone());
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, "YXZ");
     this.yaw = this.goalYaw = euler.y;
     this.pitch = this.goalPitch = THREE.MathUtils.clamp(euler.x, -MAX_PITCH, MAX_PITCH);

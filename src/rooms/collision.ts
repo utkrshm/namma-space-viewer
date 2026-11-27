@@ -283,7 +283,10 @@ export class MeshCollider {
     const dy = target.y - position.y;
     const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / (this.radius * 0.5)));
     const p = { x: position.x, y: position.y, z: position.z };
+    // A start inside geometry (a camera placed by a fly-to or a walk) is pushed out first.
+    this.pushOut(p);
     for (let i = 0; i < steps; i++) {
+      const last = { x: p.x, y: p.y, z: p.z };
       p.x += dx / steps;
       const before = p.y;
       p.y += dy / steps;
@@ -294,6 +297,16 @@ export class MeshCollider {
       // one sub-step at a time, so it cannot jump through geometry above. The ceiling limit is immediate.
       if (p.y < limits.low) p.y = Math.min(limits.low, Math.max(p.y, before) + this.radius * 0.5);
       p.y = Math.min(limits.high, p.y);
+      // The body's top follows the camera (bodyTop above it), so a height change can carry it into
+      // a beam, a shelf or a lamp the push does not see as a wall. Refuse such a step: first its
+      // height part, then the whole step.
+      if (this.blocked(p, 0.002) && !this.blocked(last, 0.002)) {
+        p.y = last.y;
+        if (this.blocked(p, 0.002)) {
+          p.x = last.x;
+          p.z = last.z;
+        }
+      }
     }
     position.x = p.x;
     position.y = p.y;

@@ -5,7 +5,7 @@
 // units = camera heights). Drawing is on top of the splat (no depth test), so the route stays
 // visible behind furniture and walls.
 
-import { ROUTE_COLOUR_HEX } from "./route-colour";
+import { ROUTE_COLOUR_HEX } from "./route-colour.ts";
 import * as THREE from "three";
 import { createBeacon, createRouteLine, type Beacon, type RouteLine } from "./kit/navkit-three.js";
 import type { NavKit, NavRouteFound, Vec3 } from "./kit/navkit.js";

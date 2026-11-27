@@ -4,7 +4,7 @@
 // Frames: the minimap's plan axes are viewer x and z. The kit's `planAffine()` maps a floor
 // point (metres) to that plane, so the plan's own scale and orientation need no extra code.
 
-import { ROUTE_COLOUR } from "./route-colour";
+import { ROUTE_COLOUR } from "./route-colour.ts";
 import type { PlanProjection } from "../minimap";
 import type { NavKit, Poi, Vec2 } from "./kit/navkit.js";
 import type { PlanFound } from "./planner";
