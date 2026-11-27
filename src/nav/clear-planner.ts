@@ -62,16 +62,43 @@ export class ClearPlanner {
     return this.first((planner) => planner.plan(from, to));
   }
 
+  /** True when a floor point is on the best tier's cells (where routes keep the body clearance). */
+  walkable(xy: Vec2): boolean {
+    return this.tiers[0].isWalkable(xy);
+  }
+
+  /** How the last view plan ended: tier, rule level and what was relaxed, or the standing point. */
+  lastGoal: { tier: number; level: number | null; relaxed: string } | null = null;
+
   /**
-   * A route to a view of a POI. Keeping the body's clearance comes first: on each tier, best
-   * first, try a spot with the POI in view, then the POI's standing point `fallback` (when given);
-   * only then the next tier.
+   * A route to a view of a POI. `goals` are the same POI's goal at stricter-to-looser rule levels
+   * (view-goal.ts `RELAXED`). Keeping the body's clearance comes first: on each tier, best first,
+   * try every level, then the POI's standing point `fallback` (when given); only then the next
+   * tier. What was used is kept in `lastGoal` and logged.
    */
-  planToView(from: Vec2, goal: ViewGoal, startHeading: number | null = null, fallback: Vec2 | null = null): Plan {
-    return this.first((planner) => {
-      const view = planner.planToView(from, goal, startHeading);
-      return view.found || !fallback ? view : planner.plan(from, fallback);
-    });
+  planToView(from: Vec2, goals: ViewGoal[] | ViewGoal, startHeading: number | null = null, fallback: Vec2 | null = null, relaxed: string[] = []): Plan {
+    const list = Array.isArray(goals) ? goals : [goals];
+    let last: Plan | null = null;
+    for (let tier = 0; tier < this.tiers.length; tier++) {
+      for (let level = 0; level < list.length; level++) {
+        const plan = this.tiers[tier].planToView(from, list[level], startHeading);
+        if (plan.found) return this.keep(plan, tier, level, relaxed[level] ?? String(level));
+        last = plan;
+      }
+      if (fallback) {
+        const plan = this.tiers[tier].plan(from, fallback);
+        if (plan.found) return this.keep(plan, tier, null, "every view rule: the POI's standing point");
+        last = plan;
+      }
+    }
+    return last!;
+  }
+
+  private keep(plan: PlanFound, tier: number, level: number | null, relaxed: string): Plan {
+    this.tierOf.set(plan, tier);
+    this.lastGoal = { tier, level, relaxed };
+    console.info(`walk to ${plan.view?.poiId ?? "a point"}: ${tier === 0 ? "keeps the body clearance" : "grid as built (clearance relaxed)"}, ${level === null ? "standing point" : `view rule level ${level}`}, relaxed: ${relaxed}`);
+    return plan;
   }
 
   /** The guided walk of a plan, with the walk shape above (options override it). */

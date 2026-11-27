@@ -29,7 +29,7 @@ import { searchPlaces } from "../poi/search";
 import { ClearPlanner, clearPlannerFor, meshClearanceOfKit } from "./clear-planner";
 import { RouteView } from "./route-view";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
-import { ViewGoal, type ViewTarget } from "./view-goal.ts";
+import { RELAXED, VIEW_RULES, ViewGoal, type ViewTarget } from "./view-goal.ts";
 
 /** How far from walkable floor the camera may stand and still start a walk, metres. */
 const START_SNAP_M = 1.5;
@@ -232,7 +232,7 @@ export class NavDirector {
     const item = kit?.get(id);
     if (!kit || !item) return false;
 
-    const view = isPoi(item) && this.sight ? viewTargetOf(item) : null;
+    const view = isPoi(item) && this.sight ? viewTargetOf(item, kit) : null;
     const point = kit.resolvePoint(item);
     if (!point && !view) {
       this.panel.showFailure("This place has no walkable spot next to it, so there is no route to it.");
@@ -299,7 +299,13 @@ export class NavDirector {
     const from = start ? start.xy : here; // an unwalkable start fails with the "not on a walkable spot" message
     if (destination.view && this.sight) {
       const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
-      return planner.planToView(from, new ViewGoal(this.sight, destination.view), kit.headingFromYaw(yaw), destination.point);
+      return planner.planToView(
+        from,
+        RELAXED.map((level) => new ViewGoal(this.sight!, destination.view!, level.rules, (xy) => planner.walkable(xy))),
+        kit.headingFromYaw(yaw),
+        destination.point,
+        RELAXED.map((level) => level.relaxed),
+      );
     }
     return planner.plan(from, destination.point);
   }
@@ -327,7 +333,8 @@ export class NavDirector {
       : destination.item
         ? kit.flyTo(destination.item)
         : null;
-    this.walker.begin(kit, walk, look ? { yaw: look.yaw, pitch: look.pitch } : null);
+    // The final view never looks down more steeply than the view rule allows (25 deg).
+    this.walker.begin(kit, walk, look ? { yaw: look.yaw, pitch: Math.max(look.pitch, -VIEW_RULES.maxDownPitchRad) } : null);
     this.walking = true;
     this.controls.enabled = false;
     this.panel.setState("walking");
@@ -378,12 +385,14 @@ export class NavDirector {
 }
 
 /** The view target of a POI: its centre and its box (its own surfaces do not block the view). */
-function viewTargetOf(poi: Poi): ViewTarget {
+function viewTargetOf(poi: Poi, kit: NavKit): ViewTarget {
   const box = poi.box;
   const centre = box.centre_m ?? poi.centre_m;
+  const room = kit.rooms.find((r) => r.id === poi.room);
   return {
     id: poi.id,
     centre: poi.centre_m,
     box: box.size_m && box.yaw_rad !== undefined ? { centre, size: box.size_m, yawRad: box.yaw_rad } : null,
+    room: room ? (room.polygon_m as [number, number][]) : null,
   };
 }
