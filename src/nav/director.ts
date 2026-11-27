@@ -23,9 +23,10 @@ import type { Viewer } from "../viewer";
 import { FloorWalker } from "./floor-walker";
 import { loadBundle, type NavKit, type Poi, type Room, type Vec2 } from "./kit/navkit.js";
 import { MinimapRouteLayer } from "./minimap-layer";
-import { RoutePlanner, type Plan, type PlanFound } from "./planner";
+import type { Plan, PlanFound } from "./planner";
 import { RoutePanel, isPoi } from "./route-panel";
 import { searchPlaces } from "../poi/search";
+import { ClearPlanner, clearPlannerFor, meshClearanceOfKit } from "./clear-planner";
 import { RouteView } from "./route-view";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
 import { ViewGoal, type ViewTarget } from "./view-goal.ts";
@@ -57,7 +58,11 @@ export class NavDirector {
   /** The POI layer's kit, when it has been given (see useKit). */
   private placesKit: NavKit | null = null;
   private assetBase = "";
-  private planner: RoutePlanner | null = null;
+  private planner: ClearPlanner | null = null;
+  /** Viewer-space mesh triangles (the collider's), set when the scene's mesh is loaded. */
+  private meshTriangles: Float32Array | null = null;
+  /** Mesh clearance per grid cell (m), computed once per scene and grid. */
+  private meshClear: { grid: unknown; clear: Float32Array } | null = null;
   /** The scene mesh for sight lines (floor frame); null when the scene has no mesh. */
   private sight: SightIndex | null = null;
   private plan: PlanFound | null = null;
@@ -109,7 +114,7 @@ export class NavDirector {
     if (token !== this.token) return;
 
     this.kit = kit;
-    this.planner = new RoutePlanner(kit.grid);
+    this.planner = this.makePlanner(kit);
     this.sight = await this.loadSight(meta, token);
     if (token !== this.token) return;
     this.layer.setKit(kit);
@@ -126,9 +131,37 @@ export class NavDirector {
     this.placesKit = kit;
     if (!this.kit) return;
     this.kit = kit;
-    this.planner = new RoutePlanner(kit.grid);
+    this.planner = this.makePlanner(kit);
     this.layer.setKit(kit);
     this.showPlaces(kit);
+  }
+
+  /**
+   * A planner whose routes keep the walker's clearance (BODY_RADIUS_M, src/body.ts) from the
+   * room mesh (walls, furniture, glass): it plans on the grid cells at least that far from every
+   * mesh triangle in the body's height band, and falls back to spacegen's grid where the mesh
+   * closes a passage for that body (see clear-planner.ts).
+   */
+  private makePlanner(kit: NavKit): ClearPlanner {
+    const triangles = this.meshTriangles;
+    if (!triangles) return clearPlannerFor(kit, null);
+    if (!this.meshClear || this.meshClear.grid !== kit.grid) this.meshClear = { grid: kit.grid, clear: meshClearanceOfKit(kit, triangles) };
+    return clearPlannerFor(kit, this.meshClear.clear);
+  }
+
+  /**
+   * The scene's mesh (viewer-space triangles, 9 numbers each) arrived or went: routes then keep
+   * the body's clearance from it. Null plans on spacegen's grid alone.
+   */
+  setMesh(triangles: Float32Array | null): void {
+    this.meshTriangles = triangles;
+    this.meshClear = null;
+    if (this.kit) this.planner = this.makePlanner(this.kit);
+  }
+
+  /** For checks: the tier of the last plan (0 = keeps the body's clearance from the mesh). */
+  get lastPlanTier(): number | null {
+    return this.plan && this.planner ? this.planner.tierOfPlan(this.plan) : null;
   }
 
   private showPlaces(kit: NavKit): void {
@@ -285,6 +318,7 @@ export class NavDirector {
 
     this.hooks.ensureFreeMode();
     const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
+    // The walk's shape (wide corners, eased heading): WALK_SHAPE in clear-planner.ts.
     const walk = planner.walk(plan, { startHeading: kit.headingFromYaw(yaw) });
 
     // A view route turns to face the POI from its stop; other routes use the kit's view of the POI.

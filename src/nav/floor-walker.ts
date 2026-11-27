@@ -18,6 +18,8 @@ const BLEND_MAX_S = 2.0;
 /** The blend-in moves at about walking speed, so a start far from the route takes longer. */
 const BLEND_SPEED_MPS = 1.2;
 const FINAL_TURN_S = 1.0;
+/** Time constant of the camera's heading easing towards the walk's heading, seconds. */
+const HEADING_EASE_S = 0.3;
 const FINAL_PAUSE_S = 0.6;
 
 export interface FinalView {
@@ -46,6 +48,8 @@ export class FloorWalker {
   private blendS = BLEND_MIN_S;
   private final: FinalView | null = null;
   private finished = false;
+  /** The camera's eased heading while walking (viewer yaw), or null before the first frame. */
+  private easedYaw: number | null = null;
   private readonly camera: THREE.PerspectiveCamera;
 
   constructor(camera: THREE.PerspectiveCamera) {
@@ -88,6 +92,7 @@ export class FloorWalker {
     this.elapsed = 0;
     this.finished = false;
     this.start = this.currentPose();
+    this.easedYaw = this.start.yaw;
 
     const first = this.poseAt(0);
     const distanceM = this.start.position.distanceTo(first.position) / Math.max(kit.viewerUnitsPerMetre, 1e-9);
@@ -117,6 +122,13 @@ export class FloorWalker {
         pitch: this.start.pitch + (pose.pitch - this.start.pitch) * share,
       };
     }
+
+    // The heading eases into turns instead of following the path's heading frame by frame, so
+    // the view swings round a corner smoothly (a first-order lag on top of the walk's turn-rate
+    // limit). The final turn starts from the eased heading.
+    if (this.easedYaw === null) this.easedYaw = pose.yaw;
+    this.easedYaw += wrap(pose.yaw - this.easedYaw) * (1 - Math.exp(-deltaTime / HEADING_EASE_S));
+    pose = { ...pose, yaw: this.easedYaw };
 
     // After the last metre, turn to face the destination, then pause.
     const turnTime = this.elapsed - this.walk.duration_s;

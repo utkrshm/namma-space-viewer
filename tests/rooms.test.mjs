@@ -7,6 +7,7 @@
 // The bundle folder is outputs/spacegen/r2/rooms_v2/bundle of the main checkout; set
 // ROOMS_BUNDLE to use another. Without a bundle the tests are skipped and say so.
 
+import { BODY_RADIUS_M } from "../src/body.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -193,7 +194,7 @@ test("20 straight moves inside the rooms never cross a wall of the real mesh", {
   const collider = makeCollider(triangles, { viewerFromFloor: matrix });
   const upm = viewerUnitsPerMetre(matrix);
   assert.ok(collider.walls.length / 9 > 1000, "the mesh has walls");
-  assert.ok(Math.abs(collider.radius / upm - 0.1) < 1e-9);
+  assert.ok(Math.abs(collider.radius / upm - BODY_RADIUS_M) < 1e-9);
 
   const rand = seeded(20260611);
   const walls = collider.walls;

@@ -3,6 +3,7 @@
 // The GLB is in the floor frame: metres, z up, floor z = 0 (not glTF's y-up). The bundle's
 // `transforms.viewer_from_floor` (row-major 4x4) maps it into the splat's viewer space.
 
+import { BODY_RADIUS_M } from "../body.ts";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshCollider } from "./collision.ts";
@@ -38,7 +39,7 @@ export function viewerUnitsPerMetre(viewerFromFloor: number[]): number {
 
 export interface MeshColliderSetup {
   viewerFromFloor: number[];
-  /** Sphere radius, metres (0.1). */
+  /** Body radius, metres (default BODY_RADIUS_M, src/body.ts). */
   radiusM?: number;
   /** Camera height range above the floor, metres. */
   minHeightM?: number;
@@ -57,7 +58,7 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
   const unit = viewerUnitsPerMetre(m);
   const floorY = m[7]; // viewer y of floor point (0, 0, 0): row 1, column 3
   return new MeshCollider(triangles, {
-    radius: (setup.radiusM ?? 0.1) * unit,
+    radius: (setup.radiusM ?? BODY_RADIUS_M) * unit,
     minY: floorY + (setup.minHeightM ?? 0.3) * unit,
     maxY: floorY + (setup.maxHeightM ?? 2.4) * unit,
     floorY,

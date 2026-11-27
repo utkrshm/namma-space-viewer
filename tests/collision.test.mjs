@@ -1,5 +1,5 @@
 // Free-fly collision on the real New Home mesh (mesh_web.glb of the rooms_v2 bundle that spacegen
-// exported). The camera's body is a vertical capsule: radius 0.1 m, axis from 0.1 m above the floor
+// exported). The camera's body is a vertical capsule: radius BODY_RADIUS_M (src/body.ts, 0.2 m), axis from 0.1 m above the floor
 // up to 0.3 m above the eye. Walking into a table, a chair or a wall must stop the body at its
 // surface, at any height from the floor to the head, so the camera cannot step over a table top or
 // a chair back. Every check measures the body against the mesh triangles themselves, with its own
@@ -19,13 +19,14 @@ import { createNavKit } from "../src/nav/kit/navkit.js";
 import { distanceSegmentToTriangle } from "../src/rooms/collision.ts";
 import { makeCollider, trianglesFromObject, viewerUnitsPerMetre } from "../src/rooms/mesh.ts";
 import { viewerFromFloorOf } from "../src/rooms/model.ts";
+import { BODY_RADIUS_M } from "../src/body.ts";
 
 const BUNDLE_DIR = process.env.ROOMS_BUNDLE ?? new URL("../../../namma-space-iitb-vyas/outputs/spacegen/r2/rooms_v2/bundle/", import.meta.url).pathname;
 const HAVE = existsSync(`${BUNDLE_DIR}/nav_bundle.json`) && existsSync(`${BUNDLE_DIR}/mesh_web.glb`);
 const skip = !HAVE && `no bundle with a mesh at ${BUNDLE_DIR}`;
 
 /** The body, in metres (the spec of the camera, not the collider's). */
-const RADIUS_M = 0.1;
+const RADIUS_M = BODY_RADIUS_M;
 const BODY_BOTTOM_M = 0.1;
 const BODY_TOP_ABOVE_EYE_M = 0.3;
 /** Allowed overlap of the body with an object at the end of a walk (metres). */
@@ -219,7 +220,10 @@ function assertStopsAt(s, label, list, centreV, eyeM) {
   const { walk, distance } = found;
   const gap = walk.closest - RADIUS_M;
   assert.ok(walk.closest >= RADIUS_M - SLACK_M, `${label} at ${eyeM} m: the body went into it (surface ${gap.toFixed(3)} m)`);
-  assert.ok(walk.moved < distance - 0.04, `${label} at ${eyeM} m: the body was not stopped (moved ${walk.moved.toFixed(2)} of ${distance.toFixed(2)} m)`);
+  // Stopped: the body did not get through to the object's centre. (With the 0.2 m body it may slide
+  // round a small object such as a chair, which moves it sideways but never into the object.)
+  const left = Math.hypot(walk.end.x - centreV.x, walk.end.z - centreV.z) / s.upm;
+  assert.ok(left > 0.04 + RADIUS_M * 0.5, `${label} at ${eyeM} m: the body was not stopped (ended ${left.toFixed(2)} m from the centre)`);
   return { gap, moved: walk.moved, distance };
 }
 
