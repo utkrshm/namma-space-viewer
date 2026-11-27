@@ -10,42 +10,61 @@ in this site's own colours. The capture video is not shown.
 - **Loading:** a dark field of faint, twinkling dots, then a blurred dot mosaic of the scene's
   poster fading in, a thin progress bar and the percentage. No spinner and no spherical reveal;
   the screen fades out when the splat is ready (`src/ui/loader.ts`).
-- **Header:** brand and scene picker. Shown at first, it hides about 3 s after the scene is
-  ready and comes back while the pointer is at the very top edge of the window (a 6 px strip)
-  or on the header. The plan and the "See controls" button move down with it (`src/ui/header.ts`).
-- **Plan (top left):** the top-down plan with only your own pointer and view cone. No capture
-  path, capture camera, room outlines, route lines or POI dots. Click it to jump there,
-  Shift-click to plan a walk. Under it: the Rooms and Walk to cards (folded to their title;
-  click to open) and the places tools (Mesh, Export, Import).
-- **See controls (top right) or `?`:** a card with the keymap, in groups (Movement, Capture
-  path, Navigation, General). It rises into place while the view behind blurs a little
+- **Window size:** the floating parts scale with the window (CSS `zoom` by `--ui`, set in
+  `src/main.ts`): 1 at 1440 × 900, 0.7 at 800 × 600, at most 1.25 on large screens. Below
+  800 × 600 a "Please use Gausswalk on a desktop" screen covers the page (`src/ui/ui.css`).
+- **Header:** brand, scene picker and the **See controls** button. Shown at first, it hides about
+  3 s after the scene is ready and comes back while the pointer is at the very top edge of the
+  window (a 6 px strip) or on the header. Both side columns move down with it (`src/ui/header.ts`).
+- **Left column:** the Rooms and Walk to cards (folded to their title; click to open).
+- **Right column:** the plan with your own pointer and view cone and, when a route is planned,
+  the route in the route colour; no capture path, capture camera, room outlines or POI dots.
+  Click it to jump there, Shift-click to plan a walk to that spot. Under it: the Mesh checkbox
+  (and Restore / Reset after edits), and the card of a selected place. Export and Import are no
+  longer on the page (`src/poi/io.ts` still has them).
+- **Route colour:** one constant, `ROUTE_COLOUR` in `src/nav/route-colour.ts`, used by the 3D
+  ribbon (`src/nav/route-view.ts`), the plan (`src/nav/minimap-layer.ts`) and, through the CSS
+  variable `--route` set from it in `src/main.ts`, the plan's legend.
+- **See controls or `?`:** a card with the keymap, in groups (Movement, Capture path,
+  Navigation, General). It rises into place while the view behind blurs a little
   (`src/ui/keymap.ts`, rows in `src/ui/keymap-data.ts`).
 - **Search (`F`):** a search bar at the top; the view and the plan blur behind it. Each result
   has a 64 px picture (the pipeline's crop of a capture frame, or the splat render for places
   added here), the name and the room; 7 to 8 results show at once on a 16-inch laptop screen.
   ↑ / ↓ and Enter fly to a place (`src/ui/search.ts`).
+- **Walk to:** a search field with the same kind of results, smaller (38 px pictures, 46 px
+  rows): picture, name, room. Choosing one plans the route (orange on the plan and in 3D);
+  "Walk there" walks it and ends where the place is in clear view (`src/nav/route-panel.ts`,
+  `src/nav/view-goal.ts`).
 - **Show / hide places (`P`):** the POI labels, the selected room outline and the doorway labels.
 - **Add a place (`+`):** a small panel at the bottom left asks you to click anywhere in the
   scene, then for a name. The place is saved to the scene's `pois.json` (see below), with a
   picture cropped from the splat render around the click (`src/ui/add-hud.ts`, `src/poi/layer.ts`).
-- **Follow the capture path (`C`):** the bar at the bottom centre. The camera walks the path
-  the video was taken on, at the capture's speed, in the full view (the field of view is not
-  narrowed to the video frame). `Space` plays / pauses; the line shows progress with a tick per
-  stop (a stretch of the walk in one room); click it to jump. Any move or drag pauses and lets
-  you look around; `Space` eases back onto the path (`src/path/`).
-- **Joystick (bottom right):** drag the knob to move (up / down = forward / back, left / right
-  = sideways), as on captures.studio (`src/ui/joystick.ts`).
+- **Bottom bar (follow the capture path):** full width, after captures.studio's video bar: a
+  segmented progress line (one segment per stop, a stretch of the walk in one room) over
+  previous / play / next and the time. Hovering the line thickens it and shows the room's
+  picture and the time there; a click jumps. While the path plays and the pointer rests 3 s, the
+  bar fades out; moving the pointer brings it back. `C` turns follow-path on and off, `Space`
+  plays / pauses. The camera walks the capture path at the capture's speed in the full view. Any
+  move or drag pauses; `Space` eases back onto the path (`src/path/`).
+- **Joystick (bottom right, above the bar):** drag the knob to move (up / down = forward /
+  back, left / right = sideways), as on captures.studio (`src/ui/joystick.ts`).
+- **Collision:** a vertical capsule from 0.1 m above the floor to 0.3 m above the eye
+  (`src/rooms/collision.ts`, merged from `vyas-round-2-collision`), so tables, sofas and walls
+  stop the camera at any height. A move whose height change would carry the body into the mesh
+  keeps its old height, and a camera placed by a fly-to or walk is pushed out of the mesh when
+  free fly takes over. The height stays between the mesh floor and ceiling.
 
 ### Controls
 
 | Keys | Free roam | While the path plays |
 |---|---|---|
 | Drag | look around: drag right = look right, down = look down; a drag over the full view height turns 360° | pauses the path, then looks around |
-| `W` / `↑`, `S` / `↓` | move forward / back along the view (up / down included) | pauses the path, then moves |
+| `W` / `↑`, `S` / `↓` | move forward / back, level (the view's pitch is ignored; only `Q` / `E` change the height) | pauses the path, then moves |
 | `A` / `D` | move left / right | same |
 | `Q` / `E` | move up / down | same |
 | `Shift` | 2.5× faster | same |
-| Wheel | a fixed small step forward / back per wheel event | same |
+| Wheel | a fixed small level step forward / back per wheel event | same |
 | `←` / `→` | **turn** left / right at 90°/s (our viewer's turning) | **previous / next stop** with an eased camera move (captures.studio's previous / next view) |
 | `C` / `Space` | follow the capture path / play | leave the path / pause |
 | `F` / `+` / `P` / `?` / `Esc` | search / add a place / show-hide places / controls / close | same |
