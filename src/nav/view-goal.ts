@@ -84,7 +84,9 @@ export const RELAXED: { rules: ViewRules; relaxed: string }[] = [
   { rules: VIEW_RULES, relaxed: "none" },
   { rules: { ...VIEW_RULES, approachFov: false }, relaxed: "approach field of view" },
   { rules: { ...VIEW_RULES, approachFov: false, faceMinM: 0.8, faceMaxM: 2.5, faceHalfAngleRad: 60 * DEG }, relaxed: "approach field of view; front face widened to +-60 deg, 0.8-2.5 m" },
-  { rules: { ...VIEW_RULES, approachFov: false, faceMinM: 0.8, faceMaxM: 2.5, faceHalfAngleRad: 60 * DEG, sameRoom: false }, relaxed: "approach field of view; front face widened; same room" },
+  { rules: { ...VIEW_RULES, approachFov: false, faceMinM: 0.4, faceMaxM: 2.5, faceHalfAngleRad: 60 * DEG }, relaxed: "approach field of view; front face widened to +-60 deg and 0.4-2.5 m (a narrow room, e.g. a galley kitchen)" },
+  { rules: { ...VIEW_RULES, approachFov: false, frontFace: false }, relaxed: "approach field of view; front face (the front cannot be reached: centre 1-3 m, sight, same room)" },
+  { rules: { ...VIEW_RULES, approachFov: false, faceMinM: 0.4, faceMaxM: 2.5, faceHalfAngleRad: 60 * DEG, sameRoom: false }, relaxed: "approach field of view; front face widened; same room" },
   { rules: { ...VIEW_RULES, approachFov: false, frontFace: false, sameRoom: false }, relaxed: "approach field of view; front face; same room (centre 1-3 m, sight only)" },
 ];
 
@@ -120,10 +122,17 @@ function longFaces(box: NonNullable<ViewTarget["box"]>): { normal: Vec2; halfDep
   const axis: Vec2 = alongLonger ? [-s, c] : [c, s];
   const halfDepth = (alongLonger ? box.size[1] : box.size[0]) / 2;
   const halfLength = (alongLonger ? box.size[0] : box.size[1]) / 2;
-  return [
+  const faces = [
     { normal: axis, halfDepth, halfLength },
-    { normal: [-axis[0], -axis[1]], halfDepth, halfLength },
+    { normal: [-axis[0], -axis[1]] as Vec2, halfDepth, halfLength },
   ];
+  // A nearly square box has no clear long side: all four faces are candidates.
+  const ratio = Math.max(box.size[0], box.size[1]) / Math.max(Math.min(box.size[0], box.size[1]), 1e-6);
+  if (ratio < 1.3) {
+    const other: Vec2 = alongLonger ? [c, s] : [-s, c];
+    faces.push({ normal: other, halfDepth: halfLength, halfLength: halfDepth }, { normal: [-other[0], -other[1]], halfDepth: halfLength, halfLength: halfDepth });
+  }
+  return faces;
 }
 
 const wrap = (angle: number): number => ((angle + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
