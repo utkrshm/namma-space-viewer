@@ -450,7 +450,7 @@ export class PoiLayer {
     }
     this.panel.showCard({
       poi,
-      state: stateOf(this.edits, poi.id),
+      state: this.inFile(poi) ? "file" : stateOf(this.edits, poi.id),
       roomLabel: roomName(this.kit.rooms, poi),
       thumbnailUrl: this.kit.thumbnailUrl(poi),
       naming: this.naming,
@@ -592,12 +592,16 @@ export class PoiLayer {
     this.change(deletePoi(this.edits, id));
   }
 
+  /** True for a POI that was added in the viewer and saved to the scene's pois.json. */
+  private inFile(poi: Poi): boolean {
+    return poi.kind === "manual" && !isAdded(this.edits, poi.id) && !!this.navBundle && !this.navBundle.pois.some((p) => p.id === poi.id);
+  }
+
   private async remove(id: string): Promise<void> {
     const poi = this.poiById(id);
     this.selected = null;
     // A POI added to the scene's file is removed from the file.
-    const inFile = !isAdded(this.edits, id) && poi?.kind === "manual" && this.navBundle && !this.navBundle.pois.some((p) => p.id === id);
-    if (inFile && (await removeFromFile(this.scene, id))) {
+    if (poi && this.inFile(poi) && (await removeFromFile(this.scene, id))) {
       await this.loadBase();
       if (this.base) this.rooms.setScene(this.bundle!, this.base, this.assetBase);
       this.rebuild();
@@ -612,7 +616,13 @@ export class PoiLayer {
 
   private download(): void {
     if (!this.bundle) return;
-    const text = JSON.stringify(exportEdits(this.bundle, this.edits), null, 2);
+    // Export against the pipeline's bundle, so POIs saved in pois.json are in the manual layer too.
+    let data = exportEdits(this.bundle, this.edits);
+    if (this.navBundle) {
+      const navKit = createNavKit(this.navBundle, this.kitOptions());
+      data = exportEdits(this.navBundle, importEdits(navKit, this.scene, JSON.stringify(data)));
+    }
+    const text = JSON.stringify(data, null, 2);
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     link.download = `${this.scene}-pois.json`;

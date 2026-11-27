@@ -1,8 +1,8 @@
 // Browser check of the marker position, the POI click menu and the mesh wave, in real Chrome
 // (software WebGL via SwiftShader, so no GPU is used and frames take seconds).
 //
-//   npm run build && npx vite preview --port 4177 &
-//   node tests/browser/site-ui-check.mjs <scene-id> <out-dir>
+//   npm run build && npx vite preview --port 4178 &
+//   PORT=4178 node tests/browser/site-ui-check.mjs <scene-id> <out-dir>      # GPU=1: real GPU (Vulkan)
 //
 // Needs puppeteer-core: PUPPETEER_CORE=<path to its folder>. Because software rendering is slow, the
 // wave screenshots hold the wave at the radius it has at 0.3 s, 0.8 s and 1.5 s (progress t / 1.5)
@@ -22,7 +22,7 @@ mkdirSync(OUT, { recursive: true });
 const browser = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",
   headless: true,
-  args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+  args: ["--no-sandbox", "--ignore-gpu-blocklist", ...(process.env.GPU ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])],
   protocolTimeout: 1800000,
   defaultViewport: { width: 1000, height: 640 },
 });
@@ -88,7 +88,8 @@ await shot("1-marker-offset-after");
 await page.evaluate(() => document.querySelectorAll(".debug-cross").forEach((n) => n.remove()));
 
 // 2. Click menu --------------------------------------------------------------------------
-const pick = offsets.rows.filter((r) => r.at.x > 330 || r.at.y > 330).sort((a, b) => Math.hypot(a.at.x - 350, a.at.y - 350) - Math.hypot(b.at.x - 350, b.at.y - 350))[0];
+// Away from the floating plan column (left), the controls button (top right) and the joystick.
+const pick = offsets.rows.filter((r) => r.at.x > 330 && r.at.y > 70 && !(r.at.x > 860 && r.at.y > 500)).sort((a, b) => Math.hypot(a.at.x - 350, a.at.y - 350) - Math.hypot(b.at.x - 350, b.at.y - 350))[0];
 const stored = () => page.evaluate((s) => JSON.parse(localStorage.getItem(`gausswalk.poi-edits.v1.${s}`) ?? "null"), SCENE);
 const labelOf = (id) => page.evaluate((i) => window.gausswalk.poi.kit.pois.find((p) => p.id === i)?.label ?? null, id);
 const spot = await page.evaluate((id) => window.gausswalk.poi.markerScreen(id), pick.id);
@@ -99,7 +100,7 @@ check("click on a marker opens the menu", await page.$eval(".poi-menu", (m) => !
 const items = await page.$$eval(".poi-menu button", (b) => b.map((x) => x.textContent));
 check("menu has Rename, Remove, Cancel", items.join() === "Rename,Remove,Cancel", items.join());
 check("first menu item has keyboard focus", await page.evaluate(() => document.activeElement?.textContent === "Rename"));
-const shiftBefore = await page.evaluate(() => [document.getElementById("viewport").getBoundingClientRect().width, document.querySelector(".stage").scrollWidth]);
+const shiftBefore = await page.evaluate(() => [document.getElementById("viewport").getBoundingClientRect().width, document.documentElement.scrollWidth]);
 await shot("2-poi-menu");
 
 await page.keyboard.press("Enter"); // Rename
@@ -130,7 +131,7 @@ await page.keyboard.press("Enter");
 await sleep(2500);
 check("POI is removed", (await labelOf(pick.id)) === null);
 check("removal is stored in localStorage", ((await stored())?.deleted ?? []).includes(pick.id));
-const bodyAfter = await page.evaluate(() => [document.getElementById("viewport").getBoundingClientRect().width, document.querySelector(".stage").scrollWidth]);
+const bodyAfter = await page.evaluate(() => [document.getElementById("viewport").getBoundingClientRect().width, document.documentElement.scrollWidth]);
 check("no layout shift while the menu was open", shiftBefore.join() === bodyAfter.join(), `${shiftBefore} vs ${bodyAfter}`);
 await page.reload({ waitUntil: "domcontentloaded", timeout: 0 });
 await page.waitForSelector("#loader.done", { timeout: 1800000 });
@@ -164,7 +165,7 @@ const mesh = await page.evaluate(() => {
   return { present: !!box, disabled: box?.disabled, title: document.querySelector(".poi-mesh")?.title };
 });
 console.log("Mesh checkbox:", JSON.stringify(mesh));
-check("Mesh checkbox is in the top-left panel", mesh.present);
+check("Mesh checkbox is in the plan column", mesh.present);
 if (SCENE === "vyas-room-r2") {
   check("no mesh in this scene: checkbox disabled with a tooltip", mesh.disabled === true && /no mesh/i.test(mesh.title ?? ""));
   await shot("6-mesh-disabled");

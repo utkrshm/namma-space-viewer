@@ -12,11 +12,14 @@ const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome
 const page = await browser.newPage();
 const failed = [];
 page.on("requestfailed", (r) => failed.push(r.url()));
-await page.goto(`http://localhost:4175/#${SCENE}`, { waitUntil: "domcontentloaded", timeout: 0 });
+await page.goto(`http://localhost:${process.env.PORT ?? "4178"}/#${SCENE}`, { waitUntil: "domcontentloaded", timeout: 0 });
 await page.waitForSelector("#loader.done", { timeout: 900000 });
 await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
-await page.type(".poi-search", "bed");
-await page.click(".poi-result");
+await page.keyboard.press("KeyS"); // the search overlay
+await new Promise((r) => setTimeout(r, 600));
+await page.keyboard.type("bed");
+await new Promise((r) => setTimeout(r, 600));
+await page.click(".search-result");
 await page.waitForSelector(".poi-card .poi-name", { timeout: 60000 });
 let ok = false;
 for (let i = 0; i < 60 && !ok; i++) {

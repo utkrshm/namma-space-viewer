@@ -437,6 +437,6 @@ async function start(): Promise<void> {
 }
 
 // Handle for the browser checks in tests/browser (they read the camera and call `pick`).
-(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, THREE };
+(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, THREE };
 
 void start();

@@ -1,22 +1,25 @@
 // Browser check of POI tagging in real Chrome (software WebGL, so no GPU is used).
 //
-//   npm run build && npx vite preview --port 4175 &       # serves dist/ and build/assets/
-//   node tests/browser/poi-check.mjs [scene-id] [out-dir]
+//   npm run build && npx vite preview --port 4178 &       # serves dist/ and build/assets/
+//   PORT=4178 node tests/browser/poi-check.mjs [scene-id] [out-dir]     # GPU=1: real GPU (Vulkan)
 //
 // Needs puppeteer-core (not a dependency of this repo): PUPPETEER_CORE=<path to its folder>.
-// Steps: open the scene, add a POI by clicking the splat and name it, reload and see it
-// persist, search for it and fly to it, rename / move / delete a pipeline POI, export,
-// reset, import. Screenshots and the exported file go to <out-dir>. Exits non-zero when a
+// Steps: open the scene, add a POI with + and a click on the splat and name it (saved to the
+// scene's pois.json by the preview server), reload and see it persist, search for it (S) and
+// fly to it, rename / move / delete a pipeline POI, export, reset, import. pois.json is restored
+// at the end. Screenshots and the exported file go to <out-dir>. Exits non-zero when a
 // check fails. Software rendering is slow (about 0.3 frames per second), so it takes a while.
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const SCENE = process.argv[2] ?? "vyas-room-r2";
 const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/web_poi/screens");
-const PAGE_URL = `http://localhost:4175/#${SCENE}`;
+const PAGE_URL = `http://localhost:${process.env.PORT ?? "4178"}/#${SCENE}`;
+const POIS_FILE = new URL(`../../build/assets/${SCENE}/pois.json`, import.meta.url).pathname;
+const poisBefore = existsSync(POIS_FILE) ? readFileSync(POIS_FILE, "utf8") : null;
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (f.endsWith("-pois.json")) rmSync(`${OUT}/${f}`);
@@ -24,7 +27,7 @@ for (const f of readdirSync(OUT)) if (f.endsWith("-pois.json")) rmSync(`${OUT}/$
 const browser = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",
   headless: true,
-  args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1000,640"],
+  args: ["--no-sandbox", "--ignore-gpu-blocklist", "--window-size=1000,640", ...(process.env.GPU ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])],
   protocolTimeout: 900000,
   defaultViewport: { width: 1000, height: 640 },
 });
@@ -55,8 +58,15 @@ const stored = () => page.evaluate((s) => JSON.parse(localStorage.getItem(`gauss
 const camera = () => page.evaluate(() => window.gausswalk.viewer.camera.position.toArray());
 const clickText = (selector, text) =>
   page.evaluate((sel, t) => [...document.querySelectorAll(sel)].find((b) => b.textContent.startsWith(t)).click(), selector, text);
-const clearSearch = () => page.evaluate(() => { const i = document.querySelector(".poi-search"); i.value = ""; i.dispatchEvent(new Event("input")); });
-const search = async (q) => { await clearSearch(); await page.type(".poi-search", q); await sleep(500); };
+/** Open the S search overlay and type a query. */
+const search = async (q) => {
+  if (!(await page.evaluate(() => document.querySelector(".search-layer")?.classList.contains("open")))) await page.keyboard.press("KeyS");
+  await sleep(500);
+  await page.evaluate(() => { const i = document.querySelector(".search-input"); i.value = ""; i.dispatchEvent(new Event("input")); });
+  await page.type(".search-input", q);
+  await sleep(500);
+};
+const fileLabels = () => (existsSync(POIS_FILE) ? JSON.parse(readFileSync(POIS_FILE, "utf8")).pois.filter((p) => p.kind === "manual").map((p) => p.label) : []);
 async function waitFlight() {
   for (let i = 0; i < 400; i++) {
     if (!(await page.evaluate(() => window.gausswalk.poi.flying))) return;
@@ -80,30 +90,31 @@ check("POI panel and plan are present", await page.evaluate(() => !!document.que
 const markerCount = await page.evaluate(() => window.gausswalk.poi.markerCount);
 check("markers are drawn for the scene's POIs", markerCount > 0, `${markerCount} markers`);
 
-// Add a POI by clicking the splat ---------------------------------------------
-await page.click(".poi-tool-add");
+// Add a POI with + and a click on the splat ----------------------------------
+await page.keyboard.down("Shift");
+await page.keyboard.press("Equal");
+await page.keyboard.up("Shift");
+await sleep(500);
 const spot = await surfacePoint();
 check("splat raycast finds a surface to click", !!spot);
 await page.mouse.click(spot.x, spot.y);
 await sleep(1500);
-const naming = await page.$(".poi-card .poi-name:not([readonly])");
-check("click on the splat placed a POI and asks for a name", !!naming, await page.$eval(".poi-status", (s) => s.textContent));
+const naming = await page.evaluate(() => document.activeElement?.classList.contains("add-hud-input"));
+check("click on the splat placed a POI and asks for a name", !!naming, await page.$eval(".add-hud", (s) => s.textContent));
 await shot("02-new-poi-asks-for-name");
 if (naming) {
-  await page.$eval(".poi-name", (i) => i.select());
   await page.keyboard.type("Study lamp");
   await page.keyboard.press("Enter");
 }
-await sleep(800);
+await sleep(1500);
 let saved = await stored();
-check("added POI is saved in localStorage", saved?.added?.[0]?.label === "Study lamp", JSON.stringify(saved?.added?.[0]?.centre_m));
+check("added POI is saved in the scene's pois.json (not localStorage)", fileLabels().includes("Study lamp") && !saved?.added?.length, fileLabels().join());
 
 // Reload ------------------------------------------------------------------
 await page.evaluate(() => (window.__beforeReload = true));
 await open(true);
 check("the page really reloaded", (await page.evaluate(() => window.__beforeReload)) === undefined);
-saved = await stored();
-check("edits survive a reload", saved?.added?.[0]?.label === "Study lamp");
+check("the added POI comes back from pois.json after a reload", !!(await page.evaluate(() => window.gausswalk.poi.baseKit.pois.find((p) => p.label === "Study lamp"))));
 check("the added POI is drawn after reload", (await page.evaluate(() => window.gausswalk.poi.markerCount)) === markerCount + 1);
 await shot("03-after-reload");
 
@@ -111,9 +122,9 @@ await shot("03-after-reload");
 const before = await camera();
 const t0 = Date.now();
 await search("study lamp");
-const found = await page.$$eval(".poi-result-label", (b) => b.map((x) => x.textContent));
+const found = await page.$$eval(".search-label", (b) => b.map((x) => x.textContent));
 check("the added POI is the first search result after reload", found[0] === "Study lamp", JSON.stringify(found));
-await page.click(".poi-result");
+await page.keyboard.press("Enter");
 await waitFlight();
 const flightS = ((Date.now() - t0) / 1000).toFixed(0);
 const fps = await page.evaluate(() => window.gausswalk.viewer.fps.toFixed(2));
@@ -126,9 +137,9 @@ await shot("04-flown-to-added-poi");
 
 // Rename, move and delete a pipeline POI ------------------------------------
 await search("bed");
-const rows = await page.$$eval(".poi-result", (b) => b.map((x) => x.textContent));
+const rows = await page.$$eval(".search-result", (b) => b.map((x) => x.textContent));
 check("search finds pipeline POIs by name and synonym", rows.length >= 2, JSON.stringify(rows));
-await page.click(".poi-result");
+await page.keyboard.press("Enter");
 await waitFlight();
 const original = await page.$eval(".poi-name", (i) => i.value);
 const hasPhoto = await page.$(".poi-thumb");
@@ -169,9 +180,13 @@ check("reset clears the saved edits", (await stored()) === null);
 await (await page.$(".poi-panel input[type=file]")).uploadFile(`${OUT}/${files[0]}`);
 await sleep(2000);
 saved = await stored();
-check("import restores the same edits", saved?.added?.[0]?.label === "Study lamp" && saved.deleted.length === 1, `${saved?.added?.length} added, ${saved?.deleted?.length} deleted`);
+// The file's POI is part of the scene already, so the import brings back the browser edits only.
+check("import restores the same edits", saved?.deleted?.length === 1 && Object.keys(saved?.changed ?? {}).length === 0, `${saved?.added?.length} added, ${saved?.deleted?.length} deleted`);
 await shot("06-after-import");
 
+// Leave pois.json as it was before the check.
+if (poisBefore === null) rmSync(POIS_FILE, { force: true });
+else writeFileSync(POIS_FILE, poisBefore);
 writeFileSync(`${OUT}/console.log`, log.join("\n"));
 writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
 await browser.close();

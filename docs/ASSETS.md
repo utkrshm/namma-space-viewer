@@ -13,8 +13,31 @@ assets/
   <id>/capture.mp4           capture video for the web
   <id>/minimap.png           top-down plan
   <id>/walkable.png          where free fly may go (white): inside the building's outer walls
-  <id>/poster.jpg            one capture frame (picker thumbnail, loader backdrop)
+  <id>/poster.jpg            one capture frame (picker thumbnail, loader dot mosaic)
+  <id>/nav_bundle.json       POIs, rooms, doorways, walkable grid (tools/add_nav_bundle.sh)
+  <id>/thumbs/, room_thumbs/ pictures of the POIs and rooms (crops of capture frames)
+  <id>/pois.json             optional: the scene's POI file, written by the viewer's + key
+  <id>/pois_thumbs/<id>.jpg  pictures of POIs added in the viewer (crops of the splat render)
 ```
+
+## `pois.json` (POIs added in the viewer)
+
+Written only by `server/pois-api.ts` (the `/api/pois` endpoint of the Vite dev and preview
+servers). On the first add it is created from the scene's `nav_bundle.json`; every add appends:
+
+| Key | Content |
+|---|---|
+| `version`, `exported_by`, `scene`, `frame` | as in the viewer's export; `frame` is the floor frame (x, y metres on the floor, z up) |
+| `pois` | the pipeline's POIs followed by the added ones (same record shape, `kind: "manual"`, `thumbnail: "pois_thumbs/<id>.jpg"`) |
+| `rooms`, `search` | the bundle's rooms, and search documents including the added POIs |
+| `manual` | the backend's manual layer (`add` lists each added POI's `label`, `xy`, `category`, `size_m`), for `scripts/pois.py --manual` |
+| `updated` | ISO time of the last write |
+
+The viewer reads `pois.json` after `nav_bundle.json` and applies it on top (POIs listed there
+and missing from the bundle are added; the bundle's POIs stay as built). The browser's own
+edits (localStorage) apply after that. `npm run assets:upload` uploads the file with the rest
+of the scene, so the deployed site shows the POIs added locally; the deployed site cannot write
+it (see the README).
 
 ## Coordinate frames
 

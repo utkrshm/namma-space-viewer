@@ -1,7 +1,7 @@
 // Browser check of the rooms card in real Chrome (software WebGL, no GPU).
 //
-//   npm run build && npx vite preview --port 4176 &
-//   node tests/browser/rooms-check.mjs <scene-id> <out-dir> [expect-rooms]
+//   npm run build && npx vite preview --port 4178 &
+//   PORT=4178 node tests/browser/rooms-check.mjs <scene-id> <out-dir> [expect-rooms]
 //
 // Needs puppeteer-core (PUPPETEER_CORE=<path to its folder>). Steps: open the scene, read the
 // rooms dropdown, select a room (outline and picture strip), rename it, reload and see the name
@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 const SCENE = process.argv[2] ?? "vyas-room-r2";
 const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/rooms_v2/screens");
 const EXPECT_ROOMS = Number(process.argv[4] ?? 1);
-const PAGE_URL = `http://localhost:4176/#${SCENE}`;
+const PAGE_URL = `http://localhost:${process.env.PORT ?? "4178"}/#${SCENE}`;
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
 mkdirSync(OUT, { recursive: true });
 const startedAt = Date.now();
@@ -46,6 +46,8 @@ async function open(reload) {
   else await page.goto(PAGE_URL, { waitUntil: "domcontentloaded", timeout: 0 });
   await page.waitForSelector("#loader.done", { timeout: 600000 });
   await page.waitForSelector(".card-rooms:not([hidden])", { timeout: 60000 });
+  // The card starts folded to its title line; open it.
+  await page.click(".card-rooms .card-head");
   await sleep(2000);
 }
 
@@ -56,8 +58,8 @@ try {
 
   const options = await page.$$eval(".rooms-select option", (o) => o.map((x) => x.textContent));
   check("dropdown lists the rooms", options.length === EXPECT_ROOMS + 1 && options[1] === "Room A", JSON.stringify(options));
-  const column = await page.$eval(".card-rooms", (el) => el.parentElement.classList.contains("panel"));
-  check("card sits in the right-hand column", column);
+  const column = await page.$eval(".card-rooms", (el) => !!el.closest("#column"));
+  check("card sits in the floating plan column", column);
 
   const target = options[Math.min(2, options.length - 1)];
   const value = await page.$$eval(".rooms-select option", (o, t) => o.find((x) => x.textContent === t).value, target);

@@ -24,9 +24,10 @@ const check = (name, ok, detail = "") => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name} ${detail}`);
 };
 try {
-  await page.goto("http://localhost:4176/#rooms-demo", { waitUntil: "domcontentloaded", timeout: 0 });
+  await page.goto(`http://localhost:${process.env.PORT ?? "4178"}/#rooms-demo`, { waitUntil: "domcontentloaded", timeout: 0 });
   await page.waitForSelector("#loader.done", { timeout: 1800000 });
   await page.waitForSelector(".card-rooms:not([hidden])", { timeout: 120000 });
+  await page.click(".card-rooms .card-head"); // the card starts folded
   await sleep(5000);
   const options = await page.$$eval(".rooms-select option", (o) => o.map((x) => x.textContent));
   check("six rooms in the dropdown", options.length === 7 && options[6] === "Room F", JSON.stringify(options));

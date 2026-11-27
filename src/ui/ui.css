@@ -129,6 +129,12 @@
   transition: top 380ms var(--ease), filter 220ms var(--ease);
 }
 
+/* The column scrolls as a whole; its cards keep their own height (the plan never shrinks). */
+.column > *,
+.column-cards > * {
+  flex: none;
+}
+
 .column-cards {
   display: flex;
   flex-direction: column;

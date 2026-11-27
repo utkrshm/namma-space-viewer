@@ -9,7 +9,8 @@ export type PoiMode = "browse" | "add" | "move";
 
 export interface CardInfo {
   poi: Poi;
-  state: PoiState;
+  /** "file": added in the viewer and saved to the scene's pois.json. */
+  state: PoiState | "file";
   roomLabel: string | null;
   thumbnailUrl: string | null;
   /** The POI was just placed and is waiting for its name. */
@@ -30,7 +31,8 @@ export interface PanelHandlers {
   onToggleMesh(on: boolean): void;
 }
 
-const STATE_TEXT: Record<PoiState, string> = {
+const STATE_TEXT: Record<PoiState | "file", string> = {
+  file: "Added by you, saved in the scene's pois.json",
   backend: "Detected by the pipeline",
   edited: "Pipeline POI, edited by you",
   added: "Added by you",
@@ -182,7 +184,7 @@ export class PoiPanel {
       ["Position", `${poi.centre_m[0].toFixed(2)}, ${poi.centre_m[1].toFixed(2)} m`],
     ];
     if (poi.category) rows.splice(1, 0, ["Type", poi.category]);
-    if (state !== "added") rows.push(["Confidence", `${Math.round(poi.confidence * 100)}%`]);
+    if (state !== "added" && state !== "file") rows.push(["Confidence", `${Math.round(poi.confidence * 100)}%`]);
     for (const [key, value] of rows) facts.append(el("dt", "", key), el("dd", "", value));
     this.card.append(facts);
 
