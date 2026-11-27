@@ -23,7 +23,7 @@ const startedAt = Date.now();
 const browser = await puppeteer.launch({
   executablePath: "/usr/bin/google-chrome",
   headless: true,
-  args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--window-size=1100,700"],
+  args: ["--no-sandbox", ...(process.env.GPU ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--ignore-gpu-blocklist", "--window-size=1100,700"],
   protocolTimeout: 900000,
   defaultViewport: { width: 1100, height: 700 },
 });

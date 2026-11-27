@@ -8,7 +8,7 @@ const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/web_poi/screens");
 mkdirSync(OUT, { recursive: true });
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
 const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", headless: true, protocolTimeout: 900000,
-  args: ["--no-sandbox", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--window-size=1000,640"], defaultViewport: { width: 1000, height: 640 } });
+  args: ["--no-sandbox", ...(process.env.GPU ? ["--use-angle=vulkan", "--enable-features=Vulkan"] : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]), "--window-size=1000,640"], defaultViewport: { width: 1000, height: 640 } });
 const page = await browser.newPage();
 const failed = [];
 page.on("requestfailed", (r) => failed.push(r.url()));
