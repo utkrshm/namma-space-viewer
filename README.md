@@ -59,10 +59,12 @@ collision" below.
 ### Where added places are saved
 
 `+` sends the new place to `POST /api/pois/<scene>` (`server/pois-api.ts`), which the Vite
-dev and preview servers run. It appends the place to `build/assets/<scene>/pois.json` (created
-from `nav_bundle.json` on the first add) and stores the picture in
-`build/assets/<scene>/pois_thumbs/<id>.jpg`. The viewer reads `pois.json` on load, so the
-place is there after a reload and for anyone using this server. A place added here that is
+dev and preview servers run. Every scene has a `pois.json` (required; format and sources in
+`docs/ASSETS.md`): a link from `build/assets/<scene>/pois.json` to a copy of the run's spacegen
+POI file under `outputs/spacegen/r2/scene_pois/<scene>/`. The API appends the place there (it
+writes through the link only into the source checkout's `outputs/`) and stores the picture in
+`pois_thumbs/<id>.jpg` next to it, linked into the scene folder. The viewer takes all POIs from
+`pois.json` on load, so the place is there after a reload and for anyone using this server. A place added here that is
 removed with its label's menu is removed from the file (`DELETE /api/pois/<scene>/<id>`).
 Renames, moves and deletions of pipeline POIs stay in the browser (localStorage), as before.
 
@@ -80,7 +82,8 @@ npm run build && npx vite preview --port 4178     # or: npm run dev
 ```
 
 Tests: `npm run test:poi`, `test:route`, `test:wave`, `test:poimenu`, `test:rooms`,
-`test:poifile` (pois.json writing and reading, real HTTP server), `test:path` (path stops on the
+`test:poifile` (pois.json writing and reading, real HTTP server, links into outputs/),
+`test:scenepois` (every scene's required pois.json, POIs from it, the build check), `test:path` (path stops on the
 real capture paths, keymap content, easing). Browser check of this interface (real GPU):
 `node tests/browser/gausswalk-check.mjs <scene> <out dir>`.
 
@@ -186,8 +189,9 @@ The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
 
 ## Points of interest (POIs)
 
-A scene built with `tools/add_nav_bundle.sh` has a `nav_bundle.json` (the pipeline's POIs and
-rooms, in metres on the floor). The viewer then shows a label per POI in the 3D view, a menu
+Each scene's POIs come from its required `pois.json`; `nav_bundle.json` (from
+`tools/add_nav_bundle.sh`) gives the walkable grid, rooms and doorways (metres on the floor).
+The viewer shows a label per POI in the 3D view, a menu
 on click (rename, remove), a card with photo, room, type and confidence, and the `F` search
 that flies the camera to the match ("bed", "sofa in bedroom"; synonyms and room names count).
 

@@ -14,30 +14,72 @@ assets/
   <id>/minimap.png           top-down plan
   <id>/walkable.png          where free fly may go (white): inside the building's outer walls
   <id>/poster.jpg            one capture frame (picker thumbnail, loader dot mosaic)
-  <id>/nav_bundle.json       POIs, rooms, doorways, walkable grid (tools/add_nav_bundle.sh)
+  <id>/nav_bundle.json       walkable grid, frames, rooms (outlines, pictures), doorways, mesh
   <id>/thumbs/, room_thumbs/ pictures of the POIs and rooms (crops of capture frames)
-  <id>/pois.json             optional: the scene's POI file, written by the viewer's + key
-  <id>/pois_thumbs/<id>.jpg  pictures of POIs added in the viewer (crops of the splat render)
+  <id>/pois.json             REQUIRED: the scene's POIs (link to a copy under outputs/, below)
+  <id>/pois_thumbs/<id>.jpg  pictures of POIs added in the viewer (link, next to pois.json's copy)
 ```
 
-## `pois.json` (POIs added in the viewer)
+## `pois.json` (required)
 
-Written only by `server/pois-api.ts` (the `/api/pois` endpoint of the Vite dev and preview
-servers). On the first add it is created from the scene's `nav_bundle.json`; every add appends:
+Every scene must have `pois.json`. It is the viewer's only source of POIs.
+`tools/build_scene.py` stops with an error when the scenes file names no `pois` for a scene or
+the file is missing or unreadable, and `--check` exits 1 for a built scene without it:
 
-| Key | Content |
-|---|---|
-| `version`, `exported_by`, `scene`, `frame` | as in the viewer's export; `frame` is the floor frame (x, y metres on the floor, z up) |
-| `pois` | the pipeline's POIs followed by the added ones (same record shape, `kind: "manual"`, `thumbnail: "pois_thumbs/<id>.jpg"`) |
-| `rooms`, `search` | the bundle's rooms, and search documents including the added POIs |
-| `manual` | the backend's manual layer (`add` lists each added POI's `label`, `xy`, `category`, `size_m`), for `scripts/pois.py --manual` |
-| `updated` | ISO time of the last write |
+```sh
+uv run python -m tools.build_scene --config tools/scenes_r2.toml --check       # every scene
+uv run python -m tools.build_scene --config tools/scenes_r2.toml --link-pois   # (re)link only
+```
 
-The viewer reads `pois.json` after `nav_bundle.json` and applies it on top (POIs listed there
-and missing from the bundle are added; the bundle's POIs stay as built). The browser's own
-edits (localStorage) apply after that. `npm run assets:upload` uploads the file with the rest
-of the scene, so the deployed site shows the POIs added locally; the deployed site cannot write
-it (see the README).
+**Where it lives.** The scenes file names it per scene (`pois = "..."`, relative to
+`source_root`). For the Round 2 scenes it is a copy of the run's spacegen POI file, kept under
+the source checkout's outputs so the pipeline output is never written:
+
+| Scene | `pois.json` (linked into `build/assets/<id>/`) | Copied from |
+|---|---|---|
+| new-home-r2 | `outputs/spacegen/r2/scene_pois/new-home-r2/pois.json` | `outputs/spacegen/r2/wp6/new_home_r2/pois/pois.json` (48 POIs; the source of the scene's `nav_bundle.json`) |
+| vyas-room-r2 | `outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json` | `outputs/spacegen/r2/wp6/vyas_room_r2/pois/pois.json` (29 POIs) |
+
+The build links it into the scene folder (`<id>/pois.json` → the copy), the same rule as the
+other large or shared inputs.
+
+**Format** (spacegen `scripts/pois.py` output; extra keys are kept and ignored):
+
+| Key | Required | Content |
+|---|---|---|
+| `version` | yes | 1 |
+| `pois` | yes | list of POI records, below |
+| `rooms` | no | the pipeline's own rooms; not used by the viewer (rooms come from `nav_bundle.json`) |
+| `search` | no | `{docs: [...]}`; the viewer rebuilds it, the + key appends to it |
+| `manual` | no | the backend's manual layer: `rename`, `delete`, `add`, `rooms` lists (the + key adds an `add` entry per place); the pipeline's own `{unmatched}` may sit beside them |
+| `frame`, `start_xy_m`, `stats`, `provenance`, `scene`, `exported_by`, `updated` | no | as written by the pipeline or the viewer |
+
+A POI record: `id` (string, unique), `label` (string) and `centre_m` ([x, y, z] floor metres)
+are required. Used when present: `category`, `aliases`, `hints`, `kind` (`"object"` from the
+pipeline, `"manual"` for places added by hand), `confidence`, `room`, `box` (`centre_m`,
+`size_m`, `yaw_rad`, `footprint_m`), `standing_point` (`xy_m`, `distance_m`), `view`,
+`thumbnail` (path relative to the scene folder), `route_from_start`. Frame: the floor frame
+(x, y metres on the floor, y up on the map, z up, floor z = 0) of the scene's run, the same as
+`nav_bundle.json`.
+
+**How the viewer uses it** (`src/poi/scene-pois.ts`). The file's `pois` replace the bundle's
+`pois`. The bundle still gives the walkable grid, the frames, the room outlines and pictures,
+the doorways and the mesh. Each POI's `room` is put in terms of the bundle's rooms (Room A,
+...): its own `room` when that is a bundle room, else the room the bundle's export gave the POI
+with the same id, else the outline that holds its centre. The search documents are rebuilt from
+the POIs and rooms. So the bundle's `pois` and `search` keys are not used except for that room
+lookup. A scene without a readable `pois.json` still opens with the bundle's POIs and says so
+(old builds only).
+
+**Writing.** The + key writes to it through `server/pois-api.ts` (the `/api/pois` endpoint of
+the Vite dev and preview servers). Each added place is appended to `pois` (`kind: "manual"`,
+`thumbnail: "pois_thumbs/<id>.jpg"`), to `search.docs`, and to `manual.add` (`label`, `xy`,
+`category`, `aliases`, `size_m`), and `updated` is set. When `pois.json` is a link, the API
+writes at the link's resolved target only if that lies inside the source checkout's `outputs/`
+(`/home/utkarsh/namma-space-iitb-vyas/outputs/`); any other link is refused. The picture goes to
+`pois_thumbs/` next to the real file, linked into the scene folder. Writes are atomic (temporary
+file and rename). `npm run assets:upload` uploads the file with the scene; the deployed site
+cannot write it (see the README).
 
 ## Coordinate frames
 
