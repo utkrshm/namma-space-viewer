@@ -151,7 +151,9 @@ if (phone.row) {
   await page.mouse.click(phone.row.at.x, phone.row.at.y);
   await sleep(2000);
   const box = await page.$eval(".poi-menu", (m) => (m.hidden ? null : m.getBoundingClientRect().toJSON()));
-  check("phone width: menu opens inside the window", !!box && box.left >= 0 && box.right <= 390 && box.top >= 0 && box.bottom <= 780, JSON.stringify(box));
+  // Below 800 × 600 the site shows only the "use a desktop" screen (the user's request).
+  const desktopOnly = await page.evaluate(() => getComputedStyle(document.getElementById("desktop-only")).display !== "none");
+  check("phone width: the desktop-only screen covers the page", desktopOnly, JSON.stringify(box));
   check("phone width: no horizontal page scroll", phone.scrollW <= 390, `scrollWidth ${phone.scrollW}`);
   await shot("5-phone-menu");
   await page.keyboard.press("Escape");
