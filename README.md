@@ -135,12 +135,17 @@ pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour)
 - **Doorway markers**: one label at the centre of each `doorways[]` entry of the bundle
   (`centre_m` floor metres, `width_m`, the two room ids), 1.2 m above the floor, "Room A <-> Room B"
   with the user's names.
-- **Wall collision**: when the bundle has `mesh` (a GLB in the floor frame, z up) the camera is a
-  0.25 m sphere that is pushed out of the mesh's wall triangles, so it slides along walls and does
-  not pass through them. The splat stays the picture. Without `mesh` the building outline
+- **Mesh collision**: when the bundle has `mesh` (a GLB in the floor frame, z up) the camera is a
+  vertical body (radius 0.1 m, from 0.1 m above the floor to 0.3 m above the eye) that is pushed
+  sideways out of the mesh's triangles, so walls, tables and chairs stop it at any height and it
+  cannot step over a table top or a chair back. It slides along surfaces. The floor and ceiling
+  limits still apply. The splat stays the picture. Without `mesh` the building outline
   (`walkable.png`) is used as before. The GLB is placed with the nav kit's floor -> viewer matrix.
+  The contract is in `docs/ASSETS.md`.
 - Tests: `npm run test:rooms` (real New Home bundle and mesh; set `ROOMS_BUNDLE` to the bundle
-  folder), browser check `tests/browser/rooms-check.mjs`.
+  folder), `npm run test:collision` (the body against tables, a chair and a wall on the real mesh),
+  browser check `tests/browser/collision-check.mjs` (real Chrome, walks into a table), and
+  `tests/browser/rooms-check.mjs`.
 
 ## Stack
 

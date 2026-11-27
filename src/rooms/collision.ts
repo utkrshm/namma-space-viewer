@@ -1,18 +1,20 @@
-// Free-fly collision against the scene's mesh: a sphere that may not pass through walls,
-// furniture or other objects.
+// Free-fly collision against the scene's mesh: the camera is a vertical body that may not pass
+// through walls, furniture or other objects.
 //
 // Input: triangles in viewer space (y up) as a flat array of x, y, z triples (three per
 // triangle). The mesh is built in the floor frame (z up); `trianglesFromGlb` in mesh.ts turns it
 // into viewer space with the bundle's `transforms.viewer_from_floor`.
 //
-// Method: every triangle that reaches into the camera's body band is kept, whatever its tilt.
-// The band runs from `bodyBottom` above the floor up to `bodyTop` above the camera's own height.
-// Triangles wholly below the band (the floor) or wholly above it (ceiling, lamps) are dropped.
-// Kept triangles go into a uniform 2D grid over the floor plan (cells of about 0.2 m). A move is
-// cut into steps of half the sphere radius; after each step the sphere is pushed out of every
-// triangle it overlaps (closest point on the triangle, push along the line to the sphere
-// centre). Pushing out, instead of cancelling the move, makes the camera slide along surfaces.
-// The camera height itself is a clamp between minY and maxY.
+// Body: a vertical capsule of `radius` around the axis from `bodyBottom` above the floor up to
+// `bodyTop` above the camera, at the camera's x and z. A table top, a chair back or a wall is hit
+// wherever it stands between the floor and the head, so the camera cannot step over furniture.
+//
+// Method: triangles the body can reach are kept, whatever their tilt, and go into a uniform 2D
+// grid over the floor plan (cells of about 0.2 m). A move is cut into steps of half the radius.
+// After each step the body is pushed sideways out of every triangle it overlaps: the closest
+// points of the body axis and the triangle give the push. Pushing out, instead of cancelling the
+// move, makes the camera slide along surfaces. The height is not pushed; it is a clamp between the
+// mesh floor and ceiling (`heightLimits`) and between minY and maxY.
 //
 // No three.js and no DOM here, so Node tests run it on the real mesh.
 
@@ -30,11 +32,11 @@ export interface ColliderOptions {
   maxY: number;
   /** Viewer y of the floor. */
   floorY: number;
-  /** The body band starts this far above the floor (viewer units). */
+  /** The body's lower end is this far above the floor (viewer units). The body's radius reaches below it. */
   bodyBottom: number;
-  /** The body band ends this far above the camera's current height (viewer units). */
+  /** The body's upper end is this far above the camera's current height (viewer units). */
   bodyTop: number;
-  /** Grid cell size, viewer units (default 2 radii: 0.2 m for the 0.1 m sphere). */
+  /** Grid cell size, viewer units (default 2 radii: 0.2 m for the 0.1 m body radius). */
   cellSize?: number;
   /** The camera stays this far above the mesh floor under it (viewer units). */
   floorMargin?: number;
@@ -53,6 +55,8 @@ export interface HeightLimits {
 }
 
 const PUSH_ROUNDS = 8;
+/** Ternary-search rounds along a segment: (2/3)^40 of the segment length, far below a millimetre. */
+const SEARCH_ROUNDS = 40;
 
 export class MeshCollider {
   readonly radius: number;
@@ -61,10 +65,8 @@ export class MeshCollider {
   readonly floorY: number;
   readonly bodyBottom: number;
   readonly bodyTop: number;
-  /** Triangles that reach into the body band, 9 numbers each. */
+  /** Triangles the body can reach, 9 numbers each. */
   readonly triangles: Float32Array;
-  /** Lowest and highest y of each kept triangle. */
-  private readonly lowY: Float32Array;
   private readonly cell: number;
   private readonly x0: number;
   private readonly z0: number;
@@ -92,20 +94,19 @@ export class MeshCollider {
     this.floorMargin = options.floorMargin ?? 0;
     this.ceilingMargin = options.ceilingMargin ?? 0;
 
-    // Keep a triangle when its height range meets the widest band: floor + bottom .. maxY + top.
-    const bandLow = this.floorY + this.bodyBottom;
-    const bandHigh = this.maxY + this.bodyTop;
+    // Keep a triangle the body can reach. Anything wholly below the body's lower end (bodyBottom
+    // above the floor) is floor: the floor is handled by the height limits, and its small bumps
+    // must not stop a camera that stands on it. Anything above maxY + bodyTop + radius is out of reach.
+    const reachLow = this.floorY + this.bodyBottom;
+    const reachHigh = this.maxY + this.bodyTop + this.radius;
     const kept: number[] = [];
-    const lows: number[] = [];
     for (let t = 0; t + 8 < triangles.length; t += 9) {
       const low = Math.min(triangles[t + 1], triangles[t + 4], triangles[t + 7]);
       const high = Math.max(triangles[t + 1], triangles[t + 4], triangles[t + 7]);
-      if (high < bandLow || low > bandHigh) continue;
+      if (high <= reachLow || low > reachHigh) continue;
       for (let k = 0; k < 9; k++) kept.push(triangles[t + k]);
-      lows.push(low);
     }
     this.triangles = Float32Array.from(kept);
-    this.lowY = Float32Array.from(lows);
     const walls = this.triangles;
 
     // Floor and ceiling candidates: every triangle that faces mostly up or down, at any height.
@@ -207,44 +208,64 @@ export class MeshCollider {
     return { low, high, hasFloor, hasCeiling };
   }
 
-  /** Triangles of the body band for a camera at height `y`: not wholly above `y` + bodyTop. */
-  private inBand(t: number, y: number): boolean {
-    return this.lowY[t] <= y + this.bodyTop;
-  }
-
   /** Alias of `triangles`, for callers that still say walls. */
   get walls(): Float32Array {
     return this.triangles;
   }
 
-  /** Smallest distance from `p` to a band triangle, or Infinity when none is within a radius. */
+  /** The body's lower end (viewer y): bodyBottom above the floor. */
+  private get bottomY(): number {
+    return this.floorY + this.bodyBottom;
+  }
+
+  /** True when triangle `t`'s box comes within `reach` of the body axis at (x, z), from yLow to yHigh. */
+  private inReach(t: number, x: number, z: number, yLow: number, yHigh: number, reach: number): boolean {
+    const a = this.triangles;
+    const o = t * 9;
+    const dx = Math.max(0, Math.min(a[o], a[o + 3], a[o + 6]) - x, x - Math.max(a[o], a[o + 3], a[o + 6]));
+    const dz = Math.max(0, Math.min(a[o + 2], a[o + 5], a[o + 8]) - z, z - Math.max(a[o + 2], a[o + 5], a[o + 8]));
+    const dy = Math.max(0, Math.min(a[o + 1], a[o + 4], a[o + 7]) - yHigh, yLow - Math.max(a[o + 1], a[o + 4], a[o + 7]));
+    return Math.hypot(dx, dy, dz) <= reach;
+  }
+
+  /** Smallest distance from the body at `p` to a mesh triangle, or Infinity when none is within a radius. */
   clearance(p: Point3): number {
     let best = Infinity;
+    const top = p.y + this.bodyTop;
     for (const t of this.near(p.x, p.z)) {
-      if (!this.inBand(t, p.y)) continue;
-      const d = distanceToTriangle(this.triangles, t * 9, p.x, p.y, p.z, _closest);
+      if (!this.inReach(t, p.x, p.z, this.bottomY, top, this.radius)) continue;
+      _bodyEnd0.x = p.x; _bodyEnd0.y = this.bottomY; _bodyEnd0.z = p.z;
+      _bodyEnd1.x = p.x; _bodyEnd1.y = top; _bodyEnd1.z = p.z;
+      const d = distanceSegmentToTriangle(this.triangles, t * 9, _bodyEnd0, _bodyEnd1, _bodyPoint, _touch);
       if (d < best) best = d;
     }
     return best;
   }
 
-  /** True when the sphere at `p` overlaps a wall (by more than `slack`, viewer units). */
+  /** True when the body at `p` overlaps a mesh triangle (by more than `slack`, viewer units). */
   blocked(p: Point3, slack = 1e-4): boolean {
     return this.clearance(p) < this.radius - slack;
   }
 
-  /** Push `p` out of the walls it overlaps. Returns true when it moved. */
+  /**
+   * Push the body at `p` sideways out of the triangles it overlaps. Returns true when it moved.
+   * The push is horizontal: the height is set by the floor and ceiling limits, not here.
+   */
   private pushOut(p: Point3): boolean {
     let moved = false;
     for (let round = 0; round < PUSH_ROUNDS; round++) {
       let any = false;
       for (const t of this.near(p.x, p.z)) {
-        const d = distanceToTriangle(this.triangles, t * 9, p.x, p.y, p.z, _closest);
+        const top = p.y + this.bodyTop;
+        if (!this.inReach(t, p.x, p.z, this.bottomY, top, this.radius)) continue;
+        _bodyEnd0.x = p.x; _bodyEnd0.y = this.bottomY; _bodyEnd0.z = p.z;
+        _bodyEnd1.x = p.x; _bodyEnd1.y = top; _bodyEnd1.z = p.z;
+        const d = distanceSegmentToTriangle(this.triangles, t * 9, _bodyEnd0, _bodyEnd1, _bodyPoint, _touch);
+        // d = 0: the body already stands inside the triangle; there is no direction to push in.
         if (d >= this.radius || d === 0) continue;
         const k = (this.radius - d) / d;
-        p.x += (p.x - _closest.x) * k;
-        p.y += (p.y - _closest.y) * k;
-        p.z += (p.z - _closest.z) * k;
+        p.x += (_bodyPoint.x - _touch.x) * k;
+        p.z += (_bodyPoint.z - _touch.z) * k;
         any = moved = true;
       }
       if (!any) break;
@@ -269,8 +290,8 @@ export class MeshCollider {
       p.z += dz / steps;
       this.pushOut(p);
       const limits = this.heightLimits(p.x, p.y, p.z);
-      // Rising to a floor limit (the camera went over a table or a step) is gradual, one sub-step
-      // at a time, so it cannot jump through geometry above. The ceiling limit is immediate.
+      // Rising to a floor limit (the ground under the camera went up, e.g. a raised step) is gradual,
+      // one sub-step at a time, so it cannot jump through geometry above. The ceiling limit is immediate.
       if (p.y < limits.low) p.y = Math.min(limits.low, Math.max(p.y, before) + this.radius * 0.5);
       p.y = Math.min(limits.high, p.y);
     }
@@ -287,7 +308,13 @@ export class MeshCollider {
 
 // ── Geometry ───────────────────────────────────────────────────────────
 
-const _closest: Point3 = { x: 0, y: 0, z: 0 };
+// Scratch points, so the per-step loops do not allocate.
+const _bodyEnd0: Point3 = { x: 0, y: 0, z: 0 };
+const _bodyEnd1: Point3 = { x: 0, y: 0, z: 0 };
+const _bodyPoint: Point3 = { x: 0, y: 0, z: 0 };
+const _touch: Point3 = { x: 0, y: 0, z: 0 };
+const _probe: Point3 = { x: 0, y: 0, z: 0 };
+const _probeTriangle: Point3 = { x: 0, y: 0, z: 0 };
 
 function normalOf(a: Float32Array, o: number): [number, number, number] | null {
   const ux = a[o + 3] - a[o], uy = a[o + 4] - a[o + 1], uz = a[o + 5] - a[o + 2];
@@ -349,6 +376,35 @@ export function distanceToTriangle(a: Float32Array, o: number, px: number, py: n
     }
   }
   return Math.hypot(px - out.x, py - out.y, pz - out.z);
+}
+
+/**
+ * Distance from the segment A..B to the triangle at `a[o..o+9]`. The closest point on the segment
+ * goes to `segOut`, the closest point on the triangle to `triOut`. Along the segment the distance
+ * to a triangle is a convex function, so a ternary search finds its minimum (no edge cases for
+ * segments parallel to a wall).
+ */
+export function distanceSegmentToTriangle(a: Float32Array, o: number, A: Point3, B: Point3, segOut: Point3, triOut: Point3): number {
+  const at = (s: number, out: Point3): number => {
+    out.x = A.x + (B.x - A.x) * s;
+    out.y = A.y + (B.y - A.y) * s;
+    out.z = A.z + (B.z - A.z) * s;
+    return distanceToTriangle(a, o, out.x, out.y, out.z, _probeTriangle);
+  };
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < SEARCH_ROUNDS; i++) {
+    const m1 = lo + (hi - lo) / 3;
+    const m2 = hi - (hi - lo) / 3;
+    if (at(m1, _probe) <= at(m2, _probe)) hi = m2;
+    else lo = m1;
+  }
+  // The minimum can sit at an end of the segment, which the search only approaches.
+  let s = (lo + hi) / 2;
+  if (at(0, _probe) < at(s, _probe)) s = 0;
+  if (at(1, _probe) < at(s, _probe)) s = 1;
+  at(s, segOut);
+  return distanceToTriangle(a, o, segOut.x, segOut.y, segOut.z, triOut);
 }
 
 /** True when the segment from `p` to `q` passes through the triangle at `a[o..o+9]` (Moller-Trumbore). */
