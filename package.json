@@ -14,7 +14,7 @@
     "test:wave": "node --test tests/wave.test.mjs",
     "test:collision": "node --test tests/collision.test.mjs",
     "test:rooms": "node --test tests/rooms.test.mjs",
-    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs",
+    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs",
     "test:poifile": "node --test tests/pois-api.test.mjs",
     "test:path": "node --test tests/path.test.mjs",
     "test:scenepois": "node --test tests/scene-pois.test.mjs"
