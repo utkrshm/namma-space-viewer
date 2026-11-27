@@ -6,7 +6,7 @@
 //   npm run test:poifile
 
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -103,6 +103,37 @@ for (const scene of SCENES) {
 
     addPoiToFile(root, scene, { poi });
     assert.throws(() => addPoiToFile(root, scene, { poi }), /already there/);
+  });
+
+  test(`${scene}: a pois.json link into the outputs folder is written at its target`, () => {
+    // As in build/assets: pois.json links to a copy of the pipeline's POI file under outputs/.
+    const root = tempScene(scene);
+    const outputs = mkdtempSync(join(tmpdir(), "gausswalk-outputs-"));
+    roots.push(outputs);
+    const copy = join(outputs, "scene_pois", scene, "pois.json");
+    mkdirSync(join(outputs, "scene_pois", scene), { recursive: true });
+    const real = new URL(`../build/assets/${scene}/pois.json`, import.meta.url).pathname;
+    copyFileSync(existsSync(real) ? realpathSync(real) : join(root, scene, "nav_bundle.json"), copy);
+    const pipelineCount = JSON.parse(readFileSync(copy, "utf8")).pois.length;
+    symlinkSync(copy, join(root, scene, "pois.json"));
+
+    const poi = newPoi("Wall clock");
+    addPoiToFile(root, scene, { poi, thumbnail: realJpeg(scene, bundle) }, { linkRoot: outputs });
+    assert.ok(lstatSync(join(root, scene, "pois.json")).isSymbolicLink(), "the link stays a link");
+    assert.equal(readlinkSync(join(root, scene, "pois.json")), copy);
+    const data = JSON.parse(readFileSync(copy, "utf8"));
+    assert.equal(data.pois.length, pipelineCount + 1, "written at the link's target");
+    assert.ok(Array.isArray(data.manual.add) && data.manual.add.some((a) => a.label === "Wall clock"), "manual layer added next to the pipeline's own keys");
+    assert.ok(existsSync(join(outputs, "scene_pois", scene, "pois_thumbs", `${poi.id}.jpg`)), "picture next to the real file");
+    assert.ok(lstatSync(join(root, scene, "pois_thumbs")).isSymbolicLink(), "pictures linked into the scene folder");
+    assert.ok(existsSync(join(root, scene, data.pois.at(-1).thumbnail)), "picture served from the scene folder");
+
+    assert.equal(removePoiFromFile(root, scene, poi.id, { linkRoot: outputs }), true);
+    assert.equal(JSON.parse(readFileSync(copy, "utf8")).pois.length, pipelineCount);
+    assert.equal(existsSync(join(outputs, "scene_pois", scene, "pois_thumbs", `${poi.id}.jpg`)), false);
+
+    // The same link is refused when the allowed folder is somewhere else.
+    assert.throws(() => addPoiToFile(root, scene, { poi }, { linkRoot: join(tmpdir(), "not-outputs") }), /link outside/);
   });
 
   test(`${scene}: a scene folder or pois.json that is a link is not written through`, () => {

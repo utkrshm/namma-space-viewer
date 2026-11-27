@@ -4,10 +4,13 @@
 // pois.json is the pipeline's own POI file (spacegen `scripts/pois.py`), copied per scene, plus
 // any places added in the viewer. Its `pois` replace the bundle's `pois`. Its `rooms` and
 // `search` are not used: the pipeline numbers its rooms differently (room-x+4y+1) from the
-// bundle's room outlines (Room A, ...), so each POI's `room` is set again from the bundle's
-// outlines (the room whose polygon holds the POI's centre), and the search documents are built
-// again from the POIs and those rooms (`applyEdits`). The bundle's own `pois` and `search` keys
-// are therefore ignored by the viewer.
+// bundle's room outlines (Room A, ...), so each POI's `room` is set again in terms of the
+// bundle's rooms, and the search documents are built again from the POIs and those rooms
+// (`applyEdits`). The room of a POI is, in order: its own
+// `room` when that is one of the bundle's rooms (places added in the viewer); the room the
+// bundle's export gave the POI with the same id (the export also places POIs that sit just
+// outside every outline); the outline that holds its centre. Apart from that room lookup, the
+// bundle's own `pois` and `search` keys are not used.
 //
 // Frame: both files use the floor frame (x, y metres on the floor, z up) of the same run.
 
@@ -36,9 +39,12 @@ export function parsePoiFile(text: string): PoiFile {
 
 /** The bundle the viewer uses: the bundle's grid, rooms and doorways with the file's POIs. */
 export function sceneBundle(navBundle: NavBundle, file: PoiFile): NavBundle {
+  const roomIds = new Set(navBundle.rooms.map((r) => r.id));
+  const exported = new Map(navBundle.pois.map((p) => [p.id, p.room]));
   const pois = file.pois.map((poi) => {
-    const room = roomAt(navBundle.rooms, [poi.centre_m[0], poi.centre_m[1]]);
-    return { ...poi, aliases: poi.aliases ?? [], hints: poi.hints ?? [], room: room ? room.id : null };
+    let room: string | null = poi.room && roomIds.has(poi.room) ? poi.room : (exported.get(poi.id) ?? null);
+    if (room === null || !roomIds.has(room)) room = roomAt(navBundle.rooms, [poi.centre_m[0], poi.centre_m[1]])?.id ?? null;
+    return { ...poi, aliases: poi.aliases ?? [], hints: poi.hints ?? [], room };
   });
   return applyEdits({ ...navBundle, pois }, emptyEdits(""));
 }
