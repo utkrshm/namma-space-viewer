@@ -62,8 +62,16 @@ export class ClearPlanner {
     return this.first((planner) => planner.plan(from, to));
   }
 
-  planToView(from: Vec2, goal: ViewGoal, startHeading: number | null = null): Plan {
-    return this.first((planner) => planner.planToView(from, goal, startHeading));
+  /**
+   * A route to a view of a POI. Keeping the body's clearance comes first: on each tier, best
+   * first, try a spot with the POI in view, then the POI's standing point `fallback` (when given);
+   * only then the next tier.
+   */
+  planToView(from: Vec2, goal: ViewGoal, startHeading: number | null = null, fallback: Vec2 | null = null): Plan {
+    return this.first((planner) => {
+      const view = planner.planToView(from, goal, startHeading);
+      return view.found || !fallback ? view : planner.plan(from, fallback);
+    });
   }
 
   /** The guided walk of a plan, with the walk shape above (options override it). */

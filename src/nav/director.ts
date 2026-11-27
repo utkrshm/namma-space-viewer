@@ -299,7 +299,7 @@ export class NavDirector {
     const from = start ? start.xy : here; // an unwalkable start fails with the "not on a walkable spot" message
     if (destination.view && this.sight) {
       const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
-      return planner.planToView(from, new ViewGoal(this.sight, destination.view), kit.headingFromYaw(yaw));
+      return planner.planToView(from, new ViewGoal(this.sight, destination.view), kit.headingFromYaw(yaw), destination.point);
     }
     return planner.plan(from, destination.point);
   }
