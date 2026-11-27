@@ -373,7 +373,7 @@ window.addEventListener("keydown", (event) => {
     controlsCard.toggle();
   } else if (search.isOpen || controlsCard.isOpen) {
     return;
-  } else if (event.code === "KeyS" && !event.shiftKey) {
+  } else if (event.code === "KeyF") {
     event.preventDefault();
     search.show();
   } else if (event.key === "+" || event.code === "NumpadAdd") {
@@ -381,7 +381,7 @@ window.addEventListener("keydown", (event) => {
     startAdd();
   } else if (event.code === "KeyP") {
     poi.setPlacesVisible(!poi.placesVisible);
-  } else if (event.code === "KeyF") {
+  } else if (event.code === "KeyC") {
     togglePath();
   } else if (event.code === "Space") {
     event.preventDefault();

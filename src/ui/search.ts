@@ -1,4 +1,4 @@
-// The place search (S key): a search bar at the top over a blurred view. Each result shows a
+// The place search (F key): a search bar at the top over a blurred view. Each result shows a
 // small picture of the place (a crop of a capture frame from the pipeline, or of the splat for
 // places added in the viewer), its name and its room. Rows are 76 px with 64 px pictures and the
 // list shows at most 8.5 rows, so 7 to 8 results show at once on a 16-inch laptop screen (about

@@ -1,6 +1,6 @@
 // The "See controls" button (top right) and the card it brings up: the keymap, in groups.
 // The keymap follows the captures.studio showcase viewer (see src/controls.ts for what was
-// measured there) with this site's own keys added (S, +, P, F) and our left / right arrows.
+// measured there) with this site's own keys added (F, +, P, C) and our left / right arrows.
 // The rows themselves are in keymap-data.ts.
 
 import { KEYMAP } from "./keymap-data";

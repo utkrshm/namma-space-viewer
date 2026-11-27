@@ -19,7 +19,7 @@ export const KEYMAP: KeyGroup[] = [
     rows: [
       { keys: ["Drag"], action: "Look around", note: "Drag right to look right, down to look down" },
       { keys: ["W", "↑"], action: "Move forward" },
-      { keys: ["↓"], action: "Move back", note: "S opens the search" },
+      { keys: ["S", "↓"], action: "Move back" },
       { keys: ["A", "D"], action: "Move left / right" },
       { keys: ["Q", "E"], action: "Move up / down" },
       { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
@@ -31,7 +31,7 @@ export const KEYMAP: KeyGroup[] = [
   {
     title: "Capture path",
     rows: [
-      { keys: ["F"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
+      { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
       { keys: ["Space"], action: "Play / pause the path" },
       { keys: ["←", "→"], action: "Previous / next stop", note: "While the path plays" },
       { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; Space goes back to the path" },
@@ -40,7 +40,7 @@ export const KEYMAP: KeyGroup[] = [
   {
     title: "Navigation",
     rows: [
-      { keys: ["S"], action: "Search places" },
+      { keys: ["F"], action: "Search places" },
       { keys: ["+"], action: "Add a place at the next click" },
       { keys: ["P"], action: "Show / hide places and rooms" },
       { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" },

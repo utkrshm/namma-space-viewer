@@ -15,7 +15,7 @@ page.on("requestfailed", (r) => failed.push(r.url()));
 await page.goto(`http://localhost:${process.env.PORT ?? "4178"}/#${SCENE}`, { waitUntil: "domcontentloaded", timeout: 0 });
 await page.waitForSelector("#loader.done", { timeout: 900000 });
 await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
-await page.keyboard.press("KeyS"); // the search overlay
+await page.keyboard.press("KeyF"); // the search overlay
 await new Promise((r) => setTimeout(r, 600));
 await page.keyboard.type("bed");
 await new Promise((r) => setTimeout(r, 600));

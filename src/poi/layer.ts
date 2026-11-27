@@ -1,4 +1,4 @@
-// POI layer of the viewer: markers in the 3D view, search results for the S overlay, fly-to,
+// POI layer of the viewer: markers in the 3D view, search results for the F overlay, fly-to,
 // adding a POI at a click (the + key) and the editing actions (rename, move, delete).
 // The data logic is in model.ts and io.ts; the scene's POI file is read and written via persist.ts.
 //
@@ -285,7 +285,7 @@ export class PoiLayer {
     if (!visible) this.menu.close(false);
   }
 
-  // ── Search (S overlay) ──────────────────────────────────────────────
+  // ── Search (F overlay) ──────────────────────────────────────────────
 
   /** Places matching `query`, best first; every place when the query is empty. */
   searchRows(query: string, limit = 40): PlaceRow[] {

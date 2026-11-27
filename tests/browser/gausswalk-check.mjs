@@ -1,6 +1,6 @@
 // Browser check of the Gausswalk interface in real Chrome: loading screen, header that hides and
-// comes back at the top edge, the controls card (?), search (S), show / hide places (P), adding a
-// place (+) and its saving to the scene's pois.json, follow-path mode (F, Space, ← / →), the
+// comes back at the top edge, the controls card (?), search (F), show / hide places (P), adding a
+// place (+) and its saving to the scene's pois.json, follow-path mode (C, Space, ← / →), the
 // captures.studio-style drag and movement, the joystick, and the plan with only the self pointer.
 //
 //   npm run build && npx vite preview --port 4178 &
@@ -153,6 +153,11 @@ try {
   const along = moved[0] * before.forward[0] + moved[1] * before.forward[1] + moved[2] * before.forward[2];
   check("W moves forward along the view", along > 0.15, `${along.toFixed(3)} units`);
   before = after;
+  await holdKey("KeyS", 400);
+  after = await camera();
+  const backS = (after.x - before.x) * before.forward[0] + (after.z - before.z) * before.forward[2];
+  check("S moves back (and does not open the search)", backS < -0.15 && (await page.evaluate(() => !document.querySelector(".search-layer").classList.contains("open"))), backS.toFixed(3));
+  before = after;
   await holdKey("ArrowDown", 400);
   after = await camera();
   const back = (after.x - before.x) * before.forward[0] + (after.z - before.z) * before.forward[2];
@@ -209,12 +214,12 @@ try {
   await page.keyboard.press("Escape");
   await sleep(400);
 
-  // 8. S opens the search; results have pictures ---------------------------------------------
+  // 8. F opens the search; results have pictures ---------------------------------------------
   await page.mouse.move(720, 500);
-  await page.keyboard.press("KeyS");
+  await page.keyboard.press("KeyF");
   await sleep(500);
   const searchOpen = await page.evaluate(() => ({ open: document.querySelector(".search-layer").classList.contains("open"), focus: document.activeElement?.classList.contains("search-input"), value: document.activeElement?.value }));
-  check("S opens the search with the cursor in it (no 's' typed)", searchOpen.open && searchOpen.focus && searchOpen.value === "", JSON.stringify(searchOpen));
+  check("F opens the search with the cursor in it (no 'f' typed)", searchOpen.open && searchOpen.focus && searchOpen.value === "", JSON.stringify(searchOpen));
   await shot("07-search-all");
   const query = SCENE.startsWith("vyas") ? "bed" : "chair";
   await page.keyboard.type(query);
@@ -237,7 +242,7 @@ try {
   // On a 16-inch laptop screen (1728 × 1117 CSS px) 7 to 8 results show at once.
   await page.setViewport({ width: 1728, height: 1117 });
   await sleep(600);
-  await page.keyboard.press("KeyS");
+  await page.keyboard.press("KeyF");
   await sleep(600);
   const fit = await page.evaluate(() => {
     const list = document.querySelector(".search-results");
@@ -294,17 +299,18 @@ try {
     check("the check's place is removed again", removed.removed === true);
   }
 
-  // 11. F: follow the capture path in the full view ---------------------------------------------
+  // 11. C: follow the capture path in the full view ---------------------------------------------
   await page.mouse.move(720, 500);
   await sleep(4000);
-  await page.keyboard.press("KeyF");
+  const pathKey = await page.$eval(".path-mode kbd", (k) => k.textContent);
+  await page.keyboard.press("KeyC");
   await sleep(2000);
   const path = await player();
   const onPath = await page.evaluate(() => {
     const g = window.gausswalk;
     return g.viewer.camera.fov;
   });
-  check("F starts following the path, playing, in the full view (no narrowed field of view)", path.active && path.playing && path.attached && Math.abs(onPath - 62) < 0.5, JSON.stringify({ ...path, fov: onPath }));
+  check(`C (pill key "${pathKey}") starts following the path, playing, in the full view (no narrowed field of view)`, pathKey === "C" && path.active && path.playing && path.attached && Math.abs(onPath - 62) < 0.5, JSON.stringify({ ...path, fov: onPath }));
   check("the path has stops", path.stops >= 2, `${path.stops} stops`);
   await shot("13-follow-path");
   const beforeNext = await player();
@@ -337,9 +343,9 @@ try {
   await sleep(500);
   const dragged = await player();
   check("a drag while playing pauses and lets you look around", !dragged.playing && !dragged.attached && dragged.active);
-  await page.keyboard.press("KeyF");
+  await page.keyboard.press("KeyC");
   await sleep(300);
-  check("F again leaves follow-path mode", !(await player()).active);
+  check("C again leaves follow-path mode", !(await player()).active);
 } finally {
   // Leave pois.json as it was.
   if (poisBefore === null) rmSync(poisPath, { force: true });

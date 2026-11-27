@@ -20,7 +20,7 @@ in this site's own colours. The capture video is not shown.
 - **See controls (top right) or `?`:** a card with the keymap, in groups (Movement, Capture
   path, Navigation, General). It rises into place while the view behind blurs a little
   (`src/ui/keymap.ts`, rows in `src/ui/keymap-data.ts`).
-- **Search (`S`):** a search bar at the top; the view and the plan blur behind it. Each result
+- **Search (`F`):** a search bar at the top; the view and the plan blur behind it. Each result
   has a 64 px picture (the pipeline's crop of a capture frame, or the splat render for places
   added here), the name and the room; 7 to 8 results show at once on a 16-inch laptop screen.
   ↑ / ↓ and Enter fly to a place (`src/ui/search.ts`).
@@ -28,7 +28,7 @@ in this site's own colours. The capture video is not shown.
 - **Add a place (`+`):** a small panel at the bottom left asks you to click anywhere in the
   scene, then for a name. The place is saved to the scene's `pois.json` (see below), with a
   picture cropped from the splat render around the click (`src/ui/add-hud.ts`, `src/poi/layer.ts`).
-- **Follow the capture path (`F`):** the bar at the bottom centre. The camera walks the path
+- **Follow the capture path (`C`):** the bar at the bottom centre. The camera walks the path
   the video was taken on, at the capture's speed, in the full view (the field of view is not
   narrowed to the video frame). `Space` plays / pauses; the line shows progress with a tick per
   stop (a stretch of the walk in one room); click it to jump. Any move or drag pauses and lets
@@ -41,17 +41,17 @@ in this site's own colours. The capture video is not shown.
 | Keys | Free roam | While the path plays |
 |---|---|---|
 | Drag | look around: drag right = look right, down = look down; a drag over the full view height turns 360° | pauses the path, then looks around |
-| `W` / `↑`, `↓` | move forward / back along the view (up / down included) | pauses the path, then moves |
+| `W` / `↑`, `S` / `↓` | move forward / back along the view (up / down included) | pauses the path, then moves |
 | `A` / `D` | move left / right | same |
 | `Q` / `E` | move up / down | same |
 | `Shift` | 2.5× faster | same |
 | Wheel | a fixed small step forward / back per wheel event | same |
 | `←` / `→` | **turn** left / right at 90°/s (our viewer's turning) | **previous / next stop** with an eased camera move (captures.studio's previous / next view) |
-| `F` / `Space` | follow the capture path / play | leave the path / pause |
-| `S` / `+` / `P` / `?` / `Esc` | search / add a place / show-hide places / controls / close | same |
+| `C` / `Space` | follow the capture path / play | leave the path / pause |
+| `F` / `+` / `P` / `?` / `Esc` | search / add a place / show-hide places / controls / close | same |
 
-`S` is the search, so moving back is `↓` (captures.studio's own walk mode also uses `↑` / `↓`
-next to `W` / `S`). Moves and turns ease in and out with a critically damped spring (0.1 s, 0.05 s
+`↑` / `↓` move like `W` / `S`, as in captures.studio's walk mode. `C` (capture path) was a free
+key on both sites; `F` is the search. Moves and turns ease in and out with a critically damped spring (0.1 s, 0.05 s
 while dragging), as camera-controls does on captures.studio. Free fly stops at the scene's mesh
 walls (or inside the building outline when a scene has no mesh); see "Rooms, doorways and wall
 collision" below.
@@ -188,7 +188,7 @@ The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
 
 A scene built with `tools/add_nav_bundle.sh` has a `nav_bundle.json` (the pipeline's POIs and
 rooms, in metres on the floor). The viewer then shows a label per POI in the 3D view, a menu
-on click (rename, remove), a card with photo, room, type and confidence, and the `S` search
+on click (rename, remove), a card with photo, room, type and confidence, and the `F` search
 that flies the camera to the match ("bed", "sofa in bedroom"; synonyms and room names count).
 
 Manual tagging:

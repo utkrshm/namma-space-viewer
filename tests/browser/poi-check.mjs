@@ -5,7 +5,7 @@
 //
 // Needs puppeteer-core (not a dependency of this repo): PUPPETEER_CORE=<path to its folder>.
 // Steps: open the scene, add a POI with + and a click on the splat and name it (saved to the
-// scene's pois.json by the preview server), reload and see it persist, search for it (S) and
+// scene's pois.json by the preview server), reload and see it persist, search for it (F) and
 // fly to it, rename / move / delete a pipeline POI, export, reset, import. pois.json is restored
 // at the end. Screenshots and the exported file go to <out-dir>. Exits non-zero when a
 // check fails. Software rendering is slow (about 0.3 frames per second), so it takes a while.
@@ -58,9 +58,9 @@ const stored = () => page.evaluate((s) => JSON.parse(localStorage.getItem(`gauss
 const camera = () => page.evaluate(() => window.gausswalk.viewer.camera.position.toArray());
 const clickText = (selector, text) =>
   page.evaluate((sel, t) => [...document.querySelectorAll(sel)].find((b) => b.textContent.startsWith(t)).click(), selector, text);
-/** Open the S search overlay and type a query. */
+/** Open the F search overlay and type a query. */
 const search = async (q) => {
-  if (!(await page.evaluate(() => document.querySelector(".search-layer")?.classList.contains("open")))) await page.keyboard.press("KeyS");
+  if (!(await page.evaluate(() => document.querySelector(".search-layer")?.classList.contains("open")))) await page.keyboard.press("KeyF");
   await sleep(500);
   await page.evaluate(() => { const i = document.querySelector(".search-input"); i.value = ""; i.dispatchEvent(new Event("input")); });
   await page.type(".search-input", q);

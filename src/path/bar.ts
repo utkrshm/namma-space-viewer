@@ -1,5 +1,5 @@
 // The follow-path bar at the bottom centre, in place of a video control bar. Collapsed it is one
-// button, "Follow path F". On, it grows a play / pause button, a thin progress line with a tick
+// button, "Follow path C". On, it grows a play / pause button, a thin progress line with a tick
 // per stop (click to jump), the time, and the room of the current stop.
 
 import type { PathPlayer } from "./player";
@@ -40,7 +40,7 @@ export class PathBar {
     private readonly handlers: PathBarHandlers,
   ) {
     this.modeButton.type = "button";
-    this.modeButton.innerHTML = `<span class="dot dot-capture"></span><span class="path-mode-text">Follow path</span><kbd>F</kbd>`;
+    this.modeButton.innerHTML = `<span class="dot dot-capture"></span><span class="path-mode-text">Follow path</span><kbd>C</kbd>`;
     this.modeButton.addEventListener("click", () => handlers.toggleMode());
 
     this.playButton.type = "button";

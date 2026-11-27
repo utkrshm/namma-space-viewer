@@ -7,8 +7,7 @@
 //     No pointer lock: the cursor stays visible.
 //   - W / S move forward / back along the view direction (so looking down and pressing W goes
 //     down), A / D move sideways, Q / E move straight up / down. Shift moves 2.5× faster.
-//     Here S opens the place search (the user's request), so moving back is the down arrow:
-//     captures.studio's own walk mode uses ↑ / ↓ as forward / back next to W / S.
+//     ↑ / ↓ also move forward / back, as in captures.studio's walk mode.
 //   - The mouse wheel steps a fixed distance forward / back per wheel event, whatever its size.
 //   - Every move and turn eases in and out: the camera follows its goal with a critically damped
 //     spring (smooth time 0.1 s, 0.05 s while dragging), so it settles about 0.2 s after input stops.
@@ -38,6 +37,7 @@ const CLICK_SLOP = 4; // pixels a press may move and still count as a click (no 
 /** Keys and their [right, up, forward] direction in camera terms. */
 const MOVE_KEYS: Record<string, [number, number, number]> = {
   KeyW: [0, 0, 1],
+  KeyS: [0, 0, -1],
   ArrowUp: [0, 0, 1],
   ArrowDown: [0, 0, -1],
   KeyA: [-1, 0, 0],

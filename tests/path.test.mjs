@@ -75,10 +75,13 @@ test("the keymap card has the groups and keys asked for", () => {
   assert.ok(titles.includes("Movement"));
   assert.ok(titles.includes("Navigation"));
   const keysOf = (title) => KEYMAP.find((g) => g.title === title).rows.flatMap((r) => r.keys);
-  for (const key of ["S", "+", "P"]) assert.ok(keysOf("Navigation").includes(key), `${key} in Navigation`);
-  for (const key of ["W", "A", "D", "Q", "E", "Shift", "Drag", "←"]) assert.ok(keysOf("Movement").includes(key), `${key} in Movement`);
+  for (const key of ["F", "+", "P"]) assert.ok(keysOf("Navigation").includes(key), `${key} in Navigation`);
+  for (const key of ["W", "A", "S", "D", "Q", "E", "Shift", "Drag", "←"]) assert.ok(keysOf("Movement").includes(key), `${key} in Movement`);
   const all = KEYMAP.flatMap((g) => g.rows);
-  assert.match(all.find((r) => r.keys.includes("F")).action, /capture path/i);
+  assert.match(all.find((r) => r.keys.includes("C")).action, /capture path/i);
+  assert.match(all.find((r) => r.keys.includes("F")).action, /search/i);
+  assert.match(all.find((r) => r.keys.includes("S")).action, /back/i);
+  assert.ok(!all.some((r) => /S opens/.test(r.note ?? "")), "no stale note about S");
   assert.ok(all.some((r) => r.keys.includes("?")));
   // Left / right is explained for both modes.
   const arrows = all.filter((r) => r.keys.includes("←"));

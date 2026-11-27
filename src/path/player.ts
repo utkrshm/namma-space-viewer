@@ -1,7 +1,7 @@
 // Follow-path mode: the camera plays back the capture camera's path in the full view (no
 // capture frame or field-of-view change), at the capture's own speed.
 //
-// States: off -> on (F). While on, the camera is "attached" to the path and plays or is paused.
+// States: off -> on (C). While on, the camera is "attached" to the path and plays or is paused.
 // Any free-fly input (drag, keys, wheel, joystick) detaches it and pauses, as captures.studio
 // pauses its tour on input; Play (Space) eases the camera back onto the path and continues.
 // Left / right arrows while playing jump to the previous / next stop (src/path/stops.ts) with

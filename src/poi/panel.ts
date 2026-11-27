@@ -1,5 +1,5 @@
 // The POI panel (in the floating column under the plan): tools (export, import, restore, reset,
-// mesh) and the card of the selected POI. Search is the S overlay (src/ui/search.ts) and adding
+// mesh) and the card of the selected POI. Search is the F overlay (src/ui/search.ts) and adding
 // is the + key (src/ui/add-hud.ts). DOM only; the layer tells it what to show.
 
 import type { Poi, Room } from "./model.ts";
