@@ -1,6 +1,6 @@
 // Top-down plan of the scene with the viewer's own position and heading (the "self pointer")
-// and nothing else: no capture path, capture camera, room outlines or route lines. Click or
-// drag on it to move there (Shift-click picks a "Walk to" destination).
+// and a planned route (drawn by src/nav/minimap-layer.ts); no capture path, capture camera or
+// room outlines. Click or drag on it to move there (Shift-click picks a "Walk to" destination).
 
 import * as THREE from "three";
 import type { SceneMeta } from "./assets";
@@ -22,6 +22,8 @@ export class Minimap {
   /** Receives clicks in place of `onTeleport` while `picking` is true or Shift is held. */
   onPick: (x: number, z: number) => void = () => {};
   picking = false;
+  /** Drawn over the plan image, under the self pointer (the route: src/nav/minimap-layer.ts). */
+  overlays: ((ctx: CanvasRenderingContext2D, project: PlanProjection) => void)[] = [];
 
   private plan: Plan | null = null;
   private base: HTMLCanvasElement | null = null;
@@ -78,6 +80,7 @@ export class Minimap {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const overlay of this.overlays) overlay(ctx, (px, pz) => this.toCanvas(px, pz));
 
     const [x, y] = this.toCanvas(camera.position.x, camera.position.z);
     const angle = headingAngle(camera.quaternion);

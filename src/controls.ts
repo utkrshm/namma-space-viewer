@@ -5,8 +5,10 @@
 //     (drag right = look right, drag down = look down). A drag across the full height of the
 //     view turns the camera by one full turn (2π · pixels / view height), as camera-controls does.
 //     No pointer lock: the cursor stays visible.
-//   - W / S move forward / back along the view direction (so looking down and pressing W goes
-//     down), A / D move sideways, Q / E move straight up / down. Shift moves 2.5× faster.
+//   - W / S move forward / back, A / D sideways, Q / E straight up / down; Shift moves 2.5×
+//     faster. Unlike captures.studio, forward / back stay level whatever the view's pitch (the
+//     user's request): only Q / E change the height, so looking down and pressing W does not
+//     dive into the floor or furniture. The wheel steps level too.
 //     ↑ / ↓ also move forward / back, as in captures.studio's walk mode.
 //   - The mouse wheel steps a fixed distance forward / back per wheel event, whatever its size.
 //   - Every move and turn eases in and out: the camera follows its goal with a critically damped
@@ -154,9 +156,9 @@ export class FlyControls {
     else this.camera.position.copy(next);
   }
 
-  /** World offset for an input in camera terms: forward follows the view (pitch included). */
+  /** World offset for an input in camera terms: forward is level (the heading only, no pitch). */
   private direction(input: THREE.Vector3): THREE.Vector3 {
-    const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(this.goalPitch, this.goalYaw, 0, "YXZ"));
+    const forward = new THREE.Vector3(-Math.sin(this.goalYaw), 0, -Math.cos(this.goalYaw));
     const right = new THREE.Vector3(Math.cos(this.goalYaw), 0, -Math.sin(this.goalYaw));
     return new THREE.Vector3().addScaledVector(right, input.x).addScaledVector(forward, input.z).add(new THREE.Vector3(0, input.y, 0));
   }

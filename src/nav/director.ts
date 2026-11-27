@@ -78,7 +78,8 @@ export class NavDirector {
     });
 
     this.walker.onDone = () => this.arrive();
-    // The plan shows only the viewer's own pointer now; the layer is kept for `poiNear`.
+    // The plan shows the route (orange, src/nav/route-colour.ts) and the viewer's own pointer.
+    this.minimap.overlays.push(this.layer.draw);
     this.minimap.onPick = (x, z) => this.pickOnPlan(x, z);
     window.addEventListener("nav:go", (event) => this.goTo((event as CustomEvent<{ id: string }>).detail.id));
   }

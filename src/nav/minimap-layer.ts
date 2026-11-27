@@ -4,11 +4,12 @@
 // Frames: the minimap's plan axes are viewer x and z. The kit's `planAffine()` maps a floor
 // point (metres) to that plane, so the plan's own scale and orientation need no extra code.
 
+import { ROUTE_COLOUR } from "./route-colour";
 import type { PlanProjection } from "../minimap";
 import type { NavKit, Poi, Vec2 } from "./kit/navkit.js";
 import type { PlanFound } from "./planner";
 
-const ROUTE_COLOR = "#ff7a45";
+const ROUTE_COLOR = ROUTE_COLOUR; // shared with the 3D ribbon: src/nav/route-colour.ts
 const WALKED_COLOR = "rgba(255, 255, 255, 0.45)";
 const POI_COLOR = "rgba(244, 184, 96, 0.95)";
 const POI_SELECTED = "#ffffff";
@@ -19,7 +20,7 @@ export class MinimapRouteLayer {
   private plan: PlanFound | null = null;
   private selectedId: string | null = null;
   private walkedM = 0;
-  private showPlaces = true;
+  private showPlaces = false; // the plan shows no POI dots (only the route and your pointer)
 
   setKit(kit: NavKit | null): void {
     this.kit = kit;
