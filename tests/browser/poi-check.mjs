@@ -20,6 +20,8 @@ const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/web_poi/screens");
 const PAGE_URL = `http://localhost:${process.env.PORT ?? "4178"}/#${SCENE}`;
 const POIS_FILE = new URL(`../../build/assets/${SCENE}/pois.json`, import.meta.url).pathname;
 const poisBefore = existsSync(POIS_FILE) ? readFileSync(POIS_FILE, "utf8") : null;
+const THUMBS = POIS_FILE.replace(/pois\.json$/, "pois_thumbs");
+const thumbsBefore = existsSync(THUMBS) ? readdirSync(THUMBS) : [];
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
 mkdirSync(OUT, { recursive: true });
 for (const f of readdirSync(OUT)) if (f.endsWith("-pois.json")) rmSync(`${OUT}/${f}`);
@@ -187,6 +189,7 @@ await shot("06-after-import");
 // Leave pois.json as it was before the check.
 if (poisBefore === null) rmSync(POIS_FILE, { force: true });
 else writeFileSync(POIS_FILE, poisBefore);
+if (existsSync(THUMBS)) for (const f of readdirSync(THUMBS)) if (!thumbsBefore.includes(f)) rmSync(`${THUMBS}/${f}`);
 writeFileSync(`${OUT}/console.log`, log.join("\n"));
 writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 2));
 await browser.close();
