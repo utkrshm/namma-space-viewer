@@ -206,11 +206,13 @@ try {
   await shot("06-controls");
   await page.keyboard.press("Escape");
   await sleep(400);
-  await page.mouse.move(1380, 32 + 0);
-  await sleep(300);
+  // The button is in the header: bring the header in first.
+  await page.mouse.move(720, 2);
+  await sleep(700);
+  const inHeader = await page.$eval("#controls-button", (b) => !!b.closest("#topbar"));
   await page.click("#controls-button");
   await sleep(500);
-  check("the See controls button opens it too", await page.evaluate(() => document.querySelector(".controls-layer").classList.contains("open")));
+  check("the See controls button sits in the header and opens it too", inHeader && (await page.evaluate(() => document.querySelector(".controls-layer").classList.contains("open"))));
   await page.keyboard.press("Escape");
   await sleep(400);
 
@@ -302,7 +304,9 @@ try {
   // 11. C: follow the capture path in the full view ---------------------------------------------
   await page.mouse.move(720, 500);
   await sleep(4000);
-  const pathKey = await page.$eval(".path-mode kbd", (k) => k.textContent);
+  const bar = await page.evaluate(() => { const b = document.getElementById("path-bar").getBoundingClientRect(); return { width: b.width, text: document.getElementById("path-bar").textContent, segments: document.querySelectorAll(".path-segment").length }; });
+  const pathKey = "C";
+  check("the bottom bar spans the window, with no mode button and no stop counter", bar.width >= 1439 && !/Follow path|\d+\/\d+/.test(bar.text.replace(/\d+:\d+ \/ \d+:\d+/, "")) && bar.segments >= 2, JSON.stringify(bar));
   await page.keyboard.press("KeyC");
   await sleep(2000);
   const path = await player();
@@ -346,6 +350,30 @@ try {
   await page.keyboard.press("KeyC");
   await sleep(300);
   check("C again leaves follow-path mode", !(await player()).active);
+
+  // 12. Walk to: the picker shows results like the search (picture, name, room), smaller ------
+  await page.evaluate(() => document.querySelector(".card-route")?.classList.remove("folded"));
+  await page.click("#route-search");
+  await page.keyboard.type("cabinet");
+  await sleep(700);
+  const picks = await page.evaluate(() => [...document.querySelectorAll(".route-result")].map((b) => ({ id: b.dataset.id, label: b.querySelector(".route-result-label").textContent, caption: b.querySelector(".route-result-caption").textContent, picture: b.querySelector("img")?.naturalWidth ?? 0, height: b.getBoundingClientRect().height })));
+  check("Walk to lists matches with a picture, name and room, smaller than the search rows", picks.length > 0 && picks.every((r) => r.picture > 0 && r.caption && r.height < 74), JSON.stringify(picks.slice(0, 2)));
+  await shot("15-walk-to-picker");
+  await page.click(`.route-result[data-id="${picks[0].id}"]`);
+  await sleep(1500);
+  const route = await page.evaluate(() => ({ summary: document.getElementById("route-summary").textContent, routeOnPlan: (() => { const c = document.getElementById("minimap"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 230 && d[i + 1] > 100 && d[i + 1] < 140 && d[i + 2] < 100) n++; return n; })() }));
+  check("choosing it plans a route, drawn in the route colour on the plan", /m/.test(route.summary) && route.routeOnPlan > 30, JSON.stringify(route));
+  await shot("16-walk-to-route");
+
+  // 13. Window sizes: the interface scales down to 800 × 600; below that a desktop-only screen ---
+  for (const [w, h, shown] of [[1920, 1080, false], [1280, 720, false], [800, 600, false], [799, 600, true], [1000, 599, true]]) {
+    await page.setViewport({ width: w, height: h });
+    await sleep(700);
+    const state = await page.evaluate(() => ({ desktopOnly: getComputedStyle(document.getElementById("desktop-only")).display !== "none", ui: getComputedStyle(document.documentElement).getPropertyValue("--ui"), scroll: document.documentElement.scrollWidth }));
+    check(`${w} × ${h}: ${shown ? "desktop-only screen" : "viewer"}`, state.desktopOnly === shown && state.scroll <= w, JSON.stringify(state));
+    await shot(`17-size-${w}x${h}`);
+  }
+  await page.setViewport({ width: 1440, height: 900 });
 } finally {
   // Leave pois.json as it was.
   if (poisBefore === null) rmSync(poisPath, { force: true });

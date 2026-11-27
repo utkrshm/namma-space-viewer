@@ -90,13 +90,9 @@ try {
   const afterReload = await page.$$eval(".rooms-select option", (o) => o.map((x) => x.textContent));
   check("name persists after reload", afterReload.some((t) => t.startsWith("Bedroom 1")), JSON.stringify(afterReload));
 
-  const buttons = await page.$$eval(".poi-tool", (b) => b.map((x) => x.textContent));
-  await (await page.$$(".poi-tool"))[buttons.indexOf("Export")].click();
-  await sleep(2500);
-  const file = readdirSync(OUT).find((f) => f.endsWith("-pois.json") && f.startsWith(SCENE) && statSync(`${OUT}/${f}`).mtimeMs >= startedAt);
-  const data = file ? JSON.parse(readFileSync(`${OUT}/${file}`, "utf8")) : null;
-  check("export holds the name in the room entry", !!data && data.rooms.some((r) => r.label === "Bedroom 1" && /^Room [A-Z]+$/.test(r.id)), file ?? "no file");
-  check("export keeps the schema keys", !!data && ["version", "pois", "rooms", "search", "manual"].every((k) => k in data));
+  // Export was removed from the page; the room name is checked in the search instead.
+  const named = await page.evaluate(() => window.gausswalk.poi.searchRows("Bedroom 1", 3).some((r) => r.type === "room" && r.label === "Bedroom 1"));
+  check("the room's new name is searchable", named);
 
   const boundary = await page.evaluate(() => window.gausswalk.controls.area?.constructor?.name ?? "none");
   console.log(`INFO  free-fly boundary class: ${boundary}`);

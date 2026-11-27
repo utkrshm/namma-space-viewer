@@ -167,24 +167,12 @@ await sleep(600);
 saved = await stored();
 check("deleting a pipeline POI hides it (id kept for the backend)", saved.deleted.length === 1 && Object.keys(saved.changed).length === 0);
 
-// Export, reset, import -------------------------------------------------------
-await clickText(".poi-tools button", "Export");
-await sleep(2000);
-const files = readdirSync(OUT).filter((f) => f.endsWith("-pois.json"));
-check("export wrote a JSON file", files.length === 1, files.join());
-const exported = JSON.parse(readFileSync(`${OUT}/${files[0]}`, "utf8"));
-check("export has the pois.json keys", ["version", "pois", "rooms", "search", "manual"].every((k) => k in exported));
-check("export manual layer lists the edits", exported.manual.add.some((a) => a.label === "Study lamp") && exported.manual.delete.length === 1, JSON.stringify(exported.manual).slice(0, 300));
-
+// Reset (Export and Import were removed from the page; io.ts and test:poi still cover them) ---
 await clickText(".poi-tools button", "Reset edits");
 await sleep(500);
 check("reset clears the saved edits", (await stored()) === null);
-await (await page.$(".poi-panel input[type=file]")).uploadFile(`${OUT}/${files[0]}`);
-await sleep(2000);
-saved = await stored();
-// The file's POI is part of the scene already, so the import brings back the browser edits only.
-check("import restores the same edits", saved?.deleted?.length === 1 && Object.keys(saved?.changed ?? {}).length === 0, `${saved?.added?.length} added, ${saved?.deleted?.length} deleted`);
-await shot("06-after-import");
+check("no Export or Import buttons on the page", await page.evaluate(() => ![...document.querySelectorAll("button")].some((b) => /^(Export|Import)$/.test(b.textContent.trim()))));
+await shot("06-after-reset");
 
 // Leave pois.json as it was before the check.
 if (poisBefore === null) rmSync(POIS_FILE, { force: true });
