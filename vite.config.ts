@@ -1,18 +1,32 @@
 import { defineConfig, type Plugin } from "vite";
 import sirv from "sirv";
+import { poisApi } from "./server/pois-api.ts";
+
+const ASSETS = "build/assets";
 
 // In development the scene assets are served from build/assets/ at /assets/*, the same
 // path the Cloudflare Pages Function serves them from R2 in production, so asset URLs are
 // identical in both. sirv answers Range requests (needed for video seeking).
+// /api/pois writes POIs added in the viewer into build/assets/<scene>/pois.json (local only;
+// see server/pois-api.ts). JSON is served without caching so a reload sees new POIs.
 function localAssets(): Plugin {
-  const serve = sirv("build/assets", { dev: true, etag: true });
+  const serve = sirv(ASSETS, {
+    dev: true,
+    etag: true,
+    setHeaders: (res, path) => {
+      if (path.endsWith(".json")) res.setHeader("Cache-Control", "no-store");
+    },
+  });
+  const api = poisApi(ASSETS);
   return {
     name: "local-assets",
     configureServer(server) {
       server.middlewares.use("/assets", serve);
+      server.middlewares.use(api);
     },
     configurePreviewServer(server) {
       server.middlewares.use("/assets", serve);
+      server.middlewares.use(api);
     },
   };
 }

@@ -13,7 +13,9 @@
     "test:poimenu": "node --test tests/poi-menu.test.mjs",
     "test:wave": "node --test tests/wave.test.mjs",
     "test:rooms": "node --test tests/rooms.test.mjs",
-    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs"
+    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs",
+    "test:poifile": "node --test tests/pois-api.test.mjs",
+    "test:path": "node --test tests/path.test.mjs"
   },
   "type": "module",
   "dependencies": {
@@ -23,6 +25,7 @@
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",
     "@playcanvas/splat-transform": "1.6.0",
+    "@types/node": "24.10.1",
     "@types/three": "0.187.0",
     "sirv": "3.0.2",
     "typescript": "7.0.2",

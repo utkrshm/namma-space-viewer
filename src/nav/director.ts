@@ -72,7 +72,7 @@ export class NavDirector {
     });
 
     this.walker.onDone = () => this.arrive();
-    this.minimap.overlays.push(this.layer.draw);
+    // The plan shows only the viewer's own pointer now; the layer is kept for `poiNear`.
     this.minimap.onPick = (x, z) => this.pickOnPlan(x, z);
     window.addEventListener("nav:go", (event) => this.goTo((event as CustomEvent<{ id: string }>).detail.id));
   }

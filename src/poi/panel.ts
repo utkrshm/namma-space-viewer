@@ -1,18 +1,11 @@
-// The POI panel: search box and results, tools, and the card of the selected POI.
-// DOM only. It holds no POI data; the layer tells it what to show and gets callbacks back.
+// The POI panel (in the floating column under the plan): tools (export, import, restore, reset,
+// mesh) and the card of the selected POI. Search is the S overlay (src/ui/search.ts) and adding
+// is the + key (src/ui/add-hud.ts). DOM only; the layer tells it what to show.
 
 import type { Poi, Room } from "./model.ts";
 import type { PoiState } from "./model.ts";
 
 export type PoiMode = "browse" | "add" | "move";
-
-export interface SearchRow {
-  id: string;
-  label: string;
-  /** Room name, or a note about words that matched nothing. */
-  detail: string;
-  type: "poi" | "room";
-}
 
 export interface CardInfo {
   poi: Poi;
@@ -24,9 +17,6 @@ export interface CardInfo {
 }
 
 export interface PanelHandlers {
-  onSearch(query: string): void;
-  onChoose(id: string): void;
-  onToggleAdd(): void;
   onExport(): void;
   onImport(file: File): void;
   onRestoreDeleted(): void;
@@ -62,9 +52,6 @@ function button(text: string, className: string, onClick: () => void): HTMLButto
 
 export class PoiPanel {
   readonly root = el("section", "poi-panel");
-  private readonly search = el("input", "poi-search");
-  private readonly results = el("ul", "poi-results");
-  private readonly addButton: HTMLButtonElement;
   private readonly restoreButton: HTMLButtonElement;
   private readonly resetButton: HTMLButtonElement;
   private readonly status = el("p", "poi-status");
@@ -76,19 +63,6 @@ export class PoiPanel {
 
   constructor(private readonly handlers: PanelHandlers) {
     this.root.setAttribute("aria-label", "Places");
-    this.search.type = "search";
-    this.search.placeholder = "Search places: sofa, bed in bedroom";
-    this.search.setAttribute("aria-label", "Search places");
-    this.search.autocomplete = "off";
-    this.search.addEventListener("input", () => handlers.onSearch(this.search.value));
-    this.search.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") this.results.querySelector<HTMLButtonElement>("button")?.click();
-      if (event.key === "Escape") {
-        this.search.value = "";
-        handlers.onSearch("");
-        this.search.blur();
-      }
-    });
 
     this.fileInput.type = "file";
     this.fileInput.accept = "application/json,.json";
@@ -99,12 +73,10 @@ export class PoiPanel {
       this.fileInput.value = "";
     });
 
-    this.addButton = button("Add POI", "poi-tool poi-tool-add", handlers.onToggleAdd);
     this.restoreButton = button("Restore deleted", "poi-tool", handlers.onRestoreDeleted);
     this.resetButton = button("Reset edits", "poi-tool", handlers.onResetAll);
     const tools = el("div", "poi-tools");
     tools.append(
-      this.addButton,
       button("Export", "poi-tool", handlers.onExport),
       button("Import", "poi-tool", () => this.fileInput.click()),
       this.restoreButton,
@@ -117,7 +89,9 @@ export class PoiPanel {
     this.setMeshAvailable(false);
 
     this.card.hidden = true;
-    this.root.append(this.search, this.results, tools, this.meshLabel, this.status, this.card, this.fileInput);
+    const row = el("div", "poi-tool-row");
+    row.append(this.meshLabel, tools);
+    this.root.append(row, this.status, this.card, this.fileInput);
     this.root.hidden = true;
   }
 
@@ -137,35 +111,11 @@ export class PoiPanel {
     this.root.hidden = !visible;
   }
 
-  // ── Search ──────────────────────────────────────────────────────────
-
-  showResults(rows: SearchRow[], query: string): void {
-    this.results.replaceChildren(
-      ...rows.map((row) => {
-        const item = el("li");
-        const choose = button("", "poi-result", () => this.handlers.onChoose(row.id));
-        choose.append(el("span", "poi-result-label", row.label), el("span", "poi-result-detail", row.detail));
-        if (row.type === "room") choose.classList.add("poi-result-room");
-        item.append(choose);
-        return item;
-      }),
-    );
-    if (query.trim() && rows.length === 0) this.results.replaceChildren(el("li", "poi-empty", `No place matches "${query.trim()}"`));
-  }
-
-  clearSearch(): void {
-    this.search.value = "";
-    this.showResults([], "");
-  }
-
   // ── Tools and status ────────────────────────────────────────────────
 
   setMode(mode: PoiMode, movingLabel?: string): void {
-    this.addButton.classList.toggle("active", mode === "add");
-    this.addButton.textContent = mode === "add" ? "Cancel" : "Add POI";
     this.root.classList.toggle("poi-picking", mode !== "browse");
-    if (mode === "add") this.say("Click the scene where the POI goes. Esc cancels.", true);
-    else if (mode === "move") this.say(`Click the new place for "${movingLabel ?? "this POI"}". Esc cancels.`, true);
+    if (mode === "move") this.say(`Click the new place for "${movingLabel ?? "this POI"}". Esc cancels.`, true);
   }
 
   setCounts(edited: number, deleted: number): void {

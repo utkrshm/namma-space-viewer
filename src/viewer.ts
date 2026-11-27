@@ -95,6 +95,26 @@ export class Viewer {
     return hit ? hit.point.clone() : null;
   }
 
+  /**
+   * A square JPEG (data URL) of the current view around a screen point, `size` CSS pixels wide,
+   * scaled to at most 256 px. The scene is rendered once more first, so the drawing buffer holds
+   * this frame (the canvas is not created with preserveDrawingBuffer).
+   */
+  snapshot(clientX: number, clientY: number, size: number): string {
+    this.renderer.render(this.scene, this.camera);
+    const canvas = this.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const scale = canvas.width / rect.width;
+    const side = Math.min(size * scale, canvas.width, canvas.height);
+    const x = THREE.MathUtils.clamp((clientX - rect.left) * scale - side / 2, 0, canvas.width - side);
+    const y = THREE.MathUtils.clamp((clientY - rect.top) * scale - side / 2, 0, canvas.height - side);
+
+    const out = document.createElement("canvas");
+    out.width = out.height = Math.min(256, Math.round(side));
+    out.getContext("2d")!.drawImage(canvas, x, y, side, side, 0, 0, out.width, out.height);
+    return out.toDataURL("image/jpeg", 0.85);
+  }
+
   private unload(): void {
     if (this.mesh === null) return;
     this.scene.remove(this.mesh);

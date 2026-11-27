@@ -1,11 +1,10 @@
-// Top-down plan of the scene with the capture path, the capture camera at the current video
-// time, and the viewer's own position and heading. Click or drag on it to move there.
+// Top-down plan of the scene with the viewer's own position and heading (the "self pointer")
+// and nothing else: no capture path, capture camera, room outlines or route lines. Click or
+// drag on it to move there (Shift-click picks a "Walk to" destination).
 
 import * as THREE from "three";
-import type { CapturePose, SceneMeta } from "./assets";
+import type { SceneMeta } from "./assets";
 
-const PATH_COLOR = "rgba(255, 255, 255, 0.32)";
-const CAPTURE_COLOR = "#f4b860";
 const YOU_COLOR = "#6ee7d8";
 const FOV_FILL = "rgba(110, 231, 216, 0.16)";
 const PADDING = 10;
@@ -13,7 +12,6 @@ const PADDING = 10;
 interface Plan {
   meta: SceneMeta["minimap"];
   image: HTMLImageElement;
-  path: [number, number][];
 }
 
 /** Maps a viewer-space plan point (x, z) to canvas pixels (CSS px). */
@@ -21,13 +19,9 @@ export type PlanProjection = (x: number, z: number) => [number, number];
 
 export class Minimap {
   onTeleport: (x: number, z: number) => void = () => {};
-  /** Drawn over the plan every frame; `toCanvas` maps viewer x, z to CSS pixels of the canvas. */
-  overlay: ((ctx: CanvasRenderingContext2D, toCanvas: (x: number, z: number) => [number, number]) => void) | null = null;
   /** Receives clicks in place of `onTeleport` while `picking` is true or Shift is held. */
   onPick: (x: number, z: number) => void = () => {};
   picking = false;
-  /** Drawn over the plan image and path, under the camera markers (see src/nav/minimap-layer.ts). */
-  overlays: ((ctx: CanvasRenderingContext2D, project: PlanProjection) => void)[] = [];
 
   private plan: Plan | null = null;
   private base: HTMLCanvasElement | null = null;
@@ -56,13 +50,13 @@ export class Minimap {
     return this.canvas;
   }
 
-  async setScene(meta: SceneMeta["minimap"], imageUrl: string, poses: CapturePose[]): Promise<void> {
+  async setScene(meta: SceneMeta["minimap"], imageUrl: string): Promise<void> {
     const token = ++this.sceneToken;
     const image = new Image();
     image.src = imageUrl;
     await image.decode();
     if (token !== this.sceneToken) return;
-    this.plan = { meta, image, path: poses.map((p) => [p.p[0], p.p[2]]) };
+    this.plan = { meta, image };
     this.canvas.style.aspectRatio = `${meta.width} / ${meta.height}`;
     this.layout();
   }
@@ -74,8 +68,8 @@ export class Minimap {
     this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
-  /** Redraw markers for the viewer camera and the capture camera (may be null). */
-  draw(camera: THREE.PerspectiveCamera, capture: { position: THREE.Vector3; quaternion: THREE.Quaternion } | null): void {
+  /** Redraw the self pointer for the viewer camera. */
+  draw(camera: THREE.PerspectiveCamera): void {
     if (!this.plan || !this.base) return;
     const ctx = this.context;
     const dpr = this.canvas.width / Math.max(this.canvas.clientWidth, 1);
@@ -84,25 +78,6 @@ export class Minimap {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    for (const overlay of this.overlays) overlay(ctx, (x, z) => this.toCanvas(x, z));
-
-    if (capture) {
-      const [x, y] = this.toCanvas(capture.position.x, capture.position.z);
-      const angle = headingAngle(capture.quaternion);
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(angle);
-      ctx.fillStyle = CAPTURE_COLOR;
-      ctx.beginPath();
-      ctx.moveTo(0, -7);
-      ctx.lineTo(4.5, 4);
-      ctx.lineTo(-4.5, 4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
-    this.overlay?.(ctx, (x, z) => this.toCanvas(x, z));
 
     const [x, y] = this.toCanvas(camera.position.x, camera.position.z);
     const angle = headingAngle(camera.quaternion);
@@ -154,9 +129,9 @@ export class Minimap {
     this.base = this.renderBase(dpr);
   }
 
-  /** The static layer: plan image and capture path. */
+  /** The static layer: the plan image. */
   private renderBase(dpr: number): HTMLCanvasElement {
-    const { meta, image, path } = this.plan!;
+    const { meta, image } = this.plan!;
     const base = document.createElement("canvas");
     base.width = this.canvas.width;
     base.height = this.canvas.height;
@@ -168,17 +143,6 @@ export class Minimap {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(image, left, top, right - left, bottom - top);
 
-    ctx.strokeStyle = PATH_COLOR;
-    ctx.lineWidth = 1.25;
-    ctx.lineJoin = "round";
-    ctx.setLineDash([3, 3]);
-    ctx.beginPath();
-    path.forEach(([x, z], i) => {
-      const [px, py] = this.toCanvas(x, z);
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
     return base;
   }
 

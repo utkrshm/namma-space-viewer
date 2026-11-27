@@ -50,7 +50,7 @@ export class RoomsLayer {
       onSelect: (id) => this.select(id, true),
       onRename: (id, name) => host.rename(id, name),
     });
-    host.column.prepend(this.panel.root);
+    host.column.append(this.panel.root);
     host.scene.add(this.group);
   }
 
@@ -87,6 +87,11 @@ export class RoomsLayer {
     this.selected = id;
     this.render();
     if (id && fly) this.host.flyTo(id);
+  }
+
+  /** Show or hide the room outline and the doorway labels (the P key). */
+  setVisible(visible: boolean): void {
+    this.group.visible = visible;
   }
 
   /** Once per frame: keep the doorway labels the same size on screen. */
