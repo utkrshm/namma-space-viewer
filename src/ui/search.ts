@@ -34,7 +34,7 @@ export class SearchOverlay {
     this.root.setAttribute("role", "dialog");
     this.root.setAttribute("aria-label", "Search places");
 
-    const panel = el("div", "search-panel");
+    const panel = el("div", "search-panel ui-scaled");
     const bar = el("label", "search-bar");
     bar.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>`;
     this.input.type = "search";

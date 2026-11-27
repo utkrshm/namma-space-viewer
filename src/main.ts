@@ -10,6 +10,7 @@ import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
 import { PoiLayer } from "./poi";
 import { NavDirector } from "./nav/director";
+import { ROUTE_COLOUR } from "./nav/route-colour";
 import { PathBar } from "./path/bar";
 import { PathPlayer } from "./path/player";
 import { pathStops } from "./path/stops";
@@ -20,6 +21,7 @@ import { ControlsCard } from "./ui/keymap";
 import { Loader } from "./ui/loader";
 import { SearchOverlay } from "./ui/search";
 import { Viewer } from "./viewer";
+import type { BundleRoom } from "./rooms/model";
 import { WalkableArea, type Boundary } from "./walkable";
 
 // Scene opened when the URL has no #<scene-id>.
@@ -39,6 +41,7 @@ const ui = {
   error: $("error"),
   minimap: $<HTMLCanvasElement>("minimap"),
   columnCards: $("column-cards"),
+  sideCards: $("side-cards"),
   controlsButton: $<HTMLButtonElement>("controls-button"),
 };
 
@@ -63,6 +66,7 @@ const poi = new PoiLayer({
   controls,
   freeMode: () => leavePath(),
   column: ui.columnCards,
+  side: ui.sideCards,
   setBoundary: (boundary) => {
     meshBoundary = boundary;
     controls.area = meshBoundary ?? walkableBoundary;
@@ -72,6 +76,7 @@ const director = new NavDirector(viewer, controls, minimap, ui.columnCards, {
   ensureFreeMode: () => leavePath(),
 });
 
+poi.onKitChange = (kit) => director.useKit(kit);
 const controlsCard = new ControlsCard(ui.controlsButton);
 const search = new SearchOverlay({
   rows: (query) => poi.searchRows(query),
@@ -84,14 +89,26 @@ const addHud = new AddHud({
     addHud.hide();
   },
 });
+const roomOf = (id: string | null) => poi.baseKit?.rooms.find((room) => room.id === id) as (BundleRoom | undefined);
 const pathBar = new PathBar($("path-bar"), player, {
-  toggleMode: () => togglePath(),
   togglePlay: () => playPause(),
+  previous: () => {
+    if (!player.active) enterPath();
+    player.previous();
+  },
+  next: () => {
+    if (!player.active) enterPath();
+    player.next();
+  },
   seek: (t) => {
     if (!player.active) enterPath();
     player.seek(t);
   },
-  roomName: (id) => poi.baseKit?.rooms.find((room) => room.id === id)?.label ?? (id ?? "Path"),
+  roomName: (id) => roomOf(id)?.label ?? "Capture path",
+  roomPicture: (id) => {
+    const picture = roomOf(id)?.room_images?.[0]?.thumbnail;
+    return picture && state.meta ? `${ASSET_BASE}/${state.meta.id}/${picture}` : null;
+  },
 });
 new Joystick($("joystick"), (forward, right) => controls.setStick(forward, right));
 
@@ -115,6 +132,18 @@ function foldable(card: HTMLElement): void {
   });
 }
 ui.columnCards.querySelectorAll<HTMLElement>(".card").forEach(foldable);
+
+// The floating interface scales with the window: 1 at 1440 × 900, down to 0.7 at 800 × 600, up
+// to 1.25 on large screens. Below 800 × 600 a "use a desktop" screen covers the page (CSS).
+// The route colour is defined once (src/nav/route-colour.ts); CSS (the plan legend) reads it here.
+document.documentElement.style.setProperty("--route", ROUTE_COLOUR);
+
+function scaleUi(): void {
+  const scale = Math.min(Math.max(Math.min(innerWidth / 1440, innerHeight / 900), 0.7), 1.25);
+  document.documentElement.style.setProperty("--ui", scale.toFixed(3));
+}
+window.addEventListener("resize", scaleUi);
+scaleUi();
 // A planned route opens the Walk to card.
 window.addEventListener("nav:route", () => ui.columnCards.querySelector(".card-route")?.classList.remove("folded"));
 

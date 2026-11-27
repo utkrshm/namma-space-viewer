@@ -23,13 +23,24 @@ export interface Place {
   id: string;
   label: string;
   kind: "poi" | "room";
+  /** Room name for an object, "Room" for a room. */
+  caption?: string;
+  /** A real picture of the place, or null. */
+  thumbnailUrl?: string | null;
 }
 
 export type PanelState = "idle" | "planned" | "walking" | "arrived";
 
 export class RoutePanel {
   readonly element: HTMLElement;
+  /** Kept in step with the picker (hidden); its value is the chosen place. */
   private readonly select: HTMLSelectElement;
+  private readonly search: HTMLInputElement;
+  private readonly results: HTMLUListElement;
+  private places: Place[] = [];
+  private active = 0;
+  /** Search over the places (the same ranking as the F search); set by the director. */
+  searchPlaces: (query: string) => string[] = (query) => this.places.filter((p) => p.label.toLowerCase().includes(query.toLowerCase())).map((p) => p.id);
   private readonly pickButton: HTMLButtonElement;
   private readonly walkButton: HTMLButtonElement;
   private readonly stopButton: HTMLButtonElement;
@@ -48,10 +59,14 @@ export class RoutePanel {
     this.element.innerHTML = `
       <header class="card-head"><h2>Walk to</h2><span class="card-meta">Shift-click the plan</span></header>
       <div class="route-body">
-        <label class="route-select-label">
-          <span class="visually-hidden">Destination</span>
-          <select class="route-select" id="route-select"></select>
-        </label>
+        <div class="route-picker">
+          <label class="route-search-bar">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4.5 4.5"/></svg>
+            <input class="route-search" id="route-search" type="search" placeholder="Where to? sofa, kitchen…" autocomplete="off" spellcheck="false" aria-label="Destination" aria-controls="route-results" />
+          </label>
+          <ul class="route-results" id="route-results" role="listbox"></ul>
+          <select class="route-select" id="route-select" hidden aria-hidden="true" tabindex="-1"></select>
+        </div>
         <div class="route-actions">
           <button type="button" class="route-button" id="route-pick" aria-pressed="false">Pick on plan</button>
           <button type="button" class="route-button primary" id="route-walk" disabled>Walk there</button>
@@ -65,6 +80,8 @@ export class RoutePanel {
 
     const find = <T extends HTMLElement>(id: string) => this.element.querySelector<T>(`#${id}`)!;
     this.select = find("route-select");
+    this.search = find("route-search");
+    this.results = find("route-results");
     this.pickButton = find("route-pick");
     this.walkButton = find("route-walk");
     this.stopButton = find("route-stop");
@@ -74,6 +91,23 @@ export class RoutePanel {
     this.arrival = find("route-arrival");
 
     this.select.addEventListener("change", () => this.select.value && callbacks.onChoose(this.select.value));
+    this.search.addEventListener("input", () => this.renderResults());
+    this.search.addEventListener("focus", () => this.renderResults());
+    this.search.addEventListener("keydown", (event) => {
+      const rows = this.results.querySelectorAll<HTMLButtonElement>(".route-result");
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!rows.length) return;
+        this.setActive((this.active + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        rows[this.active]?.click();
+      } else if (event.key === "Escape") {
+        this.results.classList.remove("open");
+        this.search.blur();
+      }
+    });
+    this.search.addEventListener("blur", () => window.setTimeout(() => this.results.classList.remove("open"), 150));
     this.pickButton.addEventListener("click", () => this.setPickMode(this.pickButton.getAttribute("aria-pressed") !== "true"));
     this.walkButton.addEventListener("click", () => callbacks.onWalk());
     this.stopButton.addEventListener("click", () => callbacks.onStop());
@@ -87,6 +121,10 @@ export class RoutePanel {
   /** Fill the destination list; an empty list hides the card (the scene has no navigation data). */
   setPlaces(places: Place[]): void {
     this.element.hidden = places.length === 0;
+    this.places = places;
+    this.search.value = "";
+    this.results.replaceChildren();
+    this.results.classList.remove("open");
     this.select.replaceChildren(new Option("Choose a place…", "", true, true));
     for (const [kind, title] of [["poi", "Objects"], ["room", "Rooms"]] as const) {
       const group = places.filter((place) => place.kind === kind).sort((a, b) => a.label.localeCompare(b.label));
@@ -103,6 +141,79 @@ export class RoutePanel {
   /** Mark the list entry of the chosen destination (an empty string when it is a point on the plan). */
   setChoice(id: string): void {
     this.select.value = id;
+    const place = this.places.find((p) => p.id === id);
+    this.search.value = place ? place.label : "";
+  }
+
+  /** The picker's result rows: picture, name and room, like the F search but smaller. */
+  private renderResults(): void {
+    const query = this.search.value.trim();
+    const ids = query ? this.searchPlaces(query) : this.places.map((p) => p.id);
+    const byId = new Map(this.places.map((p) => [p.id, p]));
+    const rows = ids.map((id) => byId.get(id)).filter((p): p is Place => !!p);
+    this.results.replaceChildren(
+      ...rows.map((place, index) => {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "route-result";
+        button.dataset.id = place.id;
+        button.setAttribute("role", "option");
+        const thumb = document.createElement("span");
+        thumb.className = "route-thumb";
+        if (place.thumbnailUrl) {
+          const image = document.createElement("img");
+          image.src = place.thumbnailUrl;
+          image.alt = "";
+          image.loading = "lazy";
+          image.addEventListener("error", () => image.remove());
+          thumb.append(image);
+        }
+        const text = document.createElement("span");
+        text.className = "route-result-text";
+        const name = document.createElement("span");
+        name.className = "route-result-label";
+        name.textContent = place.label;
+        const caption = document.createElement("span");
+        caption.className = "route-result-caption";
+        caption.textContent = place.caption ?? (place.kind === "room" ? "Room" : "");
+        text.append(name, caption);
+        button.append(thumb, text);
+        button.addEventListener("pointerenter", () => this.setActive(index));
+        // pointerdown, so the choice lands before the field's blur closes the list.
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          this.choose(place.id);
+        });
+        button.addEventListener("click", () => this.choose(place.id));
+        item.append(button);
+        return item;
+      }),
+    );
+    if (!rows.length) {
+      const empty = document.createElement("li");
+      empty.className = "route-empty";
+      empty.textContent = `No place matches "${query}"`;
+      this.results.append(empty);
+    }
+    this.results.classList.add("open");
+    this.setActive(0);
+  }
+
+  private setActive(index: number): void {
+    this.active = index;
+    this.results.querySelectorAll(".route-result").forEach((node, i) => {
+      node.setAttribute("aria-selected", String(i === index));
+      if (i === index) (node as HTMLElement).scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  private choose(id: string): void {
+    this.results.classList.remove("open");
+    this.select.value = id;
+    this.setChoice(id);
+    this.search.blur();
+    this.callbacks.onChoose(id);
   }
 
   setPickMode(on: boolean): void {

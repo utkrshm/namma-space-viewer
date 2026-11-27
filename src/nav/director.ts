@@ -25,6 +25,7 @@ import { loadBundle, type NavKit, type Poi, type Room, type Vec2 } from "./kit/n
 import { MinimapRouteLayer } from "./minimap-layer";
 import { RoutePlanner, type Plan, type PlanFound } from "./planner";
 import { RoutePanel, isPoi } from "./route-panel";
+import { searchPlaces } from "../poi/search";
 import { RouteView } from "./route-view";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
 import { ViewGoal, type ViewTarget } from "./view-goal.ts";
@@ -53,6 +54,9 @@ export class NavDirector {
   private readonly layer = new MinimapRouteLayer();
   private readonly panel: RoutePanel;
   private kit: NavKit | null = null;
+  /** The POI layer's kit, when it has been given (see useKit). */
+  private placesKit: NavKit | null = null;
+  private assetBase = "";
   private planner: RoutePlanner | null = null;
   /** The scene mesh for sight lines (floor frame); null when the scene has no mesh. */
   private sight: SightIndex | null = null;
@@ -93,6 +97,7 @@ export class NavDirector {
     const token = ++this.token;
     this.reset();
 
+    this.assetBase = `${ASSET_BASE}/${meta.id}/`;
     const url = `${ASSET_BASE}/${meta.id}/${(meta as SceneMeta & { nav?: { url: string } }).nav?.url ?? "nav_bundle.json"}`;
     let kit: NavKit;
     try {
@@ -106,11 +111,39 @@ export class NavDirector {
     this.kit = kit;
     this.planner = new RoutePlanner(kit.grid);
     this.sight = await this.loadSight(meta, token);
+    if (token !== this.token) return;
     this.layer.setKit(kit);
+    this.showPlaces(kit);
+    // The POI layer's kit (POIs from pois.json, with the user's edits) replaces the bundle's.
+    if (this.placesKit) this.useKit(this.placesKit);
+  }
+
+  /**
+   * Use the scene's POIs as the POI layer has them (pois.json plus edits) for the destination
+   * list, planning and the route's end. The grid and rooms are the bundle's in both kits.
+   */
+  useKit(kit: NavKit): void {
+    this.placesKit = kit;
+    if (!this.kit) return;
+    this.kit = kit;
+    this.planner = new RoutePlanner(kit.grid);
+    this.layer.setKit(kit);
+    this.showPlaces(kit);
+  }
+
+  private showPlaces(kit: NavKit): void {
+    const roomLabel = (id: string | null) => kit.rooms.find((room) => room.id === id)?.label ?? "No room";
+    const roomPicture = (room: Room) => (room as Room & { room_images?: { thumbnail?: string }[] }).room_images?.[0]?.thumbnail;
     this.panel.setPlaces([
-      ...kit.pois.filter((poi) => poi.standing_point).map((poi) => ({ id: poi.id, label: poi.label, kind: "poi" as const })),
-      ...kit.rooms.filter((room) => room.standing_point).map((room) => ({ id: room.id, label: room.label, kind: "room" as const })),
+      ...kit.rooms
+        .filter((room) => room.standing_point)
+        .map((room) => ({ id: room.id, label: room.label, kind: "room" as const, caption: "Room", thumbnailUrl: roomPicture(room) ? `${this.assetBase}${roomPicture(room)}` : null })),
+      ...kit.pois
+        .filter((poi) => poi.standing_point)
+        .sort((a, b) => roomLabel(a.room).localeCompare(roomLabel(b.room)) || a.label.localeCompare(b.label))
+        .map((poi) => ({ id: poi.id, label: poi.label, kind: "poi" as const, caption: roomLabel(poi.room), thumbnailUrl: kit.thumbnailUrl(poi) })),
     ]);
+    this.panel.searchPlaces = (query) => searchPlaces(kit, query, 40).map((hit) => hit.id);
   }
 
   /** Plan a route to a POI or room and walk it. */
@@ -299,6 +332,7 @@ export class NavDirector {
   private reset(): void {
     this.finish();
     this.kit = null;
+    this.placesKit = null;
     this.planner = null;
     this.sight = null;
     this.plan = null;

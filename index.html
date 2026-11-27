@@ -31,7 +31,7 @@
 
     <!-- Header: shown at first, then hidden; it comes back while the pointer is at the very top. -->
     <div class="header-hotzone" id="header-hotzone" aria-hidden="true"></div>
-    <header class="topbar" id="topbar">
+    <header class="topbar ui-scaled" id="topbar">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
           <circle cx="7" cy="8" r="3.2" />
@@ -50,27 +50,42 @@
         <ul class="picker-list" id="scene-list" role="listbox" hidden></ul>
       </div>
 
-      <div class="topbar-end"></div>
+      <div class="topbar-end">
+        <button class="controls-button" id="controls-button" type="button" aria-haspopup="dialog" aria-expanded="false">
+          See controls<kbd>?</kbd>
+        </button>
+      </div>
     </header>
 
-    <!-- Left column: the plan (only your own pointer), then rooms, places tools and Walk to. -->
-    <aside class="column" id="column">
+    <!-- Left: Rooms and Walk to. Right: the plan (your pointer and the route) and the Mesh switch. -->
+    <aside class="column ui-scaled" id="column">
+      <div class="column-cards" id="column-cards"></div>
+    </aside>
+    <aside class="column column-right ui-scaled" id="column-right">
       <section class="card card-map">
         <header class="card-head">
           <h2>Plan</h2>
-          <div class="legend"><span><i class="swatch swatch-you"></i>You</span></div>
+          <div class="legend"><span><i class="swatch swatch-you"></i>You</span><span><i class="swatch swatch-route"></i>Route</span></div>
         </header>
         <canvas class="minimap" id="minimap" aria-label="Top-down plan. Click to move there."></canvas>
       </section>
-      <div class="column-cards" id="column-cards"></div>
+      <div class="column-cards" id="side-cards"></div>
     </aside>
 
-    <button class="controls-button" id="controls-button" type="button" aria-haspopup="dialog" aria-expanded="false">
-      See controls<kbd>?</kbd>
-    </button>
+    <div class="path-bar ui-scaled" id="path-bar"></div>
+    <div class="joystick ui-scaled" id="joystick"></div>
 
-    <div class="path-bar" id="path-bar"></div>
-    <div class="joystick" id="joystick"></div>
+    <!-- Shown instead of everything else when the window is smaller than 800 × 600. -->
+    <div class="desktop-only" id="desktop-only" role="alert">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="7" cy="8" r="3.2" />
+        <circle cx="15.5" cy="6.5" r="2.2" />
+        <circle cx="16" cy="15" r="4" />
+        <circle cx="7.5" cy="17" r="2" />
+      </svg>
+      <h1>Please use Gausswalk on a desktop</h1>
+      <p>It needs a window of at least 800 × 600 pixels. Make the window larger, or open it on a computer.</p>
+    </div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

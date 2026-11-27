@@ -1,5 +1,5 @@
-// The POI panel (in the floating column under the plan): tools (export, import, restore, reset,
-// mesh) and the card of the selected POI. Search is the F overlay (src/ui/search.ts) and adding
+// The POI panel (under the plan, on the right): the Mesh checkbox, Restore / Reset after edits,
+// and the card of the selected POI. Search is the F overlay (src/ui/search.ts) and adding
 // is the + key (src/ui/add-hud.ts). DOM only; the layer tells it what to show.
 
 import type { Poi, Room } from "./model.ts";
@@ -18,8 +18,6 @@ export interface CardInfo {
 }
 
 export interface PanelHandlers {
-  onExport(): void;
-  onImport(file: File): void;
   onRestoreDeleted(): void;
   onResetAll(): void;
   onRename(id: string, label: string): void;
@@ -58,7 +56,6 @@ export class PoiPanel {
   private readonly resetButton: HTMLButtonElement;
   private readonly status = el("p", "poi-status");
   private readonly card = el("div", "poi-card");
-  private readonly fileInput = el("input");
   private readonly meshLabel = el("label", "poi-mesh");
   private readonly meshBox = el("input");
   private toastTimer = 0;
@@ -66,24 +63,12 @@ export class PoiPanel {
   constructor(private readonly handlers: PanelHandlers) {
     this.root.setAttribute("aria-label", "Places");
 
-    this.fileInput.type = "file";
-    this.fileInput.accept = "application/json,.json";
-    this.fileInput.hidden = true;
-    this.fileInput.addEventListener("change", () => {
-      const file = this.fileInput.files?.[0];
-      if (file) handlers.onImport(file);
-      this.fileInput.value = "";
-    });
-
     this.restoreButton = button("Restore deleted", "poi-tool", handlers.onRestoreDeleted);
     this.resetButton = button("Reset edits", "poi-tool", handlers.onResetAll);
     const tools = el("div", "poi-tools");
-    tools.append(
-      button("Export", "poi-tool", handlers.onExport),
-      button("Import", "poi-tool", () => this.fileInput.click()),
-      this.restoreButton,
-      this.resetButton,
-    );
+    // Export and Import were removed from the page (the user's request); io.ts still has them.
+    // Restore / Reset only show after edits.
+    tools.append(this.restoreButton, this.resetButton);
 
     this.meshBox.type = "checkbox";
     this.meshBox.addEventListener("change", () => handlers.onToggleMesh(this.meshBox.checked));
@@ -93,7 +78,7 @@ export class PoiPanel {
     this.card.hidden = true;
     const row = el("div", "poi-tool-row");
     row.append(this.meshLabel, tools);
-    this.root.append(row, this.status, this.card, this.fileInput);
+    this.root.append(row, this.status, this.card);
     this.root.hidden = true;
   }
 

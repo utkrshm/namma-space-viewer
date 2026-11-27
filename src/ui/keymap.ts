@@ -18,7 +18,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 /** The keymap card over the viewport; `toggle` opens and closes it. */
 export class ControlsCard {
   readonly root = el("div", "controls-layer");
-  private readonly card = el("section", "controls-card");
+  private readonly card = el("section", "controls-card ui-scaled");
   private open = false;
 
   constructor(private readonly button: HTMLButtonElement) {

@@ -17,7 +17,7 @@ export interface AddHudHandlers {
 }
 
 export class AddHud {
-  readonly root = el("div", "add-hud");
+  readonly root = el("div", "add-hud ui-scaled");
   private readonly title = el("strong", "add-hud-title");
   private readonly text = el("span", "add-hud-text");
   private readonly input = el("input", "add-hud-input");

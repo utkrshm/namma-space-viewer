@@ -139,3 +139,122 @@
     display: none;
   }
 }
+
+/* Destination picker: results like the F search (picture, name, room), smaller. */
+
+.route-picker {
+  position: relative;
+}
+
+.route-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--card-raised);
+}
+
+.route-search-bar svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.route-search {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.route-search::-webkit-search-cancel-button {
+  display: none;
+}
+
+.route-results {
+  display: none;
+  flex-direction: column;
+  gap: 1px;
+  max-height: calc(5.5 * 46px + 8px);
+  margin: 6px 0 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass-strong, rgba(17, 20, 24, 0.94));
+}
+
+.route-results.open {
+  display: flex;
+}
+
+.route-result {
+  display: grid;
+  grid-template-columns: 38px 1fr;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 46px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 8px;
+  text-align: left;
+}
+
+.route-result[aria-selected="true"] {
+  background: rgba(110, 231, 216, 0.09);
+}
+
+.route-thumb {
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--card-raised);
+}
+
+.route-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.route-result-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.route-result-label {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-result-caption {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.route-empty {
+  padding: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}

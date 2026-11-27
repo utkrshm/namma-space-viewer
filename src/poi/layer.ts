@@ -15,7 +15,7 @@ import { createNavKit } from "../nav/kit/navkit.js";
 import type { FlyControls } from "../controls";
 import type { Viewer } from "../viewer";
 import { CameraFlight } from "./fly.ts";
-import { exportEdits, importEdits, loadEdits, saveEdits } from "./io.ts";
+import { loadEdits, saveEdits } from "./io.ts";
 import {
   addPoi,
   applyEdits,
@@ -54,8 +54,10 @@ export interface PoiHost {
   controls: FlyControls;
   /** Leave the capture path so the camera can be moved. */
   freeMode(): void;
-  /** The floating column, where the rooms card and the POI card go. */
+  /** The left column, where the Rooms card goes. */
   column: HTMLElement;
+  /** The right column under the plan, where the Mesh checkbox and the POI card go. */
+  side: HTMLElement;
   /** Free fly should use this boundary (the scene's mesh), or its default when null. */
   setBoundary(boundary: Boundary | null): void;
 }
@@ -82,6 +84,8 @@ export interface AddResult {
 }
 
 export class PoiLayer {
+  /** Called with the merged kit (pois.json plus this browser's edits) after every change. */
+  onKitChange: (kit: NavKit) => void = () => {};
   /** Called when the + mode starts or ends, and when a POI was placed and needs a name. */
   onAddState: (state: "off" | "picking" | "naming", detail?: { label: string }) => void = () => {};
 
@@ -114,8 +118,6 @@ export class PoiLayer {
 
   constructor(private readonly host: PoiHost) {
     this.panel = new PoiPanel({
-      onExport: () => this.download(),
-      onImport: (file) => void this.upload(file),
       onRestoreDeleted: () => this.change({ ...this.edits, deleted: [] }),
       onResetAll: () => this.change(emptyEdits(this.scene)),
       onRename: (id, label) => this.rename(id, label),
@@ -144,7 +146,7 @@ export class PoiLayer {
       flyTo: (id) => this.flyTo(id),
       setBoundary: (boundary) => host.setBoundary(boundary),
     });
-    host.column.append(this.panel.root);
+    host.side.append(this.panel.root);
     this.flight = new CameraFlight(host.viewer.camera, () => {
       host.controls.enabled = true;
       host.controls.syncFromCamera();
@@ -419,6 +421,7 @@ export class PoiLayer {
     if (!this.visible) this.markers.setVisibleIds([]);
 
     this.rooms.refresh(this.kit);
+    this.onKitChange(this.kit);
     this.panel.setCounts(editCount(this.edits) - this.edits.deleted.length, this.edits.deleted.length);
     if (this.selected && !this.kit.get(this.selected)) this.selected = null;
     this.showCard();
@@ -615,34 +618,6 @@ export class PoiLayer {
     this.panel.say(`Deleted "${poi?.label ?? id}"${isAdded(this.edits, id) ? "" : ". Use Restore deleted to undo."}`);
   }
 
-  // ── Export and import ───────────────────────────────────────────────
-
-  private download(): void {
-    if (!this.bundle) return;
-    // Export against the pipeline's POIs (the base without places added here), so places saved
-    // in pois.json are in the manual layer too.
-    const pipeline = { ...this.bundle, pois: this.bundle.pois.filter((p) => !(p.kind === "manual" && p.id.startsWith("manual-"))) };
-    const pipelineKit = createNavKit(pipeline, this.kitOptions());
-    const data = exportEdits(pipeline, importEdits(pipelineKit, this.scene, JSON.stringify(exportEdits(this.bundle, this.edits))));
-    const text = JSON.stringify(data, null, 2);
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    link.download = `${this.scene}-pois.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-    this.panel.say(`Exported ${this.kit?.pois.length ?? 0} POIs to ${link.download}.`);
-  }
-
-  private async upload(file: File): Promise<void> {
-    if (!this.base) return;
-    try {
-      const edits = importEdits(this.base, this.scene, await file.text());
-      this.change(edits);
-      this.panel.say(`Imported ${editCount(edits)} edit(s) from ${file.name}.`);
-    } catch (error) {
-      this.panel.say(`Could not import ${file.name}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
 }
 
 /** Pill with the POI name, drawn on a canvas (same look as the kit's default). */
