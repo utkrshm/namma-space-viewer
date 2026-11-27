@@ -119,7 +119,7 @@ try {
     }
     return { changed, outside, legend: [...document.querySelectorAll(".card-map .legend span")].map((s) => s.textContent) };
   });
-  check("plan shows only the self pointer (no capture path, capture camera, rooms or dots)", plan.changed > 50 && plan.outside === 0 && plan.legend.join() === "You", JSON.stringify(plan));
+  check("plan shows only the self pointer and (when planned) the route: no capture path, capture camera, rooms or dots", plan.changed > 50 && plan.outside === 0 && plan.legend.join() === "You,Route", JSON.stringify(plan));
   await (await page.$(".card-map")).screenshot({ path: `${OUT}/${SCENE}-05-plan.png` });
 
   // 4. Drag to look (captures.studio: 2π per view height, drag right = look right) --------
@@ -251,9 +251,9 @@ try {
     const rows = [...list.querySelectorAll(".search-result")];
     const box = list.getBoundingClientRect();
     const visible = rows.filter((r) => { const b = r.getBoundingClientRect(); return b.top >= box.top - 1 && b.bottom <= box.bottom + 1; }).length;
-    return { visible, total: rows.length, thumb: rows[0]?.querySelector(".search-thumb").getBoundingClientRect().width };
+    return { visible, total: rows.length, thumb: rows[0]?.querySelector(".search-thumb").getBoundingClientRect().width, ui: Number(getComputedStyle(document.documentElement).getPropertyValue("--ui")) };
   });
-  check("7-8 full results show at once on a 16-inch screen, pictures 64 px", fit.visible >= 7 && fit.visible <= 8 && fit.thumb === 64, JSON.stringify(fit));
+  check("7-8 full results show at once on a 16-inch screen, pictures 64 px times the UI scale", fit.visible >= 7 && fit.visible <= 8 && Math.abs(fit.thumb - 64 * fit.ui) < 0.5, JSON.stringify(fit));
   await shot("09-search-16inch");
   await page.keyboard.press("Escape");
   await page.setViewport({ width: 1440, height: 900 });
@@ -275,7 +275,7 @@ try {
   await page.keyboard.up("Shift");
   await sleep(500);
   const hud = await page.evaluate(() => { const h = document.querySelector(".add-hud"); const r = h.getBoundingClientRect(); return { open: h.classList.contains("open"), text: h.textContent, left: r.left, bottom: innerHeight - r.bottom, blur: getComputedStyle(h).backdropFilter }; });
-  check("+ shows the bottom-left HUD asking for a click", hud.open && /Click anywhere/.test(hud.text) && hud.left < 40 && hud.bottom < 40 && /blur/.test(hud.blur), JSON.stringify(hud));
+  check("+ shows the bottom-left HUD (above the bottom bar) asking for a click", hud.open && /Click anywhere/.test(hud.text) && hud.left < 40 && hud.bottom < 140 && /blur/.test(hud.blur), JSON.stringify(hud));
   await shot("11-add-hud");
   await page.mouse.click(720, 560);
   await sleep(800);
