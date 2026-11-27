@@ -27,7 +27,7 @@
 // checked as above, ids and names are checked, bodies are limited to 2 MB, and writes go through
 // a temporary file and a rename so a crash cannot leave half a file.
 
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join, resolve, sep } from "node:path";
 
@@ -220,6 +220,8 @@ function thumbsDir(dir: string, target: { path: string; linked: boolean }): stri
   }
   const real = join(dirname(target.path), "pois_thumbs");
   mkdirSync(real, { recursive: true });
+  // An empty folder left by an older version is replaced by the link.
+  if (lstatExists(served) && !lstatSync(served).isSymbolicLink() && lstatSync(served).isDirectory() && readdirSync(served).length === 0) rmdirSync(served);
   if (!lstatExists(served)) symlinkSync(real, served);
   else if (!lstatSync(served).isSymbolicLink() || realpathSync(served) !== realpathSync(real)) throw new HttpError(409, "pois_thumbs exists and is not a link to the pictures next to pois.json");
   return real;

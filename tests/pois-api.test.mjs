@@ -116,6 +116,8 @@ for (const scene of SCENES) {
     copyFileSync(existsSync(real) ? realpathSync(real) : join(root, scene, "nav_bundle.json"), copy);
     const pipelineCount = JSON.parse(readFileSync(copy, "utf8")).pois.length;
     symlinkSync(copy, join(root, scene, "pois.json"));
+    // An empty pois_thumbs folder left by an older version is replaced by the link.
+    mkdirSync(join(root, scene, "pois_thumbs"));
 
     const poi = newPoi("Wall clock");
     addPoiToFile(root, scene, { poi, thumbnail: realJpeg(scene, bundle) }, { linkRoot: outputs });
