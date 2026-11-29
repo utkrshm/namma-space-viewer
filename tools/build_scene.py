@@ -46,6 +46,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
+from tools.mesh_web import write_mesh_web
 from tools.walkable import write_walkable
 
 REPO = Path(__file__).resolve().parent.parent
@@ -243,10 +244,27 @@ def load_scene_frame(scene: dict, root: Path, poses: list[dict], points: dict) -
     else:
         frame = estimate_scene_frame(poses, points)
 
-    frame["rotation"] = yaw_to_principal_axes(frame, points)
+    if scene.get("viewer_frame") == "nav_bundle":
+        # Keep the viewer frame of the scene's nav bundle (its rooms, POIs and viewer_from_floor
+        # are placed in it): the yaw is not fitted again to this splat, whose principal axes
+        # differ a little. The floor frame (rotation up, origin, camera height) is the same.
+        frame["rotation"] = rotation_of_bundle(root / scene["nav_bundle"], frame)
+    else:
+        frame["rotation"] = yaw_to_principal_axes(frame, points)
     if np.linalg.det(frame["rotation"]) < 0.999:
         raise ValueError("scene frame rotation is not a proper rotation")
     return frame
+
+
+def rotation_of_bundle(bundle: Path, frame: dict) -> np.ndarray:
+    """The aligned-frame rotation that gives the bundle's viewer_from_world with this frame's
+    origin and camera height (viewer = ALIGNED_TO_VIEWER @ rotation / height @ (world - origin))."""
+    matrix = np.array(json.loads(bundle.read_text())["transforms"]["viewer_from_world"], dtype=np.float64).reshape(4, 4)
+    rotation = ALIGNED_TO_VIEWER.T @ matrix[:3, :3] * frame["camera_height"]
+    offset = float(np.abs(matrix[:3, 3] + matrix[:3, :3] @ frame["origin"]).max())
+    if offset > 1e-4 or abs(np.linalg.det(rotation) - 1) > 1e-4:
+        raise SceneError(f"{bundle}: its viewer frame has another origin or scale than the scene frame ({offset:.2e})")
+    return rotation
 
 
 def yaw_to_principal_axes(frame: dict, points: dict) -> np.ndarray:
@@ -391,7 +409,10 @@ def write_sog(ply: Path, out: Path) -> None:
     if out.exists():
         return
     subprocess.run(
-        ["npx", "splat-transform", "-q", "-w", "-N", str(ply), str(out)], check=True, cwd=REPO
+        # By path: Aholo's splat-transform (tools/collider.py) has the same bin name.
+        ["node", "node_modules/@playcanvas/splat-transform/bin/cli.mjs", "-q", "-w", "-N", str(ply), str(out)],
+        check=True,
+        cwd=REPO,
     )
 
 
@@ -590,9 +611,43 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "bounds": bounds,
         "walkable": walkable,
     }
+    # The scene mesh (optional `mesh`, a floor-frame PLY): its web copy for the Mesh view, the
+    # collider and the sight lines; and the navigation bundle (optional `nav_bundle`), linked with
+    # its pictures. The bundle's own `mesh.url` is mesh_web.glb, next to it in the scene folder.
+    if "mesh" in scene:
+        print(f"[{scene['id']}] mesh → mesh_web.glb")
+        info = write_mesh_web(root / scene["mesh"], out / "mesh_web.glb")
+        meta["mesh"] = {"url": "mesh_web.glb", "frame": "floor frame, metres, z up", "faces": info["faces"], "source": info["source"]}
+    if "nav_bundle" in scene:
+        bundle = root / scene["nav_bundle"]
+        link_file(bundle, out / "nav_bundle.json")
+        for name in ("thumbs", "room_thumbs"):
+            if (bundle.parent / name).exists():
+                link_file(bundle.parent / name, out / name)
+        meta["nav"] = {"url": "nav_bundle.json"}
+        check_bundle_frame(bundle, meta)
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     link_pois(pois, out)
     return meta
+
+
+def link_file(target: Path, link: Path) -> None:
+    """`link` → `target` (replacing an older link; a real file or folder there is an error)."""
+    if link.is_symlink():
+        link.unlink()
+    elif link.exists():
+        raise SceneError(f"{link} exists and is not a link")
+    link.symlink_to(target.resolve())
+
+
+def check_bundle_frame(bundle: Path, meta: dict) -> None:
+    """The bundle's viewer_from_world must be the matrix this build placed the splat with."""
+    theirs = np.array(json.loads(bundle.read_text())["transforms"]["viewer_from_world"], dtype=np.float64)
+    ours = np.array(meta["viewer_from_world"], dtype=np.float64)
+    difference = float(np.abs(theirs - ours).max())
+    meta["nav_frame_check"] = {"max_abs_difference": difference}
+    if difference > 1e-5:
+        raise SceneError(f"nav bundle {bundle} has another viewer_from_world (max difference {difference:.2e})")
 
 
 def write_index() -> None:

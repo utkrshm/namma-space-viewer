@@ -13,8 +13,21 @@ source_root = "../../../namma-space-iitb-vyas"  # this clone sits in /home/utkar
 [[scene]]
 id = "new-home-r2"
 title = "New Home (Round 2)"
-ply = "outputs/spacegen/new_home_r2/exp/p3_fd/splat/scene.ply"
-cameras = "outputs/spacegen/new_home_r2/exp/p3_fd/splat/cameras.json"
+# The approved splat and mesh (28 Nov): the second joint fine-tune of the merged p3_fd splat
+# (MCMC relocation off, depth prior x2, normal prior x0.5; same SfM world and Gaussian count) and
+# its expanded-box TSDF mesh (floor frame). Absolute paths: they live in the reports tree.
+# Before (switch back): ply/cameras = outputs/spacegen/new_home_r2/exp/p3_fd/splat/{scene.ply,
+# cameras.json}, mesh = outputs/spacegen/r2/rooms_v2/bundle/mesh_web.glb, collider_dir = new-home-r2;
+# the old built assets are linked in outputs/spacegen/r2/site_assets/new-home-r2-p3fd/.
+ply = "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/second-run/output/splat/scene.ply"
+cameras = "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/second-run/output/splat/cameras.json"
+mesh = "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/meshes/expanded/second/mesh.ply"
+collider_dir = "new-home-r2-joint2"
+# Rooms, doorways, POIs and the walkable grid: the grid comes from the run's depth maps and SfM
+# (spacegen navmap), not from the splat or the mesh, so the same bundle serves the new splat.
+nav_bundle = "outputs/spacegen/r2/rooms_v2/bundle/nav_bundle.json"
+# Keep that bundle's viewer frame: the plan's yaw fitted to the new splat differs by ~0.1 rad.
+viewer_frame = "nav_bundle"
 frames = "outputs/spacegen/new_home_r2/frames/frames.json"
 frame_images = "outputs/spacegen/new_home_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
