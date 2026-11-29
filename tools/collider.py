@@ -50,7 +50,8 @@ from tools.collider_io import Voxels, read_glb_triangles, read_voxels, write_glb
 
 REPO = Path(__file__).resolve().parent.parent
 OUT_ROOT = REPO / "build" / "assets"
-SPLAT_TRANSFORM = REPO / "node_modules" / ".bin" / "splat-transform"
+# Aholo's CLI by its own path: PlayCanvas's splat-transform (tools/build_scene.py) has the same bin name.
+SPLAT_TRANSFORM = REPO / "node_modules" / "@manycore" / "aholo-splat-transform" / "bin" / "cli.js"
 
 VOXEL_SIZE_M = 0.05
 OPACITY_CUTOFF = 0.1  # Aholo's default
@@ -108,7 +109,7 @@ def run_voxel(ply: Path, bundle: dict, out: Path) -> dict:
     }
     (out / "pipeline.json").write_text(json.dumps(pipeline, indent=1))
     start = time.time()
-    result = subprocess.run([str(SPLAT_TRANSFORM), str(out / "pipeline.json")], capture_output=True, text=True, check=False)
+    result = subprocess.run(["node", str(SPLAT_TRANSFORM), str(out / "pipeline.json")], capture_output=True, text=True, check=False)
     (out / "splat-transform.log").write_text(result.stdout + result.stderr)
     if result.returncode != 0:
         raise RuntimeError(f"splat-transform failed ({result.returncode}); see {out / 'splat-transform.log'}")
@@ -329,7 +330,8 @@ def build(scene: dict, root: Path, skip_voxel: bool) -> dict:
     sid = scene["id"]
     assets = OUT_ROOT / sid
     bundle = json.loads((assets / "nav_bundle.json").read_text())
-    out = root / "outputs" / "spacegen" / "r2" / "colliders" / sid
+    # `collider_dir` in the scenes file keeps colliders of other splat/mesh versions apart.
+    out = root / "outputs" / "spacegen" / "r2" / "colliders" / scene.get("collider_dir", sid)
     out.mkdir(parents=True, exist_ok=True)
     ply = root / scene["ply"]
 
