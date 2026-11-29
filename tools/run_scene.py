@@ -427,14 +427,41 @@ def parse_answer(answer: dict) -> list[dict] | None:
         label = item.get("category", item.get("label"))
         label = label.strip().lower() if isinstance(label, str) else None
         label = ALIASES.get(label, label)
+        inferred = False
+        if label is None:  # the model sometimes drops the category key: infer it from its own words
+            label = infer_category(item.get("text"), item.get("evidence"))
+            inferred = label is not None
         box = item.get("bbox", item.get("bbox_2d"))
         if label not in CATEGORIES or not (isinstance(box, list) and len(box) == 4 and all(isinstance(x, (int, float)) for x in box)):
             continue
         x0, y0, x1, y1 = box
         if not (0 <= x0 < x1 <= 1000 and 0 <= y0 < y1 <= 1000):
             continue
-        out.append({"category": label, "box": [float(x) for x in box], "text": item.get("text") if isinstance(item.get("text"), str) else None, "confidence": item.get("confidence") if item.get("confidence") in CONFIDENCE else "low", "evidence": item.get("evidence") if isinstance(item.get("evidence"), str) else None})
+        out.append({"category": label, "box": [float(x) for x in box], "text": item.get("text") if isinstance(item.get("text"), str) else None, "confidence": item.get("confidence") if item.get("confidence") in CONFIDENCE else "low", "evidence": item.get("evidence") if isinstance(item.get("evidence"), str) else None, "category_inferred": inferred})
     return out
+
+
+# Keyword rules for detections without a category, checked in order on the detection's text and
+# evidence. Conservative, following the run's prompt: a door is an exit only when the words say
+# "exit", and a doorway counts as a room only when the words say "room".
+INFER_RULES = [
+    ("fire extinguisher", re.compile(r"extinguisher")),
+    ("elevator", re.compile(r"\belevator|\blift\b")),
+    ("stairs", re.compile(r"\bstair")),
+    ("water cooler", re.compile(r"water (cooler|dispenser)|\bcooler\b")),
+    ("bin", re.compile(r"\b(dust|trash|garbage|waste)?\s?bins?\b|dustbin")),
+    ("exit", re.compile(r"\bexit\b")),
+    ("room number", re.compile(r"\broom (number|sign|name)|\bnumber (sign|plate)|\bdoor sign")),
+    ("room", re.compile(r"\broom\b.*\b(door|entrance)|\b(door|entrance)\b.*\broom\b")),
+]
+
+
+def infer_category(text, evidence) -> str | None:
+    words = " ".join(w for w in (text, evidence) if isinstance(w, str) and w.lower() != "null").lower()
+    for category, rule in INFER_RULES:
+        if rule.search(words):
+            return category
+    return None
 
 
 class Tsdf:
@@ -519,6 +546,7 @@ def build_pois(scene_id: str, run: Run, cams: dict, floor: dict, walk_bundle: di
         name = names[i]
         for n, det in enumerate(parsed):
             stats["detections"] += 1
+            stats["category_inferred"] = stats.get("category_inferred", 0) + bool(det.get("category_inferred"))
             point = lift(det, cams[name], run.fusion / "priors" / f"{Path(name).stem}.npz")
             if point is not None:
                 stats["by_depth"] += 1
@@ -609,6 +637,7 @@ def build_pois(scene_id: str, run: Run, cams: dict, floor: dict, walk_bundle: di
                 "view": {"position_m": [round(float(stand[0]), 3), round(float(stand[1]), 3), EYE_M], "look_at_m": [round(float(v), 3) for v in xyz]},
                 "thumbnail": thumb,
                 "detections": len(c),
+                "detections_category_inferred": sum(1 for d in c if d.get("category_inferred")),
                 "frames": sorted({d["frame"] for d in c})[:20],
                 "text_unverified": text,
                 "evidence": [d["evidence"] for d in c if d["evidence"]][:5],
