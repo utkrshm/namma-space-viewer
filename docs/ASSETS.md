@@ -18,7 +18,30 @@ assets/
   <id>/thumbs/, room_thumbs/ pictures of the POIs and rooms (crops of capture frames)
   <id>/pois.json             REQUIRED: the scene's POIs (link to a copy under outputs/, below)
   <id>/pois_thumbs/<id>.jpg  pictures of POIs added in the viewer (link, next to pois.json's copy)
+  <id>/collider.glb          navigation collider: our mesh combined with Aholo's voxels (link, below)
 ```
+
+## `collider.glb` (navigation collider)
+
+Built per scene by `tools/collider.py` (`uv run python -m tools.collider --config
+tools/scenes_r2.toml [<id> ...]`) into `outputs/spacegen/r2/colliders/<id>/` of the source
+checkout and linked into the scene folder. One mesh of triangles (positions only) in the floor
+frame (metres, z up, floor z = 0), placed with the bundle's `transforms.viewer_from_floor` like
+`mesh_web.glb`. When it is present the viewer uses it for the free-fly collision and the route
+grid (`src/rooms/layer.ts`); without it, or with `?collider=mesh` in the page URL, it uses the
+bundle's mesh as before. The "Mesh" view and the sight lines of Walk to still use `mesh_web.glb`.
+
+How it is made: Aholo's `splat-transform` (npm `@manycore/aholo-splat-transform`, a dev
+dependency) runs its `Voxel` task on the scene's splat PLY moved into the floor frame (5 cm voxels,
+opacity cutoff 0.1, GPU through Vulkan, else CPU): `voxel/voxel-meta.json`, `voxel/voxel.bin`,
+`voxel/collision.glb`. Then our mesh is kept, except triangles lying wholly below 0.3 m with no
+splat voxel above 0.1 m next to them (the floor fitted a little high: moved to z = 0), and the
+outside faces of Aholo voxels more than 0.15 m from our mesh are added (holes in our mesh; voxel
+clusters under 8 voxels are dropped as floaters). Walls, glass and furniture of our mesh are never
+removed. A scene without a mesh gets the voxels alone. `collider.json` records the rule, the
+counts and the inputs; `maps/` has top-down maps of the body band (ours, Aholo's collision.glb,
+Aholo's voxels, combined) with the cells walkable for a 0.2 m body. Check: `node --test
+tests/collider.test.mjs`.
 
 ## `pois.json` (required)
 
