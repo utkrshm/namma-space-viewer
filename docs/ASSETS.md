@@ -21,6 +21,16 @@ assets/
   <id>/collider.glb          navigation collider: our mesh combined with Aholo's voxels (link, below)
 ```
 
+## Scene mesh and bundle in the build
+
+A scene in the scenes file may also name `mesh` (a floor-frame triangle PLY, e.g. spacegen's TSDF
+mesh): `build_scene.py` writes its web copy `mesh_web.glb` (POSITION, NORMAL, COLOR_0, about 200k
+faces by vertex clustering, `tools/mesh_web.py`) and `meta.mesh`. `nav_bundle` links that bundle
+(with `thumbs/`, `room_thumbs/`) and checks its `viewer_from_world` against the build's; with
+`viewer_frame = "nav_bundle"` the build keeps the bundle's viewer frame instead of fitting the
+plan's yaw to the splat again (needed when only the splat changes). `--assets DIR` builds into
+another folder (e.g. under outputs/), whose files are then linked into `build/assets/<id>/`.
+
 ## `collider.glb` (navigation collider)
 
 Built per scene by `tools/collider.py` (`uv run python -m tools.collider --config

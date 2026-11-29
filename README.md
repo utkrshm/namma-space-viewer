@@ -112,8 +112,10 @@ The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT) by default;
 `http://localhost:4178/?renderer=spark#new-home-r2` uses Spark instead. Aholo's canvas lies under a
 transparent three.js canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
 controls, keys, follow-path, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
-`src/viewer.ts`). Options: `?taa=1` (Aholo's static TAA), `?pack=sog` (SOG layout instead of
-Compressed). Differences: `+` places the point on the scene mesh, not the splat (Aholo has no
+`src/viewer.ts`). Settings: Compressed layout, SH 3, high-precision packing, source textures freed
+after packing and no sorted repack (same pixels as Aholo's Quality First, 522 MiB of GPU memory
+instead of 742 on New Home). For measurements the URL can change them: `taa=1`, `pack=super|sog`,
+`sh=0..3`, `hp=0`, `repack=1`, `autofree=0`. Differences: `+` places the point on the scene mesh, not the splat (Aholo has no
 public splat ray cast). Comparison: `tests/browser/aholo-compare.mjs`, `tools/side_by_side.py`,
 `tools/photo_score.py`; results in `outputs/spacegen/r2/site_aholo/REPORT.md`.
 
