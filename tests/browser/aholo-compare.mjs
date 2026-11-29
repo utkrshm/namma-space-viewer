@@ -22,11 +22,37 @@ const SCENE = process.argv[2] ?? "new-home-r2";
 const OUT = resolve(process.argv[3] ?? "outputs/site_aholo");
 const EXTRA = process.argv[4] ?? "";
 const PORT = process.env.PORT ?? "4190";
+// RENDERERS: comma-separated names; a name may carry its own URL query as name=query, e.g.
+// "aholo-free=renderer=aholo&autofree=1" (then EXTRA is not added).
 const RENDERERS = (process.env.RENDERERS ?? "spark,aholo").split(",");
+const queryOf = (renderer) => {
+  const at = renderer.indexOf("=");
+  if (at > 0) return `?${renderer.slice(at + 1)}`;
+  return renderer === "spark" ? "?renderer=spark" : `?renderer=${renderer}${EXTRA}`;
+};
+const nameOf = (renderer) => (renderer.includes("=") ? renderer.slice(0, renderer.indexOf("=")) : renderer);
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Whole-GPU memory in use (MiB); the GPU is shared, so the difference is only indicative.
 const gpuMemoryMiB = () => Number(execSync("nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits").toString().split("\n")[0]);
+// GPU memory (MiB) of one Chrome: the graphics memory nvidia-smi lists for the processes under its
+// browser process (the GPU process holds the WebGL contexts). Not disturbed by other GPU users.
+function chromeGpuMiB(browser) {
+  const root = browser.process()?.pid;
+  if (!root) return null;
+  const children = new Map();
+  for (const line of execSync("ps -eo pid=,ppid=").toString().trim().split("\n")) {
+    const [pid, ppid] = line.trim().split(/\s+/).map(Number);
+    if (!children.has(ppid)) children.set(ppid, []);
+    children.get(ppid).push(pid);
+  }
+  const tree = new Set([root]);
+  for (const pid of tree) for (const child of children.get(pid) ?? []) tree.add(child);
+  const xml = execSync("nvidia-smi -q -x").toString();
+  let total = 0;
+  for (const match of xml.matchAll(/<pid>(\d+)<\/pid>[\s\S]*?<used_memory>(\d+) MiB<\/used_memory>/g)) if (tree.has(Number(match[1]))) total += Number(match[2]);
+  return total;
+}
 
 // Poses. `start`: the page's first view. `frame`: a capture pose (index into poses.json), on the
 // capture path where the splat was trained. `from` / `at`: floor frame (metres, z up), `from` is
@@ -71,7 +97,7 @@ async function open(browser, renderer) {
     bytes += e.encodedDataLength;
     if (/scene\.(sog|esz)|lod-meta|\.esz/.test(urls.get(e.requestId) ?? "")) splatBytes += e.encodedDataLength;
   });
-  const query = renderer === "spark" ? "?renderer=spark" : `?renderer=${renderer}${EXTRA}`;
+  const query = queryOf(renderer);
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/${query}#${SCENE}`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#loader.done", { timeout: 600000 });
@@ -82,6 +108,7 @@ async function open(browser, renderer) {
 }
 
 async function setPose(page, pose) {
+  if (pose.frameName !== undefined) pose = { ...pose, frame: capture.findIndex((f) => f.name === pose.frameName) };
   if (pose.frame !== undefined) pose = { ...pose, start: true, p: capture[pose.frame].p, q: capture[pose.frame].q };
   await page.evaluate((pose) => {
     const { viewer, controls, poi, THREE, director, player } = window.gausswalk;
@@ -141,14 +168,14 @@ async function frameRate(page, turning, ms = 5000) {
 }
 
 mkdirSync(OUT, { recursive: true });
-const result = { scene: SCENE, extra: EXTRA, window: [1440, 900], renderers: {} };
+const result = { scene: SCENE, renderers_query: RENDERERS.map((r) => [nameOf(r), queryOf(r)]), extra: EXTRA, window: [1440, 900], renderers: {} };
 const poses = process.env.POSES_FILE ? JSON.parse(readFileSync(process.env.POSES_FILE, "utf8")) : (POSES[SCENE] ?? POSES["new-home-r2"]);
 const SHOTS_ONLY = !!process.env.SHOTS_ONLY; // skip the frame-rate runs
 
 for (const renderer of RENDERERS) {
-  const dir = `${OUT}/${renderer}`;
+  const dir = `${OUT}/${nameOf(renderer)}`;
   mkdirSync(dir, { recursive: true });
-  const entry = (result.renderers[renderer] = {});
+  const entry = (result.renderers[nameOf(renderer)] = { query: queryOf(renderer) });
 
   // Image quality and overlays (vsync on, as a user sees it).
   const gpuBefore = gpuMemoryMiB();
@@ -156,6 +183,8 @@ for (const renderer of RENDERERS) {
   try {
     const { page, log, loadMs, bytes, splatBytes } = await open(browser, renderer);
     entry.gpu_memory_added_mib = gpuMemoryMiB() - gpuBefore;
+    entry.chrome_gpu_mib = chromeGpuMiB(browser);
+    entry.aholo_memory = await page.evaluate(() => window.gausswalk.viewer.aholo?.memoryInfo?.() ?? null);
     entry.load_ms = loadMs;
     entry.download_bytes = bytes();
     entry.splat_bytes = splatBytes();
@@ -168,6 +197,23 @@ for (const renderer of RENDERERS) {
     for (const pose of poses) {
       await setPose(page, pose);
       await page.screenshot({ path: `${dir}/${pose.name}.png` });
+    }
+
+    // MESH_POSES=<names>: the same poses with the Mesh view fully on (places still hidden).
+    const meshPoses = (process.env.MESH_POSES ?? "").split(",").filter(Boolean);
+    if (meshPoses.length) {
+      await page.evaluate(() => window.gausswalk.poi.meshReveal.setOn(true));
+      await sleep(5000);
+      for (const name of meshPoses) {
+        const pose = poses.find((p) => p.name === name);
+        if (!pose) continue;
+        await setPose(page, pose);
+        await page.evaluate(() => window.gausswalk.poi.meshReveal.hold(1));
+        await sleep(800);
+        await page.screenshot({ path: `${dir}/${name}-meshview.png` });
+      }
+      await page.evaluate(() => window.gausswalk.poi.meshReveal.setOn(false));
+      await sleep(4000);
     }
 
     // Overlays: places on, a route to the kitchen cabinet, then the mesh at full cover and mid-wave.
@@ -237,6 +283,10 @@ for (const renderer of RENDERERS) {
       const c = window.gausswalk.viewer.camera;
       window.__start = { p: c.position.toArray(), q: c.quaternion.toArray() };
     });
+    // The first turn after loading (where a long frame showed), then a second one.
+    await sleep(2000);
+    entry.first_turn = await frameRate(page, true, 3000);
+    entry.second_turn = await frameRate(page, true, 3000);
     entry.frame_rate = {};
     const benchPoses = (process.env.BENCH_POSES ?? `${poses[0].name},04-roomC-left-wall,08-roomF-sink`).split(",");
     for (const pose of poses.filter((p) => benchPoses.includes(p.name))) {
@@ -244,6 +294,7 @@ for (const renderer of RENDERERS) {
       entry.frame_rate[`${pose.name}-still`] = await frameRate(page, false);
       entry.frame_rate[`${pose.name}-turning`] = await frameRate(page, true);
     }
+    entry.chrome_gpu_mib_after_turns = chromeGpuMiB(browser);
     await page.close();
     // One more cold load in a new page (cache off) for the load time.
     const again = await open(browser, renderer);

@@ -32,21 +32,55 @@ import type { LoadProgress } from "../viewer";
 export interface AholoOptions {
   /** Aholo's static TAA (accumulates while the camera is still). Off by default, as in Aholo's examples. */
   taa: boolean;
-  /** Runtime layout: "compressed" (f32 centres, SH 3; Aholo's Quality First) or "sog". */
-  pack: "compressed" | "sog";
+  /** Runtime layout: "compressed" (f32 centres; Aholo's Quality First), "super" (SuperCompressed) or "sog". */
+  pack: "compressed" | "super" | "sog";
+  /** Highest SH degree kept (0-3). */
+  shDegree: number;
+  /** Pack with high precision (f32 covariance; Quality First) instead of the compact layout. */
+  highPrecision: boolean;
+  /** Repack the rendering textures in sorted order (Aholo's Viewer default). */
+  repack: boolean;
+  /** Free the GPU source textures after packing (a CPU copy re-uploads them for a repack). */
+  autoFree: boolean;
   /** Clear colour (same as the Spark path). */
   background: number;
 }
 
-/** Options from the page URL: `?renderer=aholo&taa=1&pack=sog`. */
+/**
+ * Options from the page URL, for measurements: `taa=1`, `pack=super|sog`, `sh=0..3`, `hp=0|1`,
+ * `repack=0|1`, `autofree=0|1`. Missing ones take the defaults below.
+ */
 export function aholoOptionsFromUrl(search: string, background: number): AholoOptions {
   const params = new URLSearchParams(search);
+  const flag = (name: string, fallback: boolean) => (params.has(name) ? params.get(name) === "1" : fallback);
+  const pack = params.get("pack");
+  const sh = Number(params.get("sh") ?? DEFAULTS.shDegree);
   return {
-    taa: params.get("taa") === "1",
-    pack: params.get("pack") === "sog" ? "sog" : "compressed",
+    taa: flag("taa", DEFAULTS.taa),
+    pack: pack === "sog" || pack === "super" || pack === "compressed" ? pack : DEFAULTS.pack,
+    shDegree: Number.isInteger(sh) && sh >= 0 && sh <= 3 ? sh : DEFAULTS.shDegree,
+    highPrecision: flag("hp", DEFAULTS.highPrecision),
+    repack: flag("repack", DEFAULTS.repack),
+    autoFree: flag("autofree", DEFAULTS.autoFree),
     background,
   };
 }
+
+/**
+ * The settings the page uses, chosen by measurement on New Home (outputs/spacegen/r2/site_aholo/
+ * REPORT.md, 30 Nov): freeing the source textures after packing and not repacking in sorted order
+ * draw exactly the same pixels and frame rate with 30 % less GPU memory (742 -> 522 MiB). Lower
+ * packing precision, SuperCompressed or SOG layouts and fewer SH bands save more but lose 0.8 to
+ * 4.3 dB against the held-out photos, so they stay off.
+ */
+const DEFAULTS: Omit<AholoOptions, "background"> = {
+  taa: false,
+  pack: "compressed",
+  shDegree: 3,
+  highPrecision: true,
+  repack: false,
+  autoFree: true,
+};
 
 /** The splat's own uniform scale and the inverse of its placement, for the fade rule. */
 interface Placement {
@@ -99,8 +133,8 @@ export class AholoSplatLayer {
         },
         Splatting: {
           enabled: true,
-          // Aholo's "Quality First" preset (docs: 3dgs-preset-config), with repacking as in its Viewer.
-          pack: { highPrecisionEnabled: true, precalculateEnabled: true, cameraRelativeEnabled: false, repackEnabled: true },
+          // Aholo's "Quality First" preset (docs: 3dgs-preset-config) unless the options say otherwise.
+          pack: { highPrecisionEnabled: options.highPrecision, precalculateEnabled: options.shDegree > 0, cameraRelativeEnabled: false, repackEnabled: options.repack },
           raster: { detailCullingThreshold: 1, detailCullingAlphaEnabled: false, maxStdDev: Math.sqrt(8) },
           sort: { minIntervalMs: 0 },
           composite: { enabled: false, highPrecisionEnabled: false },
@@ -108,6 +142,11 @@ export class AholoSplatLayer {
         TAA: { enabled: options.taa },
       },
     });
+  }
+
+  /** Aholo's own memory accounting and the options in use (for the browser measurements). */
+  memoryInfo(): { memory: object; options: AholoOptions } {
+    return { memory: { ...this.viewer.getMemoryInfo() }, options: this.options };
   }
 
   /** Name of the graphics backend Aholo chose (WEBGL2_JS, WEBGPU_WASM, ...). */
@@ -142,8 +181,8 @@ export class AholoSplatLayer {
     );
 
     const { SplatFileType, SplatPackType } = SplatLoader;
-    const pack = this.options.pack === "sog" ? SplatPackType.Sog : SplatPackType.Compressed;
-    const data = await SplatLoader.parseSplatData(SplatFileType.SOG, { stream: counted, contentLength: total }, pack, { maxShDegree: 3 });
+    const pack = { sog: SplatPackType.Sog, super: SplatPackType.SuperCompressed, compressed: SplatPackType.Compressed }[this.options.pack];
+    const data = await SplatLoader.parseSplatData(SplatFileType.SOG, { stream: counted, contentLength: total }, pack, { maxShDegree: this.options.shDegree });
     if (token !== this.loadToken) return;
     const splat = await SplatUtils.createSplat(data);
     if (token !== this.loadToken) {
@@ -161,8 +200,9 @@ export class AholoSplatLayer {
     splat.quaternion.set(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
     splat.scale.set(scale.x, scale.y, scale.z);
     splat.updateMatrixWorld(true);
-    // Keep the source textures: the mesh view's fade rule repacks the splat when it changes.
-    splat.autoFreeResourceOnGpuPacked = false;
+    // Free the GPU source textures after packing, or keep them for the mesh view's fade rule,
+    // which repacks the splat (with them freed, the CPU copy kept by createSplat is uploaded again).
+    splat.autoFreeResourceOnGpuPacked = this.options.autoFree;
 
     this.placement = { worldFromViewer: matrix.clone().invert(), unitsPerViewerUnit: 1 / Math.abs(scale.x) };
     this.splat = splat;
