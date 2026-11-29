@@ -70,8 +70,12 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
   });
 }
 
-/** Fetch and parse a GLB, then build the collider. */
-export async function loadMeshCollider(url: string, setup: MeshColliderSetup): Promise<MeshCollider> {
+/**
+ * Fetch and parse a GLB, then build the collider. `allTriangles` keeps every triangle (viewer
+ * space), floor included, which the collider itself drops; the Aholo path picks points on them.
+ */
+export async function loadMeshCollider(url: string, setup: MeshColliderSetup): Promise<MeshCollider & { allTriangles: Float32Array }> {
   const gltf = await new GLTFLoader().loadAsync(url);
-  return makeCollider(trianglesFromObject(gltf.scene, setup.viewerFromFloor), setup);
+  const all = trianglesFromObject(gltf.scene, setup.viewerFromFloor);
+  return Object.assign(makeCollider(all, setup), { allTriangles: all });
 }

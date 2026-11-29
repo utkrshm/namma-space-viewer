@@ -70,9 +70,9 @@ const poi = new PoiLayer({
   side: ui.sideCards,
   setBoundary: (boundary) => {
     meshBoundary = boundary;
-    const triangles = (boundary as { triangles?: Float32Array } | null)?.triangles ?? null;
-    director.setMesh(triangles);
-    viewer.setPickTriangles(triangles);
+    const mesh = boundary as { triangles?: Float32Array; allTriangles?: Float32Array } | null;
+    director.setMesh(mesh?.triangles ?? null);
+    viewer.setPickTriangles(mesh?.allTriangles ?? mesh?.triangles ?? null);
     controls.area = meshBoundary ?? walkableBoundary;
   },
 });

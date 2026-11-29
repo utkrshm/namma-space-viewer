@@ -7,7 +7,7 @@
 //   node tests/browser/gausswalk-check.mjs <scene-id> <out-dir>
 //
 // Uses the real GPU through ANGLE/Vulkan (headless). SOFTWARE=1 uses SwiftShader instead (slow).
-// Needs puppeteer-core: PUPPETEER_CORE=<path to its folder>. The + check writes a POI to
+// QUERY="?renderer=aholo" runs it on the Aholo path. Needs puppeteer-core: PUPPETEER_CORE=<path to its folder>. The + check writes a POI to
 // build/assets/<scene>/pois.json through the local API and removes it again at the end (the file
 // is restored to what it was). Exits non-zero when a check fails.
 
@@ -63,7 +63,7 @@ try {
   // 1. Loading screen (slowed network so it can be seen) ---------------------------------
   const cdp = await page.createCDPSession();
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 20, downloadThroughput: 3e6, uploadThroughput: 1e6 });
-  await page.goto(`http://localhost:${PORT}/#${SCENE}`, { waitUntil: "domcontentloaded" });
+  await page.goto(`http://localhost:${PORT}/${process.env.QUERY ?? ""}#${SCENE}`, { waitUntil: "domcontentloaded" });
   await sleep(3000);
   await shot("01-loading");
   const loading = await page.evaluate(() => ({
