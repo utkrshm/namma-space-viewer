@@ -23,11 +23,13 @@
   },
   "type": "module",
   "dependencies": {
+    "@manycore/aholo-viewer": "1.16.0",
     "@sparkjsdev/spark": "2.3.1",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",
+    "@manycore/aholo-splat-transform": "2.5.2",
     "@playcanvas/splat-transform": "1.6.0",
     "@types/node": "24.10.1",
     "@types/three": "0.187.0",

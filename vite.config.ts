@@ -33,7 +33,8 @@ function localAssets(): Plugin {
 
 export default defineConfig({
   plugins: [localAssets()],
-  optimizeDeps: { exclude: ["@sparkjsdev/spark"] },
+  // Aholo's worker and WASM sort files must keep their dist/ paths (Aholo getting-started docs).
+  optimizeDeps: { exclude: ["@sparkjsdev/spark", "@manycore/aholo-viewer"] },
   // The app bundle goes to /app/ because /assets/* is the R2 scene route.
   build: { target: "es2022", assetsDir: "app", chunkSizeWarningLimit: 4000 },
 });

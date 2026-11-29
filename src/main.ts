@@ -20,7 +20,7 @@ import { Joystick } from "./ui/joystick";
 import { ControlsCard } from "./ui/keymap";
 import { Loader } from "./ui/loader";
 import { SearchOverlay } from "./ui/search";
-import { Viewer } from "./viewer";
+import { rendererFromUrl, Viewer } from "./viewer";
 import type { BundleRoom } from "./rooms/model";
 import { WalkableArea, type Boundary } from "./walkable";
 
@@ -45,7 +45,8 @@ const ui = {
   controlsButton: $<HTMLButtonElement>("controls-button"),
 };
 
-const viewer = new Viewer(ui.viewport);
+// Spark draws the splat unless the URL says `?renderer=aholo` (src/viewer.ts).
+const viewer = new Viewer(ui.viewport, rendererFromUrl());
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const minimap = new Minimap(ui.minimap);
 const player = new PathPlayer(viewer.camera);
@@ -69,7 +70,9 @@ const poi = new PoiLayer({
   side: ui.sideCards,
   setBoundary: (boundary) => {
     meshBoundary = boundary;
-    director.setMesh((boundary as { triangles?: Float32Array } | null)?.triangles ?? null);
+    const triangles = (boundary as { triangles?: Float32Array } | null)?.triangles ?? null;
+    director.setMesh(triangles);
+    viewer.setPickTriangles(triangles);
     controls.area = meshBoundary ?? walkableBoundary;
   },
 });

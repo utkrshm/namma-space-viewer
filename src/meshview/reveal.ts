@@ -38,6 +38,8 @@ export class MeshReveal {
   private token = 0;
   private wanted = false;
   private splat: SplatMesh | null = null;
+  /** The fade rule is on the Aholo splat (?renderer=aholo) instead of a Spark splat. */
+  private aholoAttached = false;
   private unitsPerMetre = 1;
   readonly centre = new THREE.Vector3();
   private readonly uniforms = {
@@ -220,6 +222,16 @@ gl_FragColor.a = max(revealM, clamp(revealG * 2.0, 0.0, 1.0));
     this.splatRadius.value = radius;
     this.object.visible = !wave.empty;
 
+    // Aholo path (?renderer=aholo): the same rule as a SplatModifier (src/aholo/splat-layer.ts).
+    const aholo = this.viewer.aholo;
+    if (aholo && this.aholoAttached) {
+      aholo.setVisible(!wave.covered);
+      // A covered splat is not drawn, so the rule (which repacks the splat) need not change.
+      if (!wave.covered) aholo.setFade({ centre: this.centre, radius, edge: this.splatEdge.value });
+      if (wave.empty && !this.wanted) this.restoreSplat();
+      return;
+    }
+
     const splat = this.splat;
     if (!splat) return;
     // Fully covered: nothing of the splat shows, so it is not drawn at all. Fully off: no rule needed.
@@ -229,6 +241,10 @@ gl_FragColor.a = max(revealM, clamp(revealG * 2.0, 0.0, 1.0));
   }
 
   private attachSplat(): void {
+    if (this.viewer.aholo?.loaded) {
+      this.aholoAttached = true;
+      return;
+    }
     const splat = this.viewer.splat;
     if (!splat || this.splat === splat) return;
     this.restoreSplat();
@@ -249,6 +265,11 @@ gl_FragColor.a = max(revealM, clamp(revealG * 2.0, 0.0, 1.0));
   }
 
   private restoreSplat(): void {
+    if (this.aholoAttached) {
+      this.aholoAttached = false;
+      this.viewer.aholo?.setFade(null);
+      this.viewer.aholo?.setVisible(true);
+    }
     if (!this.splat) return;
     this.splat.visible = true;
     this.splat.worldModifier = undefined;
