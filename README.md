@@ -119,6 +119,13 @@ instead of 742 on New Home). For measurements the URL can change them: `taa=1`, 
 public splat ray cast). Comparison: `tests/browser/aholo-compare.mjs`, `tools/side_by_side.py`,
 `tools/photo_score.py`; results in `outputs/spacegen/r2/site_aholo/REPORT.md`.
 
+### Corridor (a live run)
+
+`#corridor` is built from a 3DRef run that is still producing output, and refreshed by a watcher
+(`tools/run_scene.py watch corridor`, see docs/ASSETS.md "Scenes from a live run"): new POI
+detections reach `pois.json` within about 5 minutes, new stages rebuild the scene. Reload the page
+to see them.
+
 ### Navigation collider (`collider.glb`)
 
 Free fly and the route grid use the scene's `collider.glb` when it has one: our mesh combined

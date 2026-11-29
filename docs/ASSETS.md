@@ -31,6 +31,29 @@ faces by vertex clustering, `tools/mesh_web.py`) and `meta.mesh`. `nav_bundle` l
 plan's yaw to the splat again (needed when only the splat changes). `--assets DIR` builds into
 another folder (e.g. under outputs/), whose files are then linked into `build/assets/<id>/`.
 
+## Scenes from a live run (`corridor`)
+
+`tools/run_scene.py` builds a scene from a 3DRef run folder that is still running (orchestrate.py
+stages in its `state.json`; the folder is only read) and keeps it current:
+
+```sh
+uv run --with av python -m tools.run_scene build corridor    # everything, once
+uv run --with av python -m tools.run_scene pois corridor     # pois.json only
+nohup nice -n 19 uv run --with av python -m tools.run_scene watch corridor --every 300 > <site_dir>/watch.log 2>&1 &
+```
+
+Scene keys (tools/scenes_r2.toml): `run_folder`, `site_dir` (outputs; `build/<id>/` there is
+linked into build/assets/<id>/). Generated, not measured: the floor frame (RANSAC floor plane of
+the run's TSDF mesh; metres per unit from a 1.5 m camera height, `scene_frame.json` records the
+checks), the walkable grid (from the mesh) and one room "Corridor" (no rooms or doorways), and
+the POIs: the poi stage's per-frame VLM boxes lifted to 3D with the frame camera and the fused
+depth or a TSDF ray, merged across frames, kept when seen in at least 2 frames (`stats` in
+pois.json counts each step; every POI carries `review_required`). Places added with + (kind
+"manual") are kept on refresh. While the run uses the GPU, everything runs on CPU and scene.sog
+has SH 0 (no view-dependent colour); after the run completes, the next refresh writes the full
+SOG on the GPU. The page reads pois.json on load (served without caching), so a reload shows new
+POIs; files are replaced atomically.
+
 ## `collider.glb` (navigation collider)
 
 Built per scene by `tools/collider.py` (`uv run python -m tools.collider --config
