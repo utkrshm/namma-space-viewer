@@ -19,6 +19,8 @@ import { RoomsPanel } from "./panel.ts";
 import "./rooms.css";
 
 const COLOUR = { room: "#6ee7d8", door: "#f4b860" };
+/** The scene's combined navigation collider, next to its other assets (docs/ASSETS.md). */
+const COMBINED_COLLIDER = "collider.glb";
 /** Height of the doorway label on screen, as a share of the distance to it. */
 const LABEL_SIZE = 0.045;
 
@@ -72,6 +74,7 @@ export class RoomsLayer {
     this.kit = null;
     this.empty();
     this.panel.show(false);
+    this.colliderUrl = null;
     this.host.setBoundary(null);
   }
 
@@ -239,14 +242,30 @@ export class RoomsLayer {
 
   // ── Collision mesh ──────────────────────────────────────────────────
 
+  /**
+   * The navigation collider: the scene's combined collider `collider.glb` (our mesh with Aholo's
+   * voxels, tools/collider.py, docs/ASSETS.md) when the scene has one, else the bundle's mesh.
+   * `?collider=mesh` in the page URL uses the mesh only. Both the free-fly collision and the
+   * route grid (director.setMesh, through setBoundary) take it.
+   */
   private async loadMesh(bundle: NavBundle, kit: NavKit, baseUrl: string, token: number): Promise<void> {
     const mesh = (bundle as BundleWithRooms).mesh;
-    if (!mesh) return;
-    try {
-      const collider = await loadMeshCollider(baseUrl + mesh.url, { viewerFromFloor: viewerFromFloorOf(kit) });
-      if (token === this.loadToken) this.host.setBoundary(collider);
-    } catch (error) {
-      console.warn("collision mesh unavailable; free fly keeps the building outline", error);
+    const meshOnly = new URLSearchParams(location.search).get("collider") === "mesh";
+    const urls = [...(meshOnly ? [] : [COMBINED_COLLIDER]), ...(mesh ? [mesh.url] : [])];
+    for (const url of urls) {
+      try {
+        const collider = await loadMeshCollider(baseUrl + url, { viewerFromFloor: viewerFromFloorOf(kit) });
+        if (token !== this.loadToken) return;
+        console.info(`navigation collider: ${url} (${collider.triangles.length / 9} triangles)`);
+        this.colliderUrl = url;
+        this.host.setBoundary(collider);
+        return;
+      } catch (error) {
+        if (url !== COMBINED_COLLIDER) console.warn("collision mesh unavailable; free fly keeps the building outline", error);
+      }
     }
   }
+
+  /** File the navigation collider came from (for the browser checks), or null. */
+  colliderUrl: string | null = null;
 }
