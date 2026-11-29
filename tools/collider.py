@@ -59,6 +59,7 @@ FLOOR_LIKE_TOP_M = 0.3  # a triangle wholly below this may be the floor fitted h
 ABOVE_FLOOR_M = 0.1  # the collider's body starts here (src/rooms/collision.ts); below is floor
 HOLE_DISTANCE_M = 0.15  # Aholo voxels this far from our mesh fill a hole in it
 MIN_CLUSTER_VOXELS = 8  # smaller voxel clusters (26-connected) are floaters
+MAX_FILL_LOSS = 0.25  # drop the voxel fill if it closes more than this share of the walkable cells
 BODY_BAND_M = (0.1, 1.8)  # floor + 0.1 m to eye (1.5 m) + 0.3 m: the route grid's band
 BODY_RADIUS_M = 0.2  # src/body.ts
 
@@ -80,7 +81,7 @@ def floor_from_world(bundle: dict) -> np.ndarray:
     return matrix
 
 
-def run_voxel(ply: Path, bundle: dict, out: Path) -> dict:
+def run_voxel(ply: Path, bundle: dict, out: Path, backend: str = "gpu") -> dict:
     """Aholo's Voxel task on the splat moved into the floor frame, into <out>/voxel/. Returns timing."""
     out.mkdir(parents=True, exist_ok=True)
     patch = out / "floor_from_world.patch.json"
@@ -101,8 +102,9 @@ def run_voxel(ply: Path, bundle: dict, out: Path) -> dict:
                     "opacityCutoff": OPACITY_CUTOFF,
                     "collisionMesh": "smooth",
                     "nodeEncoding": "raw",
+                    "backend": backend,
                     "compression": "none",
-                    "box": {"minCorner": [-30, -30, -2], "maxCorner": [30, 30, 5]},
+                    "box": {"minCorner": [-80, -80, -2], "maxCorner": [80, 80, 5]},
                 },
             },
         ],
@@ -204,7 +206,7 @@ def normals_z(triangles: np.ndarray) -> np.ndarray:
 # --------------------------------------------------------------------------------------
 
 
-def combine(mesh: np.ndarray | None, vox: Voxels) -> tuple[np.ndarray, dict]:
+def combine(mesh: np.ndarray | None, vox: Voxels, fill: bool = True) -> tuple[np.ndarray, dict]:
     """The combined collider (triangles, floor frame) and counts of what each step did."""
     z_centre = vox.centres(2)
     above = vox.solid & (z_centre - vox.size / 2 >= ABOVE_FLOOR_M - 1e-6)[None, None, :]
@@ -244,7 +246,7 @@ def combine(mesh: np.ndarray | None, vox: Voxels) -> tuple[np.ndarray, dict]:
     reach = int(np.ceil(HOLE_DISTANCE_M / vox.size))
     ball = np.linalg.norm(np.indices((2 * reach + 1,) * 3) - reach, axis=0) <= reach
     near_ours = ndimage.binary_dilation(near_ours, structure=ball)
-    fill = kept & ~near_ours
+    fill = (kept & ~near_ours) if fill else np.zeros_like(kept)
     added = box_faces(fill, vox)
 
     stats.update(
@@ -337,16 +339,28 @@ def build(scene: dict, root: Path, skip_voxel: bool) -> dict:
 
     voxel_run = {"skipped": True}
     if not skip_voxel or not (out / "voxel" / "voxel-meta.json").exists():
-        voxel_run = run_voxel(ply, bundle, out)
+        voxel_run = run_voxel(ply, bundle, out, scene.get("voxel_backend", "gpu"))
     vox = read_voxels(out / "voxel" / "voxel-meta.json")
 
     mesh_url = (bundle.get("mesh") or {}).get("url")
     mesh = read_glb_triangles(assets / mesh_url) if mesh_url else None
     triangles, stats = combine(mesh, vox)
-    write_glb_triangles(out / "collider.glb", triangles, {"frame": "floor frame, metres, z up", "rule": "tools/collider.py"})
 
     # Maps: ours, Aholo's collision mesh, Aholo's voxels and the combined collider.
     grid = nav_grid(bundle)
+    # A splat with many floaters (no plane prior) fills the walkway with voxel blobs; then the
+    # hole filling does more harm than good. Drop it when it takes away more than MAX_FILL_LOSS of
+    # the cells our mesh leaves walkable for the body (the floor fix is kept).
+    if mesh is not None and len(mesh):
+        ours_walk = walkable_for(grid, band_cells(grid, mesh), BODY_RADIUS_M).sum()
+        combined_walk = walkable_for(grid, band_cells(grid, triangles), BODY_RADIUS_M).sum()
+        stats["fill_walkable_loss"] = round(float(1 - combined_walk / max(ours_walk, 1)), 3)
+        if combined_walk < (1 - MAX_FILL_LOSS) * ours_walk:
+            triangles, stats2 = combine(mesh, vox, fill=False)
+            stats2["fill_walkable_loss"] = stats["fill_walkable_loss"]
+            stats2["fill_dropped"] = f"the voxel fill removed {stats['fill_walkable_loss']:.0%} of the mesh's walkable cells (limit {MAX_FILL_LOSS:.0%})"
+            stats = stats2
+    write_glb_triangles(out / "collider.glb", triangles, {"frame": "floor frame, metres, z up", "rule": "tools/collider.py"})
     aholo_mesh = read_glb_triangles(out / "voxel" / "collision.glb") if (out / "voxel" / "collision.glb").exists() else np.zeros((0, 3, 3))
     above = vox.solid & (vox.centres(2) - vox.size / 2 >= ABOVE_FLOOR_M - 1e-6)[None, None, :]
     marks = [(m["label"], m["xy_m"]) for m in scene.get("collider_marks", [])]

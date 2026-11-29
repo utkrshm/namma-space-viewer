@@ -184,8 +184,14 @@ def write_mesh_glb(path: Path, vertices, faces, normals=None, colours=None) -> d
     return {"file": path.name, "bytes": path.stat().st_size, "vertices": len(vertices), "faces": len(faces), "attributes": sorted(attributes)}
 
 
-def write_mesh_web(source: Path, out: Path, target_faces: int = 200_000) -> dict:
+def write_mesh_web(source: Path, out: Path, target_faces: int = 200_000, transform: np.ndarray | None = None) -> dict:
+    """`transform`: optional 4x4 similarity applied first (e.g. SfM world → floor frame)."""
     vertices, faces, normals, colours = read_ply_mesh(source)
+    if transform is not None:
+        vertices = vertices @ transform[:3, :3].T + transform[:3, 3]
+        if normals is not None:
+            normals = normals @ transform[:3, :3].T
+            normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
     v, f, n, c, cell = decimate_to(vertices, faces, target_faces, normals, colours)
     info = write_mesh_glb(out, v, f, n, c)
     info.update({"source": str(source), "source_faces": len(faces), "cluster_cell_m": round(cell, 4), "bounds_m": [v.min(0).round(3).tolist(), v.max(0).round(3).tolist()]})

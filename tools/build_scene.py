@@ -154,6 +154,13 @@ def load_poses(scene: dict, root: Path) -> list[dict]:
     if scene["timestamps"] == "frames_json":
         frames = json.loads((root / scene["frames"]).read_text())["frames"]
         time_of = {f["name"]: float(f["timestamp_s"]) for f in frames}
+    elif scene["timestamps"] == "source_name":
+        # An image sequence whose source files are named by capture time (unix seconds): times
+        # count from the first frame.
+        frames = json.loads((root / scene["frames"]).read_text())["frames"]
+        stamps = {f["name"]: float(Path(f["source_name"]).stem) for f in frames}
+        first = min(stamps.values())
+        time_of = {name: stamp - first for name, stamp in stamps.items()}
     else:
         time_of = None
 
@@ -239,8 +246,10 @@ def load_scene_frame(scene: dict, root: Path, poses: list[dict], points: dict) -
             "rotation": np.array(value["rotation"]),
             "origin": np.array(value["origin"]),
             "camera_height": float(value["camera_height"]),
-            "source": "scene_frame.json from the reconstruction run",
+            "source": value.get("source", "scene_frame.json from the reconstruction run"),
         }
+        if "metres_per_unit" in value:
+            frame["metres_per_unit"] = float(value["metres_per_unit"])
     else:
         frame = estimate_scene_frame(poses, points)
 
@@ -404,13 +413,18 @@ def scene_bounds(points: dict, matrix: np.ndarray) -> dict:
     return {"min": [round(float(v), 4) for v in lo], "max": [round(float(v), 4) for v in hi]}
 
 
-def write_sog(ply: Path, out: Path) -> None:
-    """PLY → SOG with PlayCanvas splat-transform (keeps all SH bands; NaNs dropped)."""
+def write_sog(ply: Path, out: Path, device: str | None = None, max_sh: int | None = None) -> None:
+    """PLY → SOG with PlayCanvas splat-transform (keeps all SH bands; NaNs dropped). `device`:
+    the SH clustering device ("cpu" keeps the GPU free), default splat-transform's choice."""
     if out.exists():
         return
     subprocess.run(
         # By path: Aholo's splat-transform (tools/collider.py) has the same bin name.
-        ["node", "node_modules/@playcanvas/splat-transform/bin/cli.mjs", "-q", "-w", "-N", str(ply), str(out)],
+        [
+            "node", "node_modules/@playcanvas/splat-transform/bin/cli.mjs", "-q", "-w",
+            *(["-g", device] if device else []), "-N", str(ply),
+            *(["-H", str(max_sh)] if max_sh is not None else []), str(out),
+        ],
         check=True,
         cwd=REPO,
     )
@@ -579,12 +593,20 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     )
 
     print(f"[{scene['id']}] splat → SOG")
-    write_sog(ply, out / "scene.sog")
+    # sog_max_sh: drop the SH bands above it (SH 0 needs no clustering: fast on CPU).
+    write_sog(ply, out / "scene.sog", scene.get("sog_device"), scene.get("sog_max_sh"))
 
     video = out / "capture.mp4"
     if not (skip_video and video.exists()):
         print(f"[{scene['id']}] encoding video")
-        write_video(root / scene["video"], video)
+        if scene.get("video_from_frames"):
+            # An image sequence: the frames in time order, each shown until the next one.
+            from tools import video_av
+
+            images = root / scene["frame_images"]
+            video_av.write_video_from_images([(p["t"], images / p["image"]) for p in poses], video, VIDEO_LONG_SIDE)
+        else:
+            write_video(root / scene["video"], video)
     write_poster(video, scene.get("start_t", camera_poses[0]["t"]), out / "poster.jpg")
     video_info = probe_video(video)
 
@@ -602,6 +624,7 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
             "bytes": (out / "scene.sog").stat().st_size,
             "count": points["count"],
             "source_ply_bytes": ply.stat().st_size,
+            "sh_bands": scene.get("sog_max_sh", 3),
         },
         "video": {"url": "capture.mp4", "bytes": video.stat().st_size, **video_info},
         "poster": "poster.jpg",
@@ -614,9 +637,28 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     # The scene mesh (optional `mesh`, a floor-frame PLY): its web copy for the Mesh view, the
     # collider and the sight lines; and the navigation bundle (optional `nav_bundle`), linked with
     # its pictures. The bundle's own `mesh.url` is mesh_web.glb, next to it in the scene folder.
+    floor_frame = None
+    if "metres_per_unit" in frame:
+        # The floor frame (metres, z up, floor z = 0) of this build: the aligned frame above in
+        # metres. Recorded in meta.json for the scene's nav bundle and collider.
+        unit = float(frame["metres_per_unit"])
+        floor_frame = {
+            "rotation": frame["rotation"].tolist(),
+            "origin": frame["origin"].tolist(),
+            "metres_per_unit": unit,
+            "formula": "floor = (world - origin) @ rotation.T * metres_per_unit",
+        }
+        meta["floor_frame"] = floor_frame
     if "mesh" in scene:
         print(f"[{scene['id']}] mesh → mesh_web.glb")
-        info = write_mesh_web(root / scene["mesh"], out / "mesh_web.glb")
+        transform = None
+        if scene.get("mesh_frame") == "world":
+            if floor_frame is None:
+                raise SceneError("mesh_frame = \"world\" needs metres_per_unit in the scene frame")
+            transform = np.eye(4)
+            transform[:3, :3] = unit * frame["rotation"]
+            transform[:3, 3] = -unit * frame["rotation"] @ frame["origin"]
+        info = write_mesh_web(root / scene["mesh"], out / "mesh_web.glb", transform=transform)
         meta["mesh"] = {"url": "mesh_web.glb", "frame": "floor frame, metres, z up", "faces": info["faces"], "source": info["source"]}
     if "nav_bundle" in scene:
         bundle = root / scene["nav_bundle"]

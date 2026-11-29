@@ -91,3 +91,36 @@ def write_poster(video: Path, t: float, out: Path) -> None:
         image = frame.to_image()
     image.thumbnail((360, 2000))
     image.convert("RGB").save(out, quality=82)
+
+
+def write_video_from_images(frames: list[tuple[float, Path]], out: Path, long_side: int = 1280) -> None:
+    """H.264 video from still images: each (time s, path) is shown from its time until the next
+    one, at 30 fps on the same timeline (1 s keyframes, +faststart), like write_video."""
+    from PIL import Image
+
+    frames = sorted(frames)
+    with av.open(str(out), "w", options={"movflags": "+faststart"}) as dst:
+        stream = None
+        last_index = -1
+        for t, path in frames:
+            image = Image.open(path).convert("RGB")
+            scale = min(1.0, long_side / max(image.size))
+            size = (round(image.width * scale / 2) * 2, round(image.height * scale / 2) * 2)
+            rgb = np.asarray(image.resize(size, Image.LANCZOS) if size != image.size else image)
+            if stream is None:
+                stream = dst.add_stream("libx264", rate=30)
+                stream.height, stream.width = rgb.shape[:2]
+                stream.pix_fmt = "yuv420p"
+                stream.time_base = Fraction(1, 30)
+                stream.codec_context.time_base = Fraction(1, 30)
+                stream.options = {"preset": "medium", "crf": "23", "g": "30", "keyint_min": "30", "sc_threshold": "0"}
+            index = max(last_index + 1, round(t * 30))
+            frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(rgb[: stream.height, : stream.width]), format="rgb24")
+            frame.pts = index
+            frame.time_base = Fraction(1, 30)
+            for packet in stream.encode(frame):
+                dst.mux(packet)
+            last_index = index
+        if stream is not None:
+            for packet in stream.encode():
+                dst.mux(packet)
