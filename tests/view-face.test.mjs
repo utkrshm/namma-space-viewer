@@ -56,15 +56,14 @@ test("sofa -> kitchen cabinet: the stop is in Room F, in front of the cabinet, f
   // The pipeline's standing point (3.34, -2.40) is behind the counter on the other side: not the front.
   const standing = cabinet.standing_point.xy_m;
   assert.ok((standing[0] - cx) * front.normal[0] + (standing[1] - cy) * front.normal[1] < 0, "the chosen front is not the side of the pipeline's standing point");
-  // The cabinet's front opens onto a galley strip (about 1 m wide, towards the fridge) that the room
-  // mesh closes off: no body of even 0.1 m clearance gets in (the mesh blocks the way round the
-  // cabinet's south end, near (1.67, -2.59)). So with the 0.2 m body kept, the rule gives up the front
-  // face (level 4) but keeps the room: the stop is beside the cabinet in Room F, with a clear view,
-  // not behind it on the counter side where the pipeline's standing point is.
+  // The cabinet's front opens onto a galley strip (about 1 m wide, towards the fridge). The p3_fd
+  // mesh closed it off (a floor bump near (1.67, -2.59)), so the walk gave up the front face (level
+  // 4) and stopped beside the cabinet. The joint-fine-tune mesh (30 Nov) and the combined collider
+  // leave it open: the route keeps 0.2 m and the stop is in front of the face (level 1 or better).
   const frontSpot = [cx + front.normal[0] * (front.halfDepth + 0.6), cy + front.normal[1] * (front.halfDepth + 0.6)];
   assert.equal(planner.walkable(frontSpot), true, "the galley in front of the cabinet is clear floor");
-  const reachFront = planner.planToView(from, [goals[3]], null, null);
-  assert.equal(reachFront.found && planner.lastGoal.tier === 0, false, "but no route keeping 0.2 m reaches it");
+  assert.ok(used.level <= 1, `the stop faces the cabinet's front (rule level ${used.level})`);
+  assert.ok(fromFace > 0 && fromFace < 2, `in front of the face: ${fromFace.toFixed(2)} m`);
   const again = planner.planToView(from, goals, null, cabinet.standing_point.xy_m, RELAXED.map((l) => l.relaxed));
   assert.deepEqual(again.polyline.at(-1), stop);
   assert.ok(used.level <= 4 && RELAXED[used.level].rules.sameRoom, "the room is kept");
