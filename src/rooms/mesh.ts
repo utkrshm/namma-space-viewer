@@ -50,6 +50,8 @@ export interface MeshColliderSetup {
   /** Margins to the mesh floor under and ceiling over the camera, metres (0.5 and 0.15). */
   floorMarginM?: number;
   ceilingMarginM?: number;
+  /** Down-facing surfaces wholly this high above the floor are ceilings (only limit the height), metres (2.0). */
+  ceilingAboveM?: number;
 }
 
 /** A collider over `triangles` (viewer space), with the height limits placed from the floor plane. */
@@ -67,6 +69,7 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
     cellSize: 0.2 * unit,
     floorMargin: (setup.floorMarginM ?? 0.5) * unit,
     ceilingMargin: (setup.ceilingMarginM ?? 0.15) * unit,
+    ceilingAbove: (setup.ceilingAboveM ?? 2.0) * unit,
   });
 }
 

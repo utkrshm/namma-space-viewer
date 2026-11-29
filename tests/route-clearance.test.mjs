@@ -18,14 +18,17 @@ import { makeCollider, trianglesFromObject, viewerUnitsPerMetre } from "../src/r
 import { viewerFromFloorOf } from "../src/rooms/model.ts";
 
 const DIR = new URL("../build/assets/new-home-r2/", import.meta.url).pathname;
-const skip = !existsSync(`${DIR}mesh_web.glb`) && "no New Home mesh in build/assets";
+// The facts below are of the p3_fd mesh (rooms_v2 bundle), the mesh these routes were measured on;
+// the site's current mesh (build/assets) may differ. ROUTE_MESH=<glb> uses another one.
+const MESH = process.env.ROUTE_MESH ?? new URL("../../../namma-space-iitb-vyas/outputs/spacegen/r2/rooms_v2/bundle/mesh_web.glb", import.meta.url).pathname;
+const skip = !existsSync(MESH) && `no New Home mesh at ${MESH}`;
 let scene = null;
 
 async function load() {
   if (scene) return scene;
   const bundle = JSON.parse(readFileSync(`${DIR}nav_bundle.json`, "utf8"));
   const meta = JSON.parse(readFileSync(`${DIR}meta.json`, "utf8"));
-  const buf = readFileSync(`${DIR}mesh_web.glb`);
+  const buf = readFileSync(MESH);
   const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "");
   const kit = createNavKit(bundle, { viewerFromWorld: meta.viewer_from_world });
   const matrix = viewerFromFloorOf(kit);

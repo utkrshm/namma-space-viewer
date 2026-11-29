@@ -42,6 +42,11 @@ export interface ColliderOptions {
   floorMargin?: number;
   /** The camera stays this far below the mesh ceiling over it (viewer units). */
   ceilingMargin?: number;
+  /**
+   * Down-facing triangles wholly this far or more above the floor (viewer units) are ceilings:
+   * over the camera they only limit its height and do not stop sideways moves. Default: none.
+   */
+  ceilingAbove?: number;
 }
 
 /** Height limits at one place, from the mesh surfaces above and below the camera. */
@@ -75,7 +80,9 @@ export class MeshCollider {
   private readonly buckets: Int32Array[] = [];
   readonly floorMargin: number;
   readonly ceilingMargin: number;
-  /** Up- and down-facing triangles (|normal.y| >= 0.5) for the floor and ceiling lookup, 9 numbers each. */
+  /** Per wall triangle: its lowest height when it is a ceiling (see ceilingAbove), else -Infinity. */
+  private readonly ceilingLow: Float32Array;
+    /** Up- and down-facing triangles (|normal.y| >= 0.5) for the floor and ceiling lookup, 9 numbers each. */
   private readonly surfaces: Float32Array;
   /** Per surface triangle: +1 faces up, -1 faces down. */
   private readonly facing: Int8Array;
@@ -108,6 +115,15 @@ export class MeshCollider {
     }
     this.triangles = Float32Array.from(kept);
     const walls = this.triangles;
+    // Ceilings: down-facing triangles. One wholly above the camera is a ceiling over it; the height
+    // limit keeps the camera under it, and the body's top (which reaches above the camera) does not
+    // push against it, or a bumpy ceiling would hold the camera still when it rises close to it.
+    this.ceilingLow = new Float32Array(walls.length / 9).fill(-Infinity);
+    for (let t = 0; t < walls.length / 9; t++) {
+      const n = normalOf(walls, t * 9);
+      const lowest = Math.min(walls[t * 9 + 1], walls[t * 9 + 4], walls[t * 9 + 7]);
+      if (n !== null && n[1] <= -0.5 && lowest >= this.floorY + (options.ceilingAbove ?? Infinity)) this.ceilingLow[t] = Math.min(walls[t * 9 + 1], walls[t * 9 + 4], walls[t * 9 + 7]);
+    }
 
     // Floor and ceiling candidates: every triangle that faces mostly up or down, at any height.
     const surf: number[] = [];
@@ -233,6 +249,7 @@ export class MeshCollider {
     let best = Infinity;
     const top = p.y + this.bodyTop;
     for (const t of this.near(p.x, p.z)) {
+      if (this.ceilingLow[t] >= p.y) continue; // a ceiling over the camera: the height limit handles it
       if (!this.inReach(t, p.x, p.z, this.bottomY, top, this.radius)) continue;
       _bodyEnd0.x = p.x; _bodyEnd0.y = this.bottomY; _bodyEnd0.z = p.z;
       _bodyEnd1.x = p.x; _bodyEnd1.y = top; _bodyEnd1.z = p.z;
@@ -257,6 +274,7 @@ export class MeshCollider {
       let any = false;
       for (const t of this.near(p.x, p.z)) {
         const top = p.y + this.bodyTop;
+        if (this.ceilingLow[t] >= p.y) continue; // a ceiling over the camera: the height limit handles it
         if (!this.inReach(t, p.x, p.z, this.bottomY, top, this.radius)) continue;
         _bodyEnd0.x = p.x; _bodyEnd0.y = this.bottomY; _bodyEnd0.z = p.z;
         _bodyEnd1.x = p.x; _bodyEnd1.y = top; _bodyEnd1.z = p.z;
