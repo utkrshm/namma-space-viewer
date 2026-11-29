@@ -53,3 +53,28 @@ timestamps = "frames_json"
 video = "data/videos/vyas-room.mp4"
 pois = "outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json"
 start_t = 70.0
+
+[[scene]]
+id = "corridor"
+title = "Corridor"
+# A live 3DRef run (MVSAnywhere + SILICA fused depth, no plane prior), refreshed by
+# tools/run_scene.py (build | pois | watch): its stage outputs (splat, mesh, fused depth, POI
+# answers) come from the run's state.json, the floor frame is estimated there, and everything is
+# written under site_dir and linked into build/assets/corridor/. The paths below are the stage
+# outputs at the time of writing; run_scene.py overrides them from state.json.
+run_folder = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d"
+site_dir = "outputs/spacegen/r2/site_assets/corridor"
+ply = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/splat/scene.ply"
+cameras = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/splat/cameras.json"
+mesh = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/mesh_6f86f0c9/mesh.ply"
+mesh_frame = "world"
+frames = "outputs/3dref-full-no-plane-20261129/continue_satnet_3dref_20261129_220442_a011c75e/run/frames/frames.json"
+frame_images = "outputs/3dref-full-no-plane-20261129/continue_satnet_3dref_20261129_220442_a011c75e/run/frames/images"
+timestamps = "source_name"
+video_from_frames = true
+scene_frame = "outputs/spacegen/r2/site_assets/corridor/scene_frame.json"
+pois = "outputs/spacegen/r2/site_assets/corridor/pois/pois.json"
+sog_device = "cpu"
+voxel_backend = "cpu"
+collider_dir = "corridor"
+start_t = 108.6667  # frame 00157: down the corridor
