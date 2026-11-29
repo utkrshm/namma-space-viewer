@@ -13,8 +13,8 @@ source_root = "../../../namma-space-iitb-vyas"  # this clone sits in /home/utkar
 [[scene]]
 id = "new-home-r2"
 title = "New Home (Round 2)"
-ply = "outputs/spacegen/new_home_r2/exp/n_fus_mvsa/splat/scene.ply"
-cameras = "outputs/spacegen/new_home_r2/exp/n_fus_mvsa/splat/cameras.json"
+ply = "outputs/spacegen/new_home_r2/exp/p3_fd/splat/scene.ply"
+cameras = "outputs/spacegen/new_home_r2/exp/p3_fd/splat/cameras.json"
 frames = "outputs/spacegen/new_home_r2/frames/frames.json"
 frame_images = "outputs/spacegen/new_home_r2/frames/images"
 scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
