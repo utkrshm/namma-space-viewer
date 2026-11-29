@@ -22,6 +22,11 @@ timestamps = "frames_json"
 video = "data/videos/new home.mp4"
 pois = "outputs/spacegen/r2/scene_pois/new-home-r2/pois.json"
 start_t = 258.9
+# Spots marked on the collider maps (tools/collider.py), floor frame metres.
+collider_marks = [
+  { label = "(a) gap in front of the cabinet", xy_m = [1.67, -2.59] },
+  { label = "(b) Room E", xy_m = [-1.155, 2.902] },
+]
 
 [[scene]]
 id = "vyas-room-r2"
