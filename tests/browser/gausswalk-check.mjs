@@ -223,7 +223,7 @@ try {
   const searchOpen = await page.evaluate(() => ({ open: document.querySelector(".search-layer").classList.contains("open"), focus: document.activeElement?.classList.contains("search-input"), value: document.activeElement?.value }));
   check("F opens the search with the cursor in it (no 'f' typed)", searchOpen.open && searchOpen.focus && searchOpen.value === "", JSON.stringify(searchOpen));
   await shot("07-search-all");
-  const query = SCENE.startsWith("vyas") ? "bed" : "chair";
+  const query = SCENE.startsWith("vyas") ? "bed" : SCENE === "corridor" ? "elevator" : "chair";
   await page.keyboard.type(query);
   await sleep(700);
   const results = await page.evaluate(() =>
@@ -354,7 +354,7 @@ try {
   // 12. Walk to: the picker shows results like the search (picture, name, room), smaller ------
   await page.evaluate(() => document.querySelector(".card-route")?.classList.remove("folded"));
   await page.click("#route-search");
-  await page.keyboard.type("cabinet");
+  await page.keyboard.type(SCENE === "corridor" ? "elevator" : "cabinet");
   await sleep(700);
   const picks = await page.evaluate(() => [...document.querySelectorAll(".route-result")].map((b) => ({ id: b.dataset.id, label: b.querySelector(".route-result-label").textContent, caption: b.querySelector(".route-result-caption").textContent, picture: b.querySelector("img")?.naturalWidth ?? 0, height: b.getBoundingClientRect().height })));
   check("Walk to lists matches with a picture, name and room, smaller than the search rows", picks.length > 0 && picks.every((r) => r.picture > 0 && r.caption && r.height < 74), JSON.stringify(picks.slice(0, 2)));

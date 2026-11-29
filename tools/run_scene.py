@@ -546,7 +546,7 @@ def build_pois(scene_id: str, run: Run, cams: dict, floor: dict, walk_bundle: di
         else:
             clusters.append([d])
 
-    thumbs = out_dir / "thumbs"
+    thumbs = out_dir / "pois_thumbs"  # the name server/pois-api.ts expects next to pois.json
     thumbs.mkdir(parents=True, exist_ok=True)
     grid = walk_bundle["grid"]
     raw = np.frombuffer(base64.b64decode(grid["clear_b64"]), np.uint8)
@@ -560,6 +560,7 @@ def build_pois(scene_id: str, run: Run, cams: dict, floor: dict, walk_bundle: di
     clusters = [c for c in clusters if len({d["frame"] for d in c}) >= MIN_FRAMES]
     stats["dropped_seen_in_one_frame"] = len(singles)
     pois = []
+    used_ids: set[str] = set()
     for c in clusters:
         xyz = np.median([d["xyz"] for d in c], axis=0)
         best = c[0]
@@ -567,7 +568,14 @@ def build_pois(scene_id: str, run: Run, cams: dict, floor: dict, walk_bundle: di
         texts = [d["text"] for d in c if d["text"]]
         text = max(set(texts), key=texts.count) if texts else None
         label = f"{LABELS[category]} {text}" if text and category in ("room", "room number") else LABELS[category]
-        poi_id = f"{category.replace(' ', '-')}-x{xyz[0]:+.0f}y{xyz[1]:+.0f}-{len(pois)}"
+        # Ids from the category and the position (half metres), so a refresh keeps them while the
+        # object does not move; a second object in the same spot gets -2, -3, ...
+        base = f"{category.replace(' ', '-')}-x{xyz[0] * 2:+.0f}y{xyz[1] * 2:+.0f}"
+        poi_id, n = base, 1
+        while poi_id in used_ids:
+            n += 1
+            poi_id = f"{base}-{n}"
+        used_ids.add(poi_id)
         # Stand between the object and where it was seen from, on walkable floor, ~1.2 m away.
         seen = np.median([d["camera"] for d in c], axis=0)
         direction = seen[:2] - xyz[:2]
@@ -646,7 +654,7 @@ def link_into(assets: Path, build_dir: Path, pois_dir: Path) -> None:
             link.unlink()
         if not link.exists():
             link.symlink_to(target)
-    for name, target in (("pois.json", pois_dir / "pois.json"), ("pois_thumbs", pois_dir / "thumbs")):
+    for name, target in (("pois.json", pois_dir / "pois.json"), ("pois_thumbs", pois_dir / "pois_thumbs")):
         link = assets / name
         if link.is_symlink():
             link.unlink()

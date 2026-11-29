@@ -48,7 +48,8 @@ const state = () =>
     return { floor_m: f.map((v) => +v.toFixed(3)), tier: director.lastPlanTier, collider: poi.rooms?.colliderUrl ?? null, renderer: viewer.kind };
   });
 
-await page.goto(`http://localhost:${PORT}/${QUERY}#new-home-r2`, { waitUntil: "domcontentloaded" });
+const SCENE = process.env.SCENE ?? "new-home-r2";
+await page.goto(`http://localhost:${PORT}/${QUERY}#${SCENE}`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#loader.done", { timeout: 600000 });
 await page.waitForFunction(() => window.gausswalk.poi.markerCount > 0 && window.gausswalk.poi.rooms?.colliderUrl, { timeout: 120000 });
 await sleep(4000);
@@ -66,14 +67,51 @@ cdp.on("Page.screencastFrame", async (event) => {
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
 
 const result = { mode: MODE, query: QUERY };
+// Corridor modes: "path" follows the capture path (C, then Space after a while); "wall" walks
+// straight (W) from the start view, then turns left 90 degrees and walks into the wall.
+if (MODE === "path" || MODE === "wall") {
+  result.start = await state();
+  if (MODE === "path") {
+    await page.keyboard.press("KeyC");
+    await sleep(14000);
+    result.following = await page.evaluate(() => ({ active: window.gausswalk.player.active, playing: window.gausswalk.player.playing, t: window.gausswalk.player.t }));
+    await page.keyboard.press("Space");
+    await sleep(1500);
+  } else {
+    await page.keyboard.down("KeyW");
+    await sleep(4000);
+    await page.keyboard.up("KeyW");
+    await sleep(600);
+    result.walked = await state();
+    await page.keyboard.down("ArrowLeft");
+    await sleep(1000);
+    await page.keyboard.up("ArrowLeft");
+    await page.keyboard.down("KeyW");
+    await sleep(6000);
+    await page.keyboard.up("KeyW");
+    await sleep(800);
+    result.into_wall = await state();
+    await page.keyboard.down("ArrowRight");
+    await sleep(2000);
+    await page.keyboard.up("ArrowRight");
+    await page.keyboard.down("KeyW");
+    await sleep(6000);
+    await page.keyboard.up("KeyW");
+    await sleep(800);
+    result.into_other_wall = await state();
+  }
+}
+
 // Fly to the sofa: F, type, Enter (the search's first result).
-await page.keyboard.press("KeyF");
-await sleep(500);
-await page.keyboard.type("sofa", { delay: 80 });
-await sleep(900);
-await page.keyboard.press("Enter");
-await sleep(4500);
-result.at_sofa = await state();
+if (MODE === "walk" || MODE === "collide") {
+  await page.keyboard.press("KeyF");
+  await sleep(500);
+  await page.keyboard.type("sofa", { delay: 80 });
+  await sleep(900);
+  await page.keyboard.press("Enter");
+  await sleep(4500);
+  result.at_sofa = await state();
+}
 
 if (MODE === "walk") {
   // Walk to the kitchen cabinet: open the card, type, pick the cabinet, Walk there.
@@ -90,7 +128,7 @@ if (MODE === "walk") {
   await sleep(2500);
   result.end = await state();
   result.arrival = await page.$eval("#route-arrival", (e) => (e.hidden ? "" : e.textContent));
-} else {
+} else if (MODE === "collide") {
   // Rise above the sofa (Q), then walk into it (W), then turn toward a wall and walk into it.
   await page.keyboard.down("KeyQ");
   await sleep(1400);

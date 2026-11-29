@@ -1,5 +1,5 @@
 // POI tags against the photos they came from: for some POIs of a scene, the page at the capture
-// pose (and field of view) of one frame that detected it, places shown, the interface hidden.
+// pose (and field of view) of one frame that detected it, only its tag shown, the interface hidden.
 // tools/poi_tag_sheet.py then puts the photo (with the model's boxes) next to it.
 //
 //   PORT=4190 node tests/browser/poi-tags.mjs <scene-id> <out dir> [count]
@@ -51,8 +51,9 @@ for (const poi of chosen) {
   const name = poi.frames[Math.floor(poi.frames.length / 2)];
   const frame = frames.find((f) => f.name === name);
   if (!frame) continue;
-  await page.evaluate((frame) => {
-    const { viewer, controls, director, player } = window.gausswalk;
+  await page.evaluate((frame, id) => {
+    const { viewer, controls, director, player, poi } = window.gausswalk;
+    poi.markers?.setVisibleIds([id]); // only this POI's tag (test handle)
     director.stop();
     if (player.active) player.exit();
     controls.enabled = false;
@@ -67,7 +68,7 @@ for (const poi of chosen) {
     viewer.camera.position.fromArray(frame.p);
     viewer.camera.quaternion.fromArray(frame.q);
     viewer.camera.updateMatrixWorld(true);
-  }, frame);
+  }, frame, poi.id);
   await sleep(2500);
   const side = Math.round(900 * Math.min(1, frame.aspect));
   await page.screenshot({ path: `${OUT}/${poi.id}.png`, clip: { x: Math.round((1440 - side) / 2), y: 0, width: side, height: 900 } });
