@@ -246,7 +246,11 @@ for (const renderer of RENDERERS) {
     const photoFrames = capture.map((f, i) => [f, i]).filter(([f]) => f.split === "val").filter((_, k) => k % 15 === 7).map(([, i]) => i);
     if (photoFrames.length && !process.env.NO_PHOTO) {
       mkdirSync(`${dir}/photo`, { recursive: true });
-      await page.evaluate(() => window.gausswalk.poi.setPlacesVisible(false));
+      await page.evaluate(() => {
+        window.gausswalk.poi.setPlacesVisible(false);
+        // The planned route of the overlay shots is drawn in the 3D view: clear it (test handle).
+        window.gausswalk.director.routeView?.clear();
+      });
       await page.addStyleTag({ content: "body * { visibility: hidden !important; } #viewport, #viewport > canvas, .aholo-layer, .aholo-layer * { visibility: visible !important; }" });
       for (const index of photoFrames) {
         const frame = capture[index];
