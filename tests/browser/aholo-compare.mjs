@@ -3,7 +3,7 @@
 //   npm run build && npx vite preview --port 4190 &
 //   PORT=4190 node tests/browser/aholo-compare.mjs <scene-id> <out dir> [extra query, e.g. "&taa=1"]
 //
-// For each renderer (`?renderer=spark` is the default page, `?renderer=aholo` the Aholo path):
+// For each renderer (`?renderer=spark` the Spark path, `?renderer=aholo` the Aholo path, also the default page):
 //   - load time: navigation to the loader's "done", and the bytes downloaded (CDP, all requests);
 //   - the same camera poses (POIs' standing points looking at the POI, and fixed floor-frame
 //     spots), same 1440 x 900 window: screenshots with the places hidden (image quality) and,
@@ -71,7 +71,7 @@ async function open(browser, renderer) {
     bytes += e.encodedDataLength;
     if (/scene\.(sog|esz)|lod-meta|\.esz/.test(urls.get(e.requestId) ?? "")) splatBytes += e.encodedDataLength;
   });
-  const query = renderer === "spark" ? "" : `?renderer=${renderer}${EXTRA}`;
+  const query = renderer === "spark" ? "?renderer=spark" : `?renderer=${renderer}${EXTRA}`;
   const t0 = Date.now();
   await page.goto(`http://localhost:${PORT}/${query}#${SCENE}`, { waitUntil: "domcontentloaded" });
   await page.waitForSelector("#loader.done", { timeout: 600000 });

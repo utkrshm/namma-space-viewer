@@ -7,7 +7,7 @@
 //   node tests/browser/gausswalk-check.mjs <scene-id> <out-dir>
 //
 // Uses the real GPU through ANGLE/Vulkan (headless). SOFTWARE=1 uses SwiftShader instead (slow).
-// QUERY="?renderer=aholo" runs it on the Aholo path. Needs puppeteer-core: PUPPETEER_CORE=<path to its folder>. The + check writes a POI to
+// Aholo is the default; QUERY="?renderer=spark" runs it on the Spark path. Needs puppeteer-core: PUPPETEER_CORE=<path to its folder>. The + check writes a POI to
 // build/assets/<scene>/pois.json through the local API and removes it again at the end (the file
 // is restored to what it was). Exits non-zero when a check fails.
 

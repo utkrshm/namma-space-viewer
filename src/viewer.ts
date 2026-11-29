@@ -1,7 +1,7 @@
 // three.js + Spark renderer that shows one splat scene at a time.
 //
-// The splat renderer is Spark by default. `?renderer=aholo` draws the splat with Aholo instead
-// (src/aholo/splat-layer.ts): Aholo's canvas sits under a transparent three.js canvas that draws
+// The splat renderer is Aholo by default (src/aholo/splat-layer.ts); `?renderer=spark` draws the
+// splat with Spark instead. Aholo's canvas sits under a transparent three.js canvas that draws
 // the overlays (labels, outlines, route, mesh), with the same camera. The rest of the page is the
 // same with either renderer.
 
@@ -17,9 +17,9 @@ export interface LoadProgress {
 
 export type SplatRendererKind = "spark" | "aholo";
 
-/** The splat renderer named in the page URL (`?renderer=aholo`), Spark otherwise. */
+/** The splat renderer named in the page URL (`?renderer=spark`), Aholo otherwise. */
 export function rendererFromUrl(search = location.search): SplatRendererKind {
-  return new URLSearchParams(search).get("renderer") === "aholo" ? "aholo" : "spark";
+  return new URLSearchParams(search).get("renderer") === "spark" ? "spark" : "aholo";
 }
 
 const BACKGROUND = 0x07080a;

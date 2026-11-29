@@ -106,13 +106,13 @@ Tests: `npm run test:poi`, `test:route`, `test:wave`, `test:poimenu`, `test:room
 real capture paths, keymap content, easing). Browser check of this interface (real GPU):
 `node tests/browser/gausswalk-check.mjs <scene> <out dir>`.
 
-### Splat renderer: Spark (default) or Aholo (`?renderer=aholo`)
+### Splat renderer: Aholo (default) or Spark (`?renderer=spark`)
 
-`http://localhost:4178/?renderer=aholo#new-home-r2` draws the splat with Aholo
-(`@manycore/aholo-viewer`, MIT) instead of Spark: Aholo's canvas lies under a transparent three.js
-canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
+The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT) by default;
+`http://localhost:4178/?renderer=spark#new-home-r2` uses Spark instead. Aholo's canvas lies under a
+transparent three.js canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
 controls, keys, follow-path, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
-`src/viewer.ts`). Options: `&taa=1` (Aholo's static TAA), `&pack=sog` (SOG layout instead of
+`src/viewer.ts`). Options: `?taa=1` (Aholo's static TAA), `?pack=sog` (SOG layout instead of
 Compressed). Differences: `+` places the point on the scene mesh, not the splat (Aholo has no
 public splat ray cast). Comparison: `tests/browser/aholo-compare.mjs`, `tools/side_by_side.py`,
 `tools/photo_score.py`; results in `outputs/spacegen/r2/site_aholo/REPORT.md`.

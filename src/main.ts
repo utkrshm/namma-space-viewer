@@ -45,7 +45,7 @@ const ui = {
   controlsButton: $<HTMLButtonElement>("controls-button"),
 };
 
-// Spark draws the splat unless the URL says `?renderer=aholo` (src/viewer.ts).
+// Aholo draws the splat unless the URL says `?renderer=spark` (src/viewer.ts).
 const viewer = new Viewer(ui.viewport, rendererFromUrl());
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const minimap = new Minimap(ui.minimap);
