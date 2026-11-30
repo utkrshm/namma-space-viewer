@@ -38,6 +38,7 @@ import { PoiMenu } from "./menu.ts";
 import { addToFile, readPoiFile, removeFromFile } from "./persist.ts";
 import { parsePoiFile, sceneBundle } from "./scene-pois.ts";
 import { MeshReveal } from "../meshview/reveal.ts";
+import { LabelOcclusion, type OccludedLabel } from "./occlusion.ts";
 import { RoomsLayer } from "../rooms/layer.ts";
 import { renameRoom, viewerFromFloorOf, type BundleRoom } from "../rooms/model.ts";
 import type { Boundary } from "../walkable";
@@ -83,6 +84,9 @@ export interface AddResult {
   reason?: string;
 }
 
+/** Mesh hits this close to a label (m) never hide it. */
+const OCCLUSION_TOLERANCE_M = 0.3;
+
 export class PoiLayer {
   /** Called with the merged kit (pois.json plus this browser's edits) after every change. */
   onKitChange: (kit: NavKit) => void = () => {};
@@ -106,6 +110,8 @@ export class PoiLayer {
   private kit: NavKit | null = null;
   private edits: PoiEdits = emptyEdits("");
   private markers: PoiMarkers | null = null;
+  /** Hides the POI tags and doorway labels that a wall or furniture stands in front of. */
+  private readonly occlusion = new LabelOcclusion();
   private selected: string | null = null;
   private naming = false;
   private mode: PoiMode = "browse";
@@ -267,9 +273,35 @@ export class PoiLayer {
   update(deltaTime: number): void {
     this.markers?.update(this.host.viewer.camera);
     this.rooms.update();
+    this.occlusion.apply(this.kit, this.host.viewer.camera, this.occludedLabels());
     this.reveal.update(deltaTime);
     this.followMenu();
     if (this.flight.active) this.flight.update(deltaTime);
+  }
+
+  /**
+   * The scene mesh (viewer-space triangles, nine numbers each) that hides the labels behind walls
+   * and furniture; null shows every label.
+   */
+  setOccluder(triangles: Float32Array | null): void {
+    this.occlusion.setTriangles(triangles);
+  }
+
+  /** The labels the occlusion test applies to: POI tags (around their object) and doorway pills. */
+  private occludedLabels(): OccludedLabel[] {
+    const labels: OccludedLabel[] = [];
+    const kit = this.kit;
+    if (this.markers && kit) {
+      const byId = new Map(kit.pois.map((poi) => [poi.id, poi]));
+      for (const sprite of this.markers.sprites) {
+        const size = (byId.get(sprite.userData.poiId as string) as { box?: { size_m?: number[] } } | undefined)?.box?.size_m;
+        // The tag sits at the object's centre: its own surfaces lie up to about half its width away.
+        const half = size ? Math.max(size[0] ?? 0, size[1] ?? 0) / 2 : 0;
+        labels.push({ sprite, toleranceM: OCCLUSION_TOLERANCE_M + Math.min(half, 0.8), resetEachFrame: true });
+      }
+    }
+    if (this.visible) for (const sprite of this.rooms.labelSprites) labels.push({ sprite, toleranceM: OCCLUSION_TOLERANCE_M, resetEachFrame: false });
+    return labels;
   }
 
   /** Stop a fly-to in progress (the user took the camera). */

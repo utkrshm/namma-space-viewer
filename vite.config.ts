@@ -3,6 +3,8 @@ import sirv from "sirv";
 import { poisApi } from "./server/pois-api.ts";
 
 const ASSETS = "build/assets";
+// Hosts besides localhost that may reach the dev and preview servers (the ngrok tunnel).
+const ALLOWED_HOSTS = ["paced-cabana-phrase.ngrok-free.dev"];
 
 // In development the scene assets are served from build/assets/ at /assets/*, the same
 // path the Cloudflare Pages Function serves them from R2 in production, so asset URLs are
@@ -37,4 +39,6 @@ export default defineConfig({
   optimizeDeps: { exclude: ["@sparkjsdev/spark", "@manycore/aholo-viewer"] },
   // The app bundle goes to /app/ because /assets/* is the R2 scene route.
   build: { target: "es2022", assetsDir: "app", chunkSizeWarningLimit: 4000 },
+  server: { allowedHosts: ALLOWED_HOSTS },
+  preview: { allowedHosts: ALLOWED_HOSTS },
 });

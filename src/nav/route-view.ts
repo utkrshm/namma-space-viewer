@@ -14,6 +14,8 @@ import type { PlanFound } from "./planner";
 const ROUTE_COLOR = ROUTE_COLOUR_HEX; // shared with the plan: src/nav/route-colour.ts
 const WALKED_COLOR = 0x6b5a52;
 const BEACON_COLOR = 0xffc857;
+/** Mesh triangles lying entirely below this height (m) are floor: they never hide the route. */
+const OCCLUDER_FLOOR_CUT_M = 0.15;
 
 export class RouteView {
   private line: RouteLine | null = null;
@@ -21,6 +23,8 @@ export class RouteView {
   private kit: NavKit | null = null;
   private readonly group = new THREE.Group();
   private clock = 0;
+  private occluderTriangles: Float32Array | null = null;
+  private occluder: { kit: NavKit; mesh: THREE.Mesh } | null = null;
 
   constructor(scene: THREE.Scene) {
     this.group.name = "route-view";
@@ -35,6 +39,19 @@ export class RouteView {
     this.kit = kit;
     this.line = createRouteLine(THREE, kit, asKitRoute(kit, plan), { widthM: 0.3, color: ROUTE_COLOR, walkedColor: WALKED_COLOR });
     this.beacon = createBeacon(THREE, { color: BEACON_COLOR, radius: 0.18, height: 0.9 });
+
+    // The splat is drawn in its own canvas and leaves no depth here, so without help the ribbon
+    // shows through walls and furniture. An invisible copy of the scene mesh (floor left out)
+    // writes depth first, and the ribbon is depth-tested against it: the parts behind a wall or
+    // a cabinet are hidden. The destination marker stays visible through everything.
+    const occluder = this.occluderFor(kit);
+    if (occluder) {
+      this.line.object.traverse((object) => {
+        const material = (object as THREE.Mesh).material as THREE.Material | undefined;
+        if (material) material.depthTest = true;
+      });
+      this.group.add(occluder);
+    }
 
     const end = plan.polyline[plan.polyline.length - 1];
     this.beacon.setPosition(kit.frames.floorToViewer([end[0], end[1], 0]) as Vec3);
@@ -59,6 +76,44 @@ export class RouteView {
     this.line = null;
     this.beacon = null;
     this.kit = null;
+  }
+
+  /**
+   * The scene's mesh (viewer-space triangles, 9 numbers each; null when it has none) that hides
+   * the parts of the route behind walls and furniture.
+   */
+  setOccluder(triangles: Float32Array | null): void {
+    this.occluderTriangles = triangles;
+    if (this.occluder) {
+      this.group.remove(this.occluder.mesh);
+      this.occluder.mesh.geometry.dispose();
+      (this.occluder.mesh.material as THREE.Material).dispose();
+      this.occluder = null;
+    }
+  }
+
+  /** Depth-only mesh of the occluder triangles minus the floor, built once per kit. */
+  private occluderFor(kit: NavKit): THREE.Mesh | null {
+    const triangles = this.occluderTriangles;
+    if (!triangles || triangles.length < 9) return null;
+    if (this.occluder?.kit === kit) return this.occluder.mesh;
+    this.setOccluder(triangles);
+
+    const cut = OCCLUDER_FLOOR_CUT_M * kit.viewerUnitsPerMetre; // viewer y is height above the floor
+    const kept: number[] = [];
+    for (let i = 0; i + 8 < triangles.length; i += 9) {
+      if (triangles[i + 1] < cut && triangles[i + 4] < cut && triangles[i + 7] < cut) continue;
+      for (let k = 0; k < 9; k++) kept.push(triangles[i + k]);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(kept, 3));
+    const material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: true, depthTest: true, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = "route-occluder";
+    mesh.renderOrder = 850; // before the route (900 and above)
+    mesh.frustumCulled = false;
+    this.occluder = { kit, mesh };
+    return mesh;
   }
 
   get visible(): boolean {

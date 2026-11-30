@@ -72,6 +72,7 @@ const poi = new PoiLayer({
     meshBoundary = boundary;
     const mesh = boundary as { triangles?: Float32Array; allTriangles?: Float32Array } | null;
     director.setMesh(mesh?.triangles ?? null);
+    poi.setOccluder(mesh?.allTriangles ?? mesh?.triangles ?? null);
     viewer.setPickTriangles(mesh?.allTriangles ?? mesh?.triangles ?? null);
     controls.area = meshBoundary ?? walkableBoundary;
   },

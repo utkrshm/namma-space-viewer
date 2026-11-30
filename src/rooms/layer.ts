@@ -92,6 +92,11 @@ export class RoomsLayer {
     if (id && fly) this.host.flyTo(id);
   }
 
+  /** The doorway labels (sprites at doorway centres), e.g. to hide those behind a wall. */
+  get labelSprites(): readonly THREE.Sprite[] {
+    return this.labels;
+  }
+
   /** Show or hide the room outline and the doorway labels (the P key). */
   setVisible(visible: boolean): void {
     this.group.visible = visible;

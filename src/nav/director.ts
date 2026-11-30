@@ -156,6 +156,7 @@ export class NavDirector {
   setMesh(triangles: Float32Array | null): void {
     this.meshTriangles = triangles;
     this.meshClear = null;
+    this.routeView.setOccluder(triangles);
     if (this.kit) this.planner = this.makePlanner(this.kit);
   }
 
