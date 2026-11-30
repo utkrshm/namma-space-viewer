@@ -203,7 +203,8 @@ export class FlyControls {
   private readonly pointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || this.dragging || this.blockDrag()) return;
     this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, started: false };
-    this.element.setPointerCapture(event.pointerId);
+    // A locked pointer cannot be captured (and needs no capture).
+    if (!this.looking) this.element.setPointerCapture(event.pointerId);
   };
 
   private readonly pointerMove = (event: PointerEvent): void => {
