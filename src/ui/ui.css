@@ -204,12 +204,29 @@
   transform: rotate(-45deg);
 }
 
-.card.folded > :not(.card-head) {
-  display: none !important;
+/* A foldable card's body (main.ts, foldable): its row eases between 0 and its height. */
+.card-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 220ms var(--ease),
+    opacity 180ms var(--ease);
 }
 
-.card.folded {
-  padding-bottom: 0 !important;
+.card.folded > .card-fold {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.card-fold-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.card-fold-body {
+  display: flex;
+  flex-direction: column;
 }
 
 .card-head h2 {

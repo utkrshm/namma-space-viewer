@@ -140,17 +140,34 @@ const pathBar = new PathBar($("path-bar"), player, {
 new Joystick($("joystick"), (forward, right) => controls.setStick(forward, right));
 
 // The Rooms and Walk to cards start folded to their title line; click the title to open one.
+// The rest of the card goes in a wrapper whose height eases open and shut (ui.css, .card-fold).
+// Other code opens a card by removing `folded` (a planned route opens Walk to), so the
+// title's aria-expanded and the body's inert follow the class, not the click.
 function foldable(card: HTMLElement): void {
   const head = card.querySelector<HTMLElement>(":scope > .card-head");
   if (!head) return;
+  const fold = document.createElement("div");
+  const inner = document.createElement("div");
+  const body = document.createElement("div");
+  fold.className = "card-fold";
+  inner.className = "card-fold-inner";
+  body.className = "card-fold-body";
+  body.append(...[...card.children].filter((child) => child !== head));
+  inner.append(body);
+  fold.append(inner);
+  card.append(fold);
+
   card.classList.add("foldable", "folded");
   head.setAttribute("role", "button");
   head.tabIndex = 0;
-  head.setAttribute("aria-expanded", "false");
-  const toggle = () => {
-    card.classList.toggle("folded");
-    head.setAttribute("aria-expanded", String(!card.classList.contains("folded")));
+  const sync = () => {
+    const folded = card.classList.contains("folded");
+    head.setAttribute("aria-expanded", String(!folded));
+    fold.inert = folded;
   };
+  new MutationObserver(sync).observe(card, { attributes: true, attributeFilter: ["class"] });
+  sync();
+  const toggle = () => card.classList.toggle("folded");
   head.addEventListener("click", toggle);
   head.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" && event.key !== " ") return;

@@ -3,6 +3,10 @@
 .card-rooms {
   flex: none;
   gap: 0;
+}
+
+/* Inside the fold (main.ts), so the space folds away with the body. */
+.card-rooms .card-fold-body {
   padding-bottom: 10px;
 }
 
