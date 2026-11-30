@@ -42,11 +42,11 @@ export class RouteView {
 
     // The splat is drawn in its own canvas and leaves no depth here, so without help the ribbon
     // shows through walls and furniture. An invisible copy of the scene mesh (floor left out)
-    // writes depth first, and the ribbon is depth-tested against it: the parts behind a wall or
-    // a cabinet are hidden. The destination marker stays visible through everything.
+    // writes depth first, and the ribbon and the destination marker are depth-tested against it:
+    // the parts behind a wall, a door or a cabinet are hidden.
     const occluder = this.occluderFor(kit);
     if (occluder) {
-      this.line.object.traverse((object) => {
+      for (const part of [this.line.object, this.beacon.object]) part.traverse((object) => {
         const material = (object as THREE.Mesh).material as THREE.Material | undefined;
         if (material) material.depthTest = true;
       });

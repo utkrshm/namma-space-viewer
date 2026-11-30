@@ -23,6 +23,10 @@
 // folder); the file is then written at the resolved path, and pictures go to `pois_thumbs/` next
 // to it, linked into the scene folder. Every other link is refused.
 //
+// Only this machine may write: a request that came through a tunnel or proxy (an ngrok link) or
+// names another host is answered 405, so the viewer keeps the POI in that browser instead, as
+// on a static host.
+//
 // Safety: the scene folder must be a real directory (not a symlink) under `root`, links are
 // checked as above, ids and names are checked, bodies are limited to 2 MB, and writes go through
 // a temporary file and a rename so a crash cannot leave half a file.
@@ -249,6 +253,21 @@ export function removePoiFromFile(root: string, scene: string, id: string, optio
  * Connect-style middleware for /api/pois. `root` is the asset folder (build/assets). Writes are
  * done one at a time so two quick adds cannot overwrite each other.
  */
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * True for a request made on this machine: from a loopback address, to a localhost host name, and
+ * not forwarded by a proxy or tunnel (ngrok connects from loopback but adds X-Forwarded-For and
+ * keeps the public host name).
+ */
+export function isLocalRequest(req: IncomingMessage): boolean {
+  const address = req.socket.remoteAddress ?? "";
+  const loopback = address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+  const host = (req.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
+  const forwarded = req.headers["x-forwarded-for"] !== undefined || req.headers["x-forwarded-host"] !== undefined || req.headers.forwarded !== undefined;
+  return loopback && LOCAL_HOSTS.has(host) && !forwarded;
+}
+
 export function poisApi(root: string, options: ApiOptions = {}) {
   const base = resolve(root);
   let queue: Promise<unknown> = Promise.resolve();
@@ -258,6 +277,10 @@ export function poisApi(root: string, options: ApiOptions = {}) {
     const match = /^\/api\/pois\/([^/]+)(?:\/([^/]+))?\/?$/.exec(url.pathname);
     if (!match) return next();
     const [, scene, id] = match.map((part) => (part === undefined ? part : decodeURIComponent(part)));
+    if (!isLocalRequest(req)) {
+      send(res, 405, { error: "adding places to the scene files works only on the machine that runs the site" });
+      return;
+    }
 
     const run = async () => {
       try {
