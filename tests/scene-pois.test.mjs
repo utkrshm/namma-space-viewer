@@ -53,10 +53,13 @@ for (const scene of SCENES) {
     assert.deepEqual(merged.pois.map((p) => p.id), file.pois.map((p) => p.id));
     const roomIds = new Set(bundle.rooms.map((r) => r.id));
     assert.ok(merged.pois.every((p) => p.room === null || roomIds.has(p.room)), "rooms are the bundle's (Room A, ...)");
-    // The bundle was built from the same pipeline file: each POI lands in the same room there.
+    // The bundle was built from the same pipeline file: each of its POIs still in pois.json lands in
+    // the same room there. (pois.json is edited live in R2: places can be removed or added.)
     const bundleRoom = new Map(bundle.pois.map((p) => [p.id, p.room]));
-    const same = merged.pois.filter((p) => bundleRoom.has(p.id) && bundleRoom.get(p.id) === p.room).length;
-    assert.equal(same, bundle.pois.length, `${same}/${bundle.pois.length} POIs in the same room as in the bundle`);
+    const shared = merged.pois.filter((p) => bundleRoom.has(p.id));
+    const same = shared.filter((p) => bundleRoom.get(p.id) === p.room).length;
+    assert.ok(shared.length > 0, "pois.json shares POIs with the bundle");
+    assert.equal(same, shared.length, `${same}/${shared.length} shared POIs in the same room as in the bundle`);
     for (const room of merged.rooms) assert.deepEqual(room.pois.sort(), merged.pois.filter((p) => p.room === room.id).map((p) => p.id).sort());
     const first = file.pois[0];
     assert.ok(searchPlaces(kit, first.label, 5).some((h) => h.id === first.id), `search finds "${first.label}"`);

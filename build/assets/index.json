@@ -3,7 +3,7 @@
  "scenes": [
   {
    "id": "house",
-   "title": "New Home (Round 2)",
+   "title": "House",
    "poster": "house/poster.jpg",
    "splat_bytes": 33782591,
    "splat_count": 2634779,
@@ -12,7 +12,7 @@
   },
   {
    "id": "room",
-   "title": "Hostel Room (Round 2)",
+   "title": "Room",
    "poster": "room/poster.jpg",
    "splat_bytes": 22144496,
    "splat_count": 1500000,

@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "id": "room",
- "title": "Hostel Room (Round 2)",
+ "title": "Room",
  "units": "camera heights (median phone height above the floor, about 1.5 m)",
  "viewer_from_world": [
   0.221219577,

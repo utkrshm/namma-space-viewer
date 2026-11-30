@@ -2,8 +2,9 @@
 # production (functions/assets/[[path]].ts), when a push to main changes them.
 #
 # Only main: production and every preview share one bucket, so a branch must not overwrite it.
-# Only the scenes whose files changed are uploaded (with index.json), through
-# tools/upload_r2.sh; "Run workflow" (manual) uploads everything.
+# Only the files that changed are uploaded. Never <scene>/pois.json or <scene>/pois_thumbs/: the
+# places are edited live in R2 (room names, renames, additions), so R2 holds the newest copy and
+# an upload from git would overwrite those edits. "Run workflow" (manual) uploads every other file.
 #
 # Needs the same secret and variable as deploy.yml; the API token also needs
 # Account > Workers R2 Storage > Edit.
@@ -48,20 +49,23 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          # Manual run, or a new branch with no previous commit: everything.
+          # Manual run, or a push with no previous commit to compare with: every file.
           if [ "$EVENT" != "push" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            bash tools/upload_r2.sh
-            exit 0
-          fi
-          # The scene folders (build/assets/<id>/...) that this push changed and that still exist
-          # (a removed scene has nothing to upload; its objects stay in R2 until deleted by hand).
-          mapfile -t scenes < <(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- build/assets \
-            | sed -n 's|^build/assets/\([^/]*\)/.*|\1|p' | sort -u \
-            | while read -r id; do [ -d "build/assets/$id" ] && echo "$id"; done)
-          if [ ${#scenes[@]} -gt 0 ]; then
-            bash tools/upload_r2.sh "${scenes[@]}"
+            mapfile -t files < <(git ls-files build/assets)
           else
-            # Only index.json (the scene list) changed.
-            npx wrangler r2 object put "gausswalk-scenes/index.json" --file build/assets/index.json \
-              --content-type application/json --remote
+            mapfile -t files < <(git diff --name-only --diff-filter=AM "$BEFORE" "$GITHUB_SHA" -- build/assets)
           fi
+          bucket=$(sed -n 's/^bucket_name *= *"\(.*\)"/\1/p' wrangler.toml)
+          for file in "${files[@]}"; do
+            key=${file#build/assets/}
+            case "$key" in
+              */pois.json|*/pois_thumbs/*) echo "skip $key (edited live in R2)"; continue ;;
+              *.json) type=application/json ;;
+              *.png) type=image/png ;;
+              *.jpg) type=image/jpeg ;;
+              *.mp4) type=video/mp4 ;;
+              *) type=application/octet-stream ;;
+            esac
+            echo "→ $bucket/$key"
+            npx wrangler r2 object put "$bucket/$key" --file "$file" --content-type "$type" --remote
+          done

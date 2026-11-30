@@ -307,8 +307,11 @@ npx wrangler pages project create gausswalk --production-branch main
 Every push deploys: `main` to production (`gausswalk.pages.dev`), any other branch to a preview
 at `<branch>.gausswalk.pages.dev` (`.github/workflows/deploy.yml`: `npm ci`, type-check and build,
 `npm run test:ci`, then `wrangler pages deploy`). A push to `main` that changes `build/assets/`
-also uploads the changed scenes to R2 (`.github/workflows/assets.yml`); its "Run workflow" button
-uploads every scene. Previews share production's R2 bucket, so only `main` uploads assets.
+also uploads the changed files to R2 (`.github/workflows/assets.yml`); its "Run workflow" button
+uploads every file. Previews share production's R2 bucket, so only `main` uploads assets. It never
+uploads `<scene>/pois.json` or `pois_thumbs/`: places are edited live in R2, so R2 has the newest
+copy. To bring those edits into git, download them (`npx wrangler r2 object get
+gausswalk-scenes/<scene>/pois.json --remote --file build/assets/<scene>/pois.json`).
 
 Both need, under the repository's **Settings → Secrets and variables → Actions**:
 

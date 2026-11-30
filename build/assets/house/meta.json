@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "id": "house",
- "title": "New Home (Round 2)",
+ "title": "House",
  "units": "camera heights (median phone height above the floor, about 1.5 m)",
  "viewer_from_world": [
   0.68944571,
