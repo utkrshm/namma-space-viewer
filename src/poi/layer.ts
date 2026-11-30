@@ -37,7 +37,7 @@ import { LabelOcclusion, type OccludedLabel } from "./occlusion.ts";
 import { RoomsLayer } from "../rooms/layer.ts";
 import { renameRoom, viewerFromFloorOf, type BundleRoom } from "../rooms/model.ts";
 import type { Boundary } from "../walkable";
-import { EDIT_MODE } from "../edit-mode";
+import { editMode } from "../edit-mode";
 
 const COLOUR = { backend: "#4cc3e6", manual: "#b388ff", selected: "#ff7a45" };
 /** A press that moves more than this many pixels is a look-drag, not a click. */
@@ -132,7 +132,7 @@ export class PoiLayer {
         this.menuAnchor = null;
         this.markers?.setSelected(this.selected);
       },
-    }, EDIT_MODE);
+    }, editMode);
     this.reveal = new MeshReveal(host.viewer);
     this.rooms = new RoomsLayer({
       scene: host.viewer.scene,
@@ -489,7 +489,7 @@ export class PoiLayer {
 
   /** The + key: the next click on the scene places a new POI (edit mode only). */
   startAdd(): void {
-    if (!this.base || !EDIT_MODE) return;
+    if (!this.base || !editMode()) return;
     this.pending = null;
     this.menu.close(false);
     this.setMode("add");

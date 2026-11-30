@@ -18,6 +18,7 @@ import { PathPlayer } from "./path/player";
 import { pathStops } from "./path/stops";
 import { AddHud } from "./ui/add-hud";
 import { HeaderReveal } from "./ui/header";
+import { checkEditMode } from "./edit-mode";
 import { FirstHint } from "./ui/hint";
 import { Joystick } from "./ui/joystick";
 import { ControlsCard } from "./ui/keymap";
@@ -539,6 +540,8 @@ viewer.onFrame((deltaTime) => {
 // void import("./limitations").then(({ mountLimitations }) => mountLimitations(ui.viewport));
 
 async function start(): Promise<void> {
+  // Asked once; menus and the controls card read the answer when they open.
+  void checkEditMode();
   try {
     state.scenes = await loadIndex();
   } catch (error) {

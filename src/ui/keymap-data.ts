@@ -1,6 +1,5 @@
 // The keymap shown by the "See controls" card (src/ui/keymap.ts), in groups. No DOM here.
 
-import { EDIT_MODE } from "../edit-mode.ts";
 
 export interface KeyRow {
   /** Key caps, e.g. ["W", "↑"]; text in the "action" form ("Drag") is shown as a plain chip. */
@@ -15,48 +14,54 @@ export interface KeyGroup {
   rows: KeyRow[];
 }
 
-export const KEYMAP: KeyGroup[] = [
-  {
-    title: "Movement",
-    rows: [
-      { keys: ["Click"], action: "Look around with the mouse", note: "Click again to get the pointer back" },
-      { keys: ["Drag"], action: "Look around", note: "Drag right to look right, down to look down" },
-      { keys: ["W", "↑"], action: "Move forward", note: "Level: only Q / E change the height" },
-      { keys: ["S", "↓"], action: "Move back" },
-      { keys: ["A", "←"], action: "Move left" },
-      { keys: ["D", "→"], action: "Move right" },
-      { keys: ["Q", "E"], action: "Move up / down" },
-      { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
-      { keys: ["Wheel"], action: "Step forward / back" },
-      { keys: ["Joystick"], action: "Move by dragging the wheel", note: "Bottom right, above the bar" },
-    ],
-  },
-  {
-    title: "Capture path",
-    rows: [
-      { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
-      { keys: ["Space"], action: "Play / pause the path" },
-      { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; Space goes back to the path" },
-    ],
-  },
-  {
-    title: "Navigation",
-    rows: [
-      { keys: ["F"], action: "Search places" },
-      ...(EDIT_MODE ? [{ keys: ["+"], action: "Add a place at the next click" }] : []),
-      { keys: ["P"], action: "Show / hide places and rooms" },
-      EDIT_MODE
-        ? { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" }
-        : { keys: ["Click"], action: "Walk to a place, or plan the path", note: "Click its label" },
-      { keys: ["Plan"], action: "Walk or jump to a spot", note: "Click the plan, then choose; drag on it to move along" },
-    ],
-  },
-  {
-    title: "General",
-    rows: [
-      { keys: ["?"], action: "Show these controls" },
-      { keys: ["Esc"], action: "Close or cancel" },
-      { keys: ["Top edge"], action: "Show the header", note: "Move the pointer to the very top" },
-    ],
-  },
-];
+/** The keymap; edit mode (src/edit-mode.ts) adds + and changes what a label click does. */
+export function keymap(editing: boolean): KeyGroup[] {
+  return [
+    {
+      title: "Movement",
+      rows: [
+        { keys: ["Click"], action: "Look around with the mouse", note: "Click again to get the pointer back" },
+        { keys: ["Drag"], action: "Look around", note: "Drag right to look right, down to look down" },
+        { keys: ["W", "↑"], action: "Move forward", note: "Level: only Q / E change the height" },
+        { keys: ["S", "↓"], action: "Move back" },
+        { keys: ["A", "←"], action: "Move left" },
+        { keys: ["D", "→"], action: "Move right" },
+        { keys: ["Q", "E"], action: "Move up / down" },
+        { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
+        { keys: ["Wheel"], action: "Step forward / back" },
+        { keys: ["Joystick"], action: "Move by dragging the wheel", note: "Bottom right, above the bar" },
+      ],
+    },
+    {
+      title: "Capture path",
+      rows: [
+        { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
+        { keys: ["Space"], action: "Play / pause the path" },
+        { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; Space goes back to the path" },
+      ],
+    },
+    {
+      title: "Navigation",
+      rows: [
+        { keys: ["F"], action: "Search places" },
+        ...(editing ? [{ keys: ["+"], action: "Add a place at the next click" }] : []),
+        { keys: ["P"], action: "Show / hide places and rooms" },
+        editing
+          ? { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" }
+          : { keys: ["Click"], action: "Walk to a place, or plan the path", note: "Click its label" },
+        { keys: ["Plan"], action: "Walk or jump to a spot", note: "Click the plan, then choose; drag on it to move along" },
+      ],
+    },
+    {
+      title: "General",
+      rows: [
+        { keys: ["?"], action: "Show these controls" },
+        { keys: ["Esc"], action: "Close or cancel" },
+        { keys: ["Top edge"], action: "Show the header", note: "Move the pointer to the very top" },
+      ],
+    },
+  ];
+}
+
+/** Outside edit mode, as visitors see it. */
+export const KEYMAP: KeyGroup[] = keymap(false);

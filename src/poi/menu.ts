@@ -32,8 +32,8 @@ export class PoiMenu {
 
   constructor(
     private readonly handlers: MenuHandlers,
-    /** Rename and Remove (the owner's edit mode), or Walk to and Plan path. */
-    private readonly editing: boolean,
+    /** True in the owner's edit mode (Rename, Remove); else Walk to and Plan path. Asked on each open. */
+    private readonly editing: () => boolean,
   ) {
     this.root.hidden = true;
     this.root.addEventListener("keydown", (event) => this.onKey(event));
@@ -96,7 +96,7 @@ export class PoiMenu {
   private render(): void {
     const root = this.root;
     root.replaceChildren();
-    if (this.step === "menu" && !this.editing) {
+    if (this.step === "menu" && !this.editing()) {
       root.setAttribute("role", "menu");
       root.setAttribute("aria-label", `Actions for ${this.label}`);
       root.append(

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { timingSafeEqual, createHash } from "node:crypto";
 import { defineConfig, type Plugin } from "vite";
 import sirv from "sirv";
 import { poisApi } from "./server/pois-api.ts";
@@ -20,16 +22,37 @@ function localAssets(): Plugin {
     },
   });
   const api = poisApi(ASSETS);
+  const edit = editCheck();
   return {
     name: "local-assets",
     configureServer(server) {
       server.middlewares.use("/assets", serve);
       server.middlewares.use(api);
+      server.middlewares.use("/api/edit", edit);
     },
     configurePreviewServer(server) {
       server.middlewares.use("/assets", serve);
       server.middlewares.use(api);
+      server.middlewares.use("/api/edit", edit);
     },
+  };
+}
+
+/**
+ * POST /api/edit for local runs, as functions/api/edit.ts does in production: 204 when the
+ * X-Edit-Key header is the EDIT_TOKEN from the environment or from .dev.vars (wrangler's file for
+ * local secrets, git-ignored), else 401. Without a key set, edit mode is off locally too.
+ */
+function editCheck(): (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => void {
+  const fromFile = existsSync(".dev.vars") ? /^EDIT_TOKEN\s*=\s*"?([^"\n]*)"?\s*$/m.exec(readFileSync(".dev.vars", "utf8"))?.[1] : undefined;
+  const secret = process.env.EDIT_TOKEN ?? fromFile ?? "";
+  const digest = (text: string) => createHash("sha256").update(text).digest();
+  return (req, res) => {
+    const given = String(req.headers["x-edit-key"] ?? "");
+    const ok = req.method === "POST" && !!given && !!secret && timingSafeEqual(digest(given), digest(secret));
+    res.statusCode = ok ? 204 : req.method === "POST" ? 401 : 405;
+    res.setHeader("Cache-Control", "no-store");
+    res.end();
   };
 }
 

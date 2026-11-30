@@ -3,7 +3,8 @@
 // measured there) with this site's own keys added (F, +, P, C) and our left / right arrows.
 // The rows themselves are in keymap-data.ts.
 
-import { KEYMAP } from "./keymap-data";
+import { keymap } from "./keymap-data";
+import { editMode } from "../edit-mode";
 import { rememberFocus } from "./focus";
 
 /** Words shown as a wide chip instead of a key cap. */
@@ -23,6 +24,7 @@ export class ControlsCard {
   private open = false;
   private restoreFocus: () => void = () => {};
   private readonly closeButton: HTMLButtonElement;
+  private readonly groups = el("div", "controls-groups");
 
   constructor(private readonly button: HTMLButtonElement) {
     this.root.hidden = true;
@@ -38,8 +40,20 @@ export class ControlsCard {
     this.closeButton = close;
     head.append(close);
 
-    const groups = el("div", "controls-groups");
-    for (const group of KEYMAP) {
+    this.card.append(head, this.groups);
+    this.root.append(this.card);
+    document.body.append(this.root);
+
+    button.addEventListener("click", () => this.toggle());
+    this.root.addEventListener("pointerdown", (event) => {
+      if (event.target === this.root) this.toggle(false);
+    });
+  }
+
+  /** The rows, built on each opening: edit mode (known only after the server answers) changes them. */
+  private renderGroups(): void {
+    this.groups.replaceChildren();
+    for (const group of keymap(editMode())) {
       const section = el("section", "controls-group");
       section.append(el("h3", "", group.title));
       const list = el("dl");
@@ -52,16 +66,8 @@ export class ControlsCard {
         list.append(keys, action);
       }
       section.append(list);
-      groups.append(section);
+      this.groups.append(section);
     }
-    this.card.append(head, groups);
-    this.root.append(this.card);
-    document.body.append(this.root);
-
-    button.addEventListener("click", () => this.toggle());
-    this.root.addEventListener("pointerdown", (event) => {
-      if (event.target === this.root) this.toggle(false);
-    });
   }
 
   get isOpen(): boolean {
@@ -73,6 +79,7 @@ export class ControlsCard {
     this.open = open;
     this.button.setAttribute("aria-expanded", String(open));
     if (open) {
+      this.renderGroups();
       this.restoreFocus = rememberFocus();
       this.root.hidden = false;
       // Into the dialog, so Esc, Tab and Enter act on it.

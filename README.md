@@ -25,10 +25,15 @@ in this site's own colours. The capture video is not shown.
   the view fades to black, then stands up in the middle of the map (the walkable cell nearest
   the centre of the walkable floor) and the splat rebuilds around it with the opening wave
   (`src/fall.ts`).
-- **Editing places:** only with `?edit=27072005` in the URL (any scene): a label's menu offers
-  Rename / Remove and `+` adds a place. Without it, a label's menu offers **Walk to** (plan the
-  route and walk it) and **Plan path** (show the route in the Walk to card), and `+` does nothing
-  (`src/edit-mode.ts`). It shapes the interface only; it is not access control.
+- **Editing places:** only for whoever opens the site with `?edit=<key>`, where the key is the
+  `EDIT_TOKEN` secret of the Pages project (locally: `EDIT_TOKEN` in the environment or in
+  `.dev.vars`, git-ignored). The page sends the key to `/api/edit` (`functions/api/edit.ts`), which
+  compares it with the secret; the key itself is never in the site's code. Edit mode then lasts for
+  that tab, and the key is removed from the address bar. In edit mode a label's menu offers
+  Rename / Remove and `+` adds a place; otherwise it offers **Walk to** (plan the route and walk it)
+  and **Plan path** (show the route in the Walk to card), and `+` does nothing (`src/edit-mode.ts`).
+  Set or change the key with `npx wrangler pages secret put EDIT_TOKEN --project-name gausswalk`
+  (and again with `--env preview` for previews); with no secret set, nobody can edit.
 - **Movement hint:** every time the page is opened or reloaded, once the first scene is ready, a
   pill above the bottom bar says "Click to look around · W A S D or arrows to move · ? all
   controls". It fades on the first move or after 15 s (`src/ui/hint.ts`).
