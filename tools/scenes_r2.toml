@@ -8,7 +8,7 @@
 # (outputs/spacegen/r2/wp6/<run>/pois/pois.json) kept under outputs/spacegen/r2/scene_pois/, so
 # places added in the viewer are written there and the pipeline output stays as it was.
 
-source_root = "../../../namma-space-iitb-vyas"  # this clone sits in /home/utkarsh/r2-wt/
+source_root = "../../namma-space-iitb-vyas"  # relative to tools/: this repo sits in /home/utkarsh/web-viewer
 
 [[scene]]
 id = "new-home-r2"
