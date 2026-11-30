@@ -91,6 +91,10 @@
   display: none;
 }
 
+.route-arrival[hidden] {
+  display: none;
+}
+
 .route-arrival {
   display: flex;
   align-items: center;

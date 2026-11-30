@@ -222,11 +222,15 @@ export class RoutePanel {
   }
 
   setState(state: PanelState): void {
-    this.walkButton.disabled = state === "idle";
+    // After arriving the route is gone (src/nav/director.ts), so there is nothing to walk again.
+    this.walkButton.disabled = state === "idle" || state === "arrived";
     this.walkButton.hidden = state === "walking";
     this.stopButton.hidden = state !== "walking";
-    this.walkButton.textContent = state === "arrived" ? "Walk again" : "Walk there";
-    if (state !== "arrived") this.arrival.hidden = true;
+    if (state === "arrived") {
+      this.steps.replaceChildren();
+      // A spot picked on the plan has no arrival card; say it in the summary line instead.
+      if (this.arrival.hidden) this.summary.textContent = "You have arrived.";
+    } else this.arrival.hidden = true;
   }
 
   /** Show the route's numbers and turn-by-turn steps. */

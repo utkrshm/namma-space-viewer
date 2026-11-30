@@ -345,6 +345,11 @@ export class NavDirector {
   private arrive(): void {
     const destination = this.destination;
     this.finish();
+    // The walk is over: take the route ribbon, the destination marker and the plan's route away.
+    this.plan = null;
+    this.routeView.clear();
+    this.layer.setPlan(null);
+    this.layer.setSelected(null);
     if (!destination) return;
 
     const kit = this.kit!;
