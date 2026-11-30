@@ -4,6 +4,7 @@
 // The rows themselves are in keymap-data.ts.
 
 import { KEYMAP } from "./keymap-data";
+import { rememberFocus } from "./focus";
 
 /** Words shown as a wide chip instead of a key cap. */
 const CHIPS = new Set(["Drag", "Wheel", "Joystick", "Click", "Plan", "Top edge"]);
@@ -20,6 +21,8 @@ export class ControlsCard {
   readonly root = el("div", "controls-layer");
   private readonly card = el("section", "controls-card ui-scaled");
   private open = false;
+  private restoreFocus: () => void = () => {};
+  private readonly closeButton: HTMLButtonElement;
 
   constructor(private readonly button: HTMLButtonElement) {
     this.root.hidden = true;
@@ -32,6 +35,7 @@ export class ControlsCard {
     close.type = "button";
     close.setAttribute("aria-label", "Close");
     close.addEventListener("click", () => this.toggle(false));
+    this.closeButton = close;
     head.append(close);
 
     const groups = el("div", "controls-groups");
@@ -69,11 +73,15 @@ export class ControlsCard {
     this.open = open;
     this.button.setAttribute("aria-expanded", String(open));
     if (open) {
+      this.restoreFocus = rememberFocus();
       this.root.hidden = false;
+      // Into the dialog, so Esc, Tab and Enter act on it.
+      this.closeButton.focus({ preventScroll: true });
       // Next frame, so the transition runs from the closed state.
       requestAnimationFrame(() => this.root.classList.add("open"));
     } else {
       this.root.classList.remove("open");
+      this.restoreFocus();
       window.setTimeout(() => !this.open && (this.root.hidden = true), 260);
     }
   }

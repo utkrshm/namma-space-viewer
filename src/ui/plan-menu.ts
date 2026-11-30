@@ -3,6 +3,9 @@
 // page (fixed, not scaled with the floating parts) to the left of the click, since the plan is
 // at the right edge; Esc, a click elsewhere or a choice closes it. Keys: ↑ / ↓ (also Tab) move
 // between the items, Enter or Space chooses; while it is open the arrow keys do not move the camera.
+// When it closes, focus goes back to where it was (src/ui/focus.ts).
+
+import { rememberFocus } from "./focus";
 
 export interface PlanMenuChoice {
   /** "sofa", or "A spot in Living room", or "This spot". */
@@ -23,6 +26,7 @@ export class PlanMenu {
   private readonly walk = document.createElement("button");
   private readonly jump = document.createElement("button");
   private choice: PlanMenuChoice | null = null;
+  private restoreFocus: () => void = () => {};
 
   constructor() {
     this.root.className = "plan-menu";
@@ -62,6 +66,7 @@ export class PlanMenu {
   /** Open next to a screen point (the click on the plan). */
   open(clientX: number, clientY: number, choice: PlanMenuChoice): void {
     this.close();
+    this.restoreFocus = rememberFocus();
     this.choice = choice;
     this.title.textContent = choice.title;
     this.walk.textContent = choice.walkLabel;
@@ -79,6 +84,7 @@ export class PlanMenu {
     const choice = this.choice;
     this.choice = null;
     this.root.hidden = true;
+    this.restoreFocus();
     choice.onClose();
   }
 

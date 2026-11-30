@@ -7,6 +7,7 @@
 // Keys: type to search, ↑ / ↓ to move, Enter to go, Esc to close.
 
 import type { PlaceRow } from "../poi/layer";
+import { rememberFocus } from "./focus";
 
 export interface SearchSource {
   rows(query: string): PlaceRow[];
@@ -58,6 +59,8 @@ export class SearchOverlay {
     });
   }
 
+  private restoreFocus: () => void = () => {};
+
   get isOpen(): boolean {
     return this.open;
   }
@@ -65,6 +68,7 @@ export class SearchOverlay {
   show(): void {
     if (this.open) return;
     this.open = true;
+    this.restoreFocus = rememberFocus();
     this.root.hidden = false;
     document.body.classList.add("searching");
     this.input.value = "";
@@ -79,8 +83,8 @@ export class SearchOverlay {
     this.open = false;
     this.root.classList.remove("open");
     document.body.classList.remove("searching");
-    this.input.blur();
     this.root.hidden = true;
+    this.restoreFocus();
   }
 
   private render(): void {
