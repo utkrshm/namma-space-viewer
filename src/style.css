@@ -259,6 +259,15 @@ body.header-open .topbar {
   cursor: grabbing;
 }
 
+/* The three.js overlay (labels, outlines, route) waits for the opening wave (src/meshview/intro.ts). */
+.viewport > canvas {
+  transition: opacity 500ms var(--ease);
+}
+
+.viewport > canvas.intro-hidden {
+  opacity: 0;
+}
+
 /* Mouse look (click the view; click again to stop): the pointer is hidden, a dot marks the centre. */
 body.looking .viewport::after {
   content: "";

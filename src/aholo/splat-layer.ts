@@ -12,6 +12,8 @@
 // Depth: the overlays are drawn on top of the splat. In the Spark path every overlay except the
 // mesh is drawn without a depth test too, so labels, outlines and the route look the same. The
 // mesh view hides the splat inside its wave (see `setFade`), so it is not occluded either way.
+// When a scene opens, `setIntro` does the opposite: the splat shows only inside a growing sphere
+// around the camera, with a glowing edge (src/meshview/intro.ts).
 
 import * as THREE from "three";
 import {
@@ -110,6 +112,25 @@ export class AholoSplatLayer {
     }),
   );
   private fadeOn = false;
+  // The opening wave: opacity x (1 - smoothstep(r - w, r + w, d)), and the splat's colour pulled
+  // towards the glow colour near the edge: g = exp(-(d - r)^2 / (2 sigma^2)).
+  private readonly intro = new SplatModifier(
+    "GausswalkIntro",
+    { centre: new Vector3(0, 0, 0), radius: 0, edge: 0.3, sigma: 0.15, glow: new Vector3(0.43, 0.91, 0.85) },
+    (input, uniform, language) => ({
+      content:
+        language === "glsl"
+          ? `{ float introD = distance(${input.splat}.center, ${uniform.centre});
+               float introK = 1.0 - smoothstep(${uniform.radius} - ${uniform.edge}, ${uniform.radius} + ${uniform.edge}, introD);
+               float introG = exp(-pow(introD - ${uniform.radius}, 2.0) / (2.0 * ${uniform.sigma} * ${uniform.sigma}));
+               ${input.splat}.color = vec4(mix(${input.splat}.color.rgb, ${uniform.glow}, 0.55 * introG), ${input.splat}.color.a * introK); }`
+          : `{ let introD = distance(${input.splat}.center, ${uniform.centre});
+               let introK = 1.0 - smoothstep(${uniform.radius} - ${uniform.edge}, ${uniform.radius} + ${uniform.edge}, introD);
+               let introG = exp(-pow(introD - ${uniform.radius}, 2.0) / (2.0 * ${uniform.sigma} * ${uniform.sigma}));
+               ${input.splat}.color = vec4<f32>(mix(${input.splat}.color.rgb, ${uniform.glow}, 0.55 * introG), ${input.splat}.color.a * introK); }`,
+    }),
+  );
+  private introOn = false;
 
   constructor(
     host: HTMLElement,
@@ -222,16 +243,53 @@ export class AholoSplatLayer {
     const splat = this.splat;
     if (!splat || !this.placement) return;
     if (!fade) {
-      if (this.fadeOn) splat.setModifiers([]);
+      const was = this.fadeOn;
       this.fadeOn = false;
+      if (was) this.applyModifiers();
       return;
     }
     const centre = fade.centre.clone().applyMatrix4(this.placement.worldFromViewer);
     const k = this.placement.unitsPerViewerUnit;
     this.fade.update({ centre: new Vector3(centre.x, centre.y, centre.z), radius: fade.radius * k, edge: fade.edge * k });
-    if (!this.fadeOn) splat.setModifiers([this.fade]);
-    this.fadeOn = true;
+    if (!this.fadeOn) {
+      this.fadeOn = true;
+      this.applyModifiers();
+    }
     splat.updateVersion();
+  }
+
+  /**
+   * The opening wave (viewer space): show the splat only within `radius` of `centre`, with a
+   * glowing edge of width `sigma`. Pass null to remove the rule once the wave covers the scene.
+   */
+  setIntro(intro: { centre: THREE.Vector3; radius: number; edge: number; sigma: number; glow: THREE.Color } | null): void {
+    const splat = this.splat;
+    if (!splat || !this.placement) return;
+    if (!intro) {
+      const was = this.introOn;
+      this.introOn = false;
+      if (was) this.applyModifiers();
+      return;
+    }
+    const centre = intro.centre.clone().applyMatrix4(this.placement.worldFromViewer);
+    const k = this.placement.unitsPerViewerUnit;
+    const { r, g, b } = intro.glow;
+    this.intro.update({
+      centre: new Vector3(centre.x, centre.y, centre.z),
+      radius: intro.radius * k,
+      edge: intro.edge * k,
+      sigma: intro.sigma * k,
+      glow: new Vector3(r, g, b),
+    });
+    if (!this.introOn) {
+      this.introOn = true;
+      this.applyModifiers();
+    }
+    splat.updateVersion();
+  }
+
+  private applyModifiers(): void {
+    this.splat?.setModifiers([...(this.introOn ? [this.intro] : []), ...(this.fadeOn ? [this.fade] : [])]);
   }
 
   /** Size of the drawing area, CSS pixels. */
@@ -268,5 +326,6 @@ export class AholoSplatLayer {
     this.splat = null;
     this.placement = null;
     this.fadeOn = false;
+    this.introOn = false;
   }
 }

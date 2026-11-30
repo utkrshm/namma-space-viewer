@@ -6,6 +6,7 @@ import "./ui/ui.css";
 import * as THREE from "three";
 import { ASSET_BASE, loadIndex, loadNavBundle, loadScene, sceneUrl, type SceneMeta, type SceneSummary } from "./assets";
 import { CaptureTrack } from "./capture-track";
+import { SplatIntro } from "./meshview/intro";
 import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
 import { PoiLayer } from "./poi";
@@ -48,6 +49,7 @@ const ui = {
 // Aholo draws the splat unless the URL says `?renderer=spark` (src/viewer.ts).
 const viewer = new Viewer(ui.viewport, rendererFromUrl());
 const controls = new FlyControls(viewer.camera, viewer.canvas);
+const intro = new SplatIntro(viewer);
 const minimap = new Minimap(ui.minimap);
 const player = new PathPlayer(viewer.camera);
 const loader = new Loader(ui.loader, {
@@ -234,6 +236,7 @@ async function openScene(id: string): Promise<void> {
   search.close();
   addHud.hide();
   controls.area = walkableBoundary = meshBoundary = null;
+  intro.stop();
   state.track = null;
   player.setTrack(null, [], 0);
 
@@ -282,6 +285,8 @@ async function openScene(id: string): Promise<void> {
     else loader.progress(null);
   });
   if (token !== state.loadToken) return;
+  // The splat appears from the camera outwards while the loading screen fades.
+  intro.start(viewer.camera.position, meta.bounds);
   loader.done();
   header.sceneReady();
   hint.show();
@@ -444,6 +449,7 @@ viewer.onFrame((deltaTime) => {
     camera.updateProjectionMatrix();
   }
 
+  intro.update(deltaTime);
   poi.update(deltaTime);
   minimap.draw(camera);
 
@@ -472,6 +478,6 @@ async function start(): Promise<void> {
 }
 
 // Handle for the browser checks in tests/browser (they read the camera and call `pick`).
-(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, THREE };
+(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, THREE };
 
 void start();

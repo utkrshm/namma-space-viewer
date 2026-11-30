@@ -9,7 +9,9 @@ in this site's own colours. The capture video is not shown.
 
 - **Loading:** a dark field of faint, twinkling dots, then a blurred dot mosaic of the scene's
   poster fading in, a thin progress bar and the percentage. No spinner and no spherical reveal;
-  the screen fades out when the splat is ready (`src/ui/loader.ts`).
+  the screen fades out when the splat is ready (`src/ui/loader.ts`). As it fades, the splat
+  appears from the camera outwards: a sphere grows over 2.2 s until it covers the scene, with a
+  thin teal edge, and the labels fade in after it (`src/meshview/intro.ts`, Aholo renderer only).
 - **Window size:** the floating parts scale with the window (CSS `zoom` by `--ui`, set in
   `src/main.ts`): 1 at 1440 × 900, 0.7 at 800 × 600, at most 1.25 on large screens. Below
   800 × 600 a "Please use Gausswalk on a desktop" screen covers the page (`src/ui/ui.css`).
