@@ -112,7 +112,7 @@ export class OutOfMapFall {
     this.host.controls.enabled = true;
     this.host.controls.syncFromCamera();
     const bounds = this.host.bounds();
-    if (bounds) this.host.intro.start(camera.position, bounds);
+    if (bounds) this.host.intro.start(camera.position, bounds, this.unitsPerMetre());
     this.veil.classList.remove("shown");
   }
 

@@ -111,8 +111,9 @@ export class AholoSplatLayer {
     }),
   );
   private fadeOn = false;
-  // The opening wave: opacity x (1 - smoothstep(r - w, r + w, d)), and the splat's colour pulled
-  // towards the glow colour near the edge: g = exp(-(d - r)^2 / (2 sigma^2)).
+  // The opening wave, with the mesh view's glow (src/meshview/reveal.ts): inside, opacity x
+  // (1 - smoothstep(r - w, r + w, d)); at the edge g = exp(-(d - r)^2 / (2 sigma^2)) adds
+  // glow x g x 1.5 to the colour and keeps splats just outside the edge at opacity x 2g.
   private readonly intro = new SplatModifier(
     "GausswalkIntro",
     { centre: new Vector3(0, 0, 0), radius: 0, edge: 0.3, sigma: 0.15, glow: new Vector3(0.43, 0.91, 0.85) },
@@ -122,11 +123,11 @@ export class AholoSplatLayer {
           ? `{ float introD = distance(${input.splat}.center, ${uniform.centre});
                float introK = 1.0 - smoothstep(${uniform.radius} - ${uniform.edge}, ${uniform.radius} + ${uniform.edge}, introD);
                float introG = exp(-pow(introD - ${uniform.radius}, 2.0) / (2.0 * ${uniform.sigma} * ${uniform.sigma}));
-               ${input.splat}.color = vec4(mix(${input.splat}.color.rgb, ${uniform.glow}, 0.55 * introG), ${input.splat}.color.a * introK); }`
+               ${input.splat}.color = vec4(${input.splat}.color.rgb + ${uniform.glow} * introG * 1.5, ${input.splat}.color.a * max(introK, clamp(introG * 2.0, 0.0, 1.0))); }`
           : `{ let introD = distance(${input.splat}.center, ${uniform.centre});
                let introK = 1.0 - smoothstep(${uniform.radius} - ${uniform.edge}, ${uniform.radius} + ${uniform.edge}, introD);
                let introG = exp(-pow(introD - ${uniform.radius}, 2.0) / (2.0 * ${uniform.sigma} * ${uniform.sigma}));
-               ${input.splat}.color = vec4<f32>(mix(${input.splat}.color.rgb, ${uniform.glow}, 0.55 * introG), ${input.splat}.color.a * introK); }`,
+               ${input.splat}.color = vec4<f32>(${input.splat}.color.rgb + ${uniform.glow} * introG * 1.5, ${input.splat}.color.a * max(introK, clamp(introG * 2.0, 0.0, 1.0))); }`,
     }),
   );
   private introOn = false;

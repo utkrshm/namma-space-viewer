@@ -297,7 +297,7 @@ async function openScene(id: string): Promise<void> {
   });
   if (token !== state.loadToken) return;
   // The splat appears from the camera outwards while the loading screen fades.
-  intro.start(viewer.camera.position, meta.bounds);
+  intro.start(viewer.camera.position, meta.bounds, poi.baseKit?.viewerUnitsPerMetre);
   loader.done();
   header.sceneReady();
   hint.show();

@@ -1,24 +1,27 @@
 // The opening wave: when a scene has loaded, the splat appears from the camera outwards, as a
-// sphere that grows until it covers the scene, with a thin glowing edge (after captures.studio).
-// It is the mesh view's wave (wave.ts) run the other way: inside the sphere the splat is shown,
-// outside it is not drawn yet.
+// sphere that grows until it covers the scene, with a glowing edge (after captures.studio).
+// It is the mesh view's wave (wave.ts, reveal.ts) run the other way: inside the sphere the splat
+// is shown, outside it is not drawn yet. The edge has the mesh transition's look: the same teal
+// (#6ee7d8) added at 1.5x, the same widths (EDGE_WIDTH_M, GLOW_SIGMA_M).
 //
 // Space: viewer space (three.js, y up, lengths in camera heights).
 
 import * as THREE from "three";
 import type { Viewer } from "../viewer";
-import { coveringRadius } from "./wave.ts";
+import { coveringRadius, EDGE_WIDTH_M, GLOW_SIGMA_M } from "./wave.ts";
 
 /** Seconds for the sphere to cover the scene. */
 const DURATION_S = 2.2;
-/** Soft edge half-width and glow width, viewer units (about 1.5 m per unit). */
-const EDGE = 0.18;
-const SIGMA = 0.05;
+/** Viewer units per metre when the scene's kit is not loaded yet (one camera height is about 1.5 m). */
+const DEFAULT_UNITS_PER_METRE = 1 / 1.5;
+/** The mesh transition's glow colour (src/meshview/reveal.ts). */
 const GLOW = new THREE.Color("#6ee7d8");
 
 export class SplatIntro {
   private readonly centre = new THREE.Vector3();
   private maxRadius = 0;
+  private edge = EDGE_WIDTH_M * DEFAULT_UNITS_PER_METRE;
+  private sigma = GLOW_SIGMA_M * DEFAULT_UNITS_PER_METRE;
   private time = 0;
   private running = false;
 
@@ -29,10 +32,12 @@ export class SplatIntro {
   }
 
   /** Hide the splat and start the wave at `centre` (the camera); `bounds` size it. */
-  start(centre: THREE.Vector3, bounds: { min: number[]; max: number[] }): void {
+  start(centre: THREE.Vector3, bounds: { min: number[]; max: number[] }, unitsPerMetre = DEFAULT_UNITS_PER_METRE): void {
     if (!this.viewer.aholo.loaded) return;
     this.centre.copy(centre);
-    this.maxRadius = coveringRadius(centre.toArray(), bounds.min, bounds.max, 2 * EDGE);
+    this.edge = EDGE_WIDTH_M * unitsPerMetre;
+    this.sigma = GLOW_SIGMA_M * unitsPerMetre;
+    this.maxRadius = coveringRadius(centre.toArray(), bounds.min, bounds.max, this.edge + 3 * this.sigma);
     this.time = 0;
     this.running = true;
     this.overlay(true);
@@ -48,7 +53,7 @@ export class SplatIntro {
 
   /** Stop and show the whole splat (a new scene, or the wave is done). */
   stop(): void {
-    if (!this.running) return;
+    // Also after hold(), which leaves the rule on without running.
     this.running = false;
     this.overlay(false);
     this.viewer.aholo.setIntro(null);
@@ -74,6 +79,6 @@ export class SplatIntro {
   }
 
   private apply(progress: number): void {
-    this.viewer.aholo.setIntro({ centre: this.centre, radius: progress * this.maxRadius, edge: EDGE, sigma: SIGMA, glow: GLOW });
+    this.viewer.aholo.setIntro({ centre: this.centre, radius: progress * this.maxRadius, edge: this.edge, sigma: this.sigma, glow: GLOW });
   }
 }
