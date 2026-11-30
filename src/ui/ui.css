@@ -132,7 +132,8 @@
   max-height: calc(100dvh / var(--ui, 1) - var(--header-shift) - 2 * var(--gutter) - 110px);
   overflow-y: auto;
   scrollbar-width: none;
-  transition: top 380ms var(--ease), filter 220ms var(--ease);
+  /* The header moves the columns; the search blur (body.searching) is instant, like the search. */
+  transition: top 380ms var(--ease);
 }
 
 .column-right {
@@ -542,7 +543,8 @@
   font-weight: 500;
 }
 
-/* ── Search (F): a bar at the top; the view and the plan blur behind ── */
+/* ── Search (F): a bar at the top; the view and the plan blur behind. It opens and closes at
+   once, with no animation: it is opened from the keyboard, often. ── */
 
 .search-layer {
   position: fixed;
@@ -551,11 +553,6 @@
   display: flex;
   justify-content: center;
   padding: 72px var(--gutter) var(--gutter);
-  background: rgba(7, 8, 10, 0);
-  backdrop-filter: blur(0px);
-  transition:
-    background 220ms var(--ease),
-    backdrop-filter 220ms var(--ease);
 }
 
 .search-layer.open {
@@ -568,16 +565,6 @@
   flex-direction: column;
   width: min(560px, 100%);
   max-height: 100%;
-  opacity: 0;
-  transform: translateY(-10px);
-  transition:
-    opacity 200ms var(--ease),
-    transform 260ms var(--ease);
-}
-
-.search-layer.open .search-panel {
-  opacity: 1;
-  transform: none;
 }
 
 .search-bar {

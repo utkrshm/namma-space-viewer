@@ -69,10 +69,9 @@ export class SearchOverlay {
     document.body.classList.add("searching");
     this.input.value = "";
     this.render();
-    requestAnimationFrame(() => {
-      this.root.classList.add("open");
-      this.input.focus();
-    });
+    // No animation: search is opened from the keyboard, often, and must be there at once.
+    this.root.classList.add("open");
+    this.input.focus();
   }
 
   close(): void {
@@ -81,7 +80,7 @@ export class SearchOverlay {
     this.root.classList.remove("open");
     document.body.classList.remove("searching");
     this.input.blur();
-    window.setTimeout(() => !this.open && (this.root.hidden = true), 220);
+    this.root.hidden = true;
   }
 
   private render(): void {
