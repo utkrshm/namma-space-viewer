@@ -28,9 +28,9 @@ in this site's own colours. The capture video is not shown.
   Rename / Remove and `+` adds a place. Without it, a label's menu offers **Walk to** (plan the
   route and walk it) and **Plan path** (show the route in the Walk to card), and `+` does nothing
   (`src/edit-mode.ts`). It shapes the interface only; it is not access control.
-- **First-visit hint:** once the first scene is ready, a pill above the bottom bar says "Click to
-  look around · W A S D or arrows to move · ? all controls". It fades on the first move (or after
-  15 s) and is not shown again in that browser (`src/ui/hint.ts`).
+- **Movement hint:** every time the page is opened or reloaded, once the first scene is ready, a
+  pill above the bottom bar says "Click to look around · W A S D or arrows to move · ? all
+  controls". It fades on the first move or after 15 s (`src/ui/hint.ts`).
 - **Right column:** the plan with your own pointer and view cone and, when a route is planned,
   the route in the route colour; no capture path, capture camera, room outlines or POI dots.
   Click a spot on it to get a small menu there, "Walk here" (or "Walk to <place>" near a place)
