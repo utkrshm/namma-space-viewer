@@ -23,6 +23,8 @@ export interface PoiFile {
   rooms?: unknown[];
   search?: unknown;
   manual?: unknown;
+  /** The rooms' names, by bundle room id ("Room A" -> "Dining Room"); edited live in R2. */
+  room_names?: Record<string, string>;
 }
 
 /** Parse and check a pois.json text. Throws when it is not a POI file. */
@@ -46,5 +48,6 @@ export function sceneBundle(navBundle: NavBundle, file: PoiFile): NavBundle {
     if (room === null || !roomIds.has(room)) room = roomAt(navBundle.rooms, [poi.centre_m[0], poi.centre_m[1]])?.id ?? null;
     return { ...poi, aliases: poi.aliases ?? [], hints: poi.hints ?? [], room };
   });
-  return applyEdits({ ...navBundle, pois }, emptyEdits(""));
+  // The scene's room names (pois.json, edited live in R2) rename the bundle's rooms for everyone.
+  return applyEdits({ ...navBundle, pois }, { ...emptyEdits(""), rooms: file.room_names ?? {} });
 }
