@@ -33,6 +33,8 @@ export class Loader {
     this.progress(0, "Fetching scene…");
     this.mosaic = [];
     this.root.classList.remove("done");
+    // The floating parts (plan, cards, path bar, joystick) wait for the scene (ui.css).
+    document.body.classList.add("loading");
     this.preview.classList.remove("visible");
     this.layout();
     this.start();
@@ -53,14 +55,17 @@ export class Loader {
   /** `share` in 0..1, or null while the scene is being prepared after the download. */
   progress(share: number | null, text?: string): void {
     this.ui.fill.classList.toggle("indeterminate", share === null);
-    if (share !== null) this.ui.fill.style.width = `${(share * 100).toFixed(1)}%`;
+    // Set directly, with no transition: progress comes often enough to look smooth, and a
+    // transition restarted on every event never catches up with the number.
+    if (share !== null) this.ui.fill.style.scale = `${Math.min(1, Math.max(0, share))} 1`;
     this.ui.bar.setAttribute("aria-valuenow", share === null ? "100" : String(Math.round(share * 100)));
-    this.ui.status.textContent = text ?? (share === null ? "Preparing scene…" : `${(share * 100).toFixed(1)} %`);
+    this.ui.status.textContent = text ?? (share === null ? "Preparing scene…" : `${Math.round(share * 100)}%`);
   }
 
   /** Fade the loading screen out; resolves when it is gone (700 ms, ui.css). */
   done(): Promise<void> {
     this.root.classList.add("done");
+    document.body.classList.remove("loading");
     return new Promise((resolve) =>
       window.setTimeout(() => {
         if (this.root.classList.contains("done")) cancelAnimationFrame(this.frame);
