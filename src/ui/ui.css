@@ -334,8 +334,12 @@
 }
 
 .plan-menu-item:hover,
-.plan-menu-item:focus-visible {
+.plan-menu-item.active {
   background: var(--card-raised);
+  outline: none;
+}
+
+.plan-menu-item:focus-visible {
   outline: none;
 }
 
@@ -346,9 +350,14 @@
 }
 
 .plan-menu-walk:hover,
-.plan-menu-walk:focus-visible {
+.plan-menu-walk.active {
   background: var(--route, #ff7a45);
   filter: brightness(1.08);
+}
+
+/* The keyboard's current item: a ring, so the orange Walk button shows it too. */
+.plan-menu-item.active {
+  box-shadow: 0 0 0 2px var(--you) inset;
 }
 
 .dot {
