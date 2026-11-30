@@ -383,6 +383,7 @@ function playPause(): void {
 // Any free-fly input takes the camera back: it stops a walk or a fly-to and pauses the path.
 controls.onInput = () => {
   hint.dismiss();
+  header.firstMove();
   director.stop();
   poi.cancelFlight();
   if (player.active && player.isAttached) {

@@ -1,5 +1,6 @@
-// The header (brand and scene picker) floats over the full-screen view. It is shown at first,
-// hides a few seconds after the scene is ready, and comes back while the pointer is at the very
+// The header (brand and scene picker) floats over the full-screen view. When the page opens it
+// stays until the visitor's first move (like the movement hint, src/ui/hint.ts); after that it
+// hides a few seconds after each scene is ready, and comes back while the pointer is at the very
 // top edge of the window (a 6 px strip) or over the header itself. While it is shown, the body
 // has the class `header-open`, which moves the plan and the controls button down with it.
 
@@ -10,6 +11,8 @@ export class HeaderReveal {
   private hideTimer = 0;
   private pinned = false;
   private hovering = false;
+  /** The visitor has moved since the page opened; until then the header stays. */
+  private moved = false;
 
   constructor(
     private readonly header: HTMLElement,
@@ -42,7 +45,14 @@ export class HeaderReveal {
   /** The scene finished loading: hide after a moment unless the user is in the header. */
   sceneReady(): void {
     this.pinned = false;
-    this.scheduleHide(FIRST_HIDE_MS);
+    if (this.moved) this.scheduleHide(FIRST_HIDE_MS);
+  }
+
+  /** Any move (keys, mouse, wheel, joystick): the first one since the page opened hides the header. */
+  firstMove(): void {
+    if (this.moved) return;
+    this.moved = true;
+    this.scheduleHide(HIDE_DELAY_MS);
   }
 
   /** A scene is loading: keep the header in view. */
@@ -54,7 +64,7 @@ export class HeaderReveal {
   scheduleHide(delay: number): void {
     window.clearTimeout(this.hideTimer);
     this.hideTimer = window.setTimeout(() => {
-      if (this.pinned || this.hovering || this.keepOpen() || this.header.contains(document.activeElement)) return;
+      if (!this.moved || this.pinned || this.hovering || this.keepOpen() || this.header.contains(document.activeElement)) return;
       document.body.classList.remove("header-open");
     }, delay);
   }

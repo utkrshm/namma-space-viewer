@@ -15,8 +15,9 @@ in this site's own colours. The capture video is not shown.
 - **Window size:** the floating parts scale with the window (CSS `zoom` by `--ui`, set in
   `src/main.ts`): 1 at 1440 × 900, 0.7 at 800 × 600, at most 1.25 on large screens. Below
   800 × 600 a "Please use Gausswalk on a desktop" screen covers the page (`src/ui/ui.css`).
-- **Header:** brand, scene picker and the **See controls** button. Shown at first, it hides about
-  3 s after the scene is ready and comes back while the pointer is at the very top edge of the
+- **Header:** brand, scene picker and the **See controls** button. When the page opens it stays
+  until the first move (as the movement hint does); after that it hides about 3 s after a scene is
+  ready and comes back while the pointer is at the very top edge of the
   window (a 6 px strip) or on the header. Both side columns move down with it (`src/ui/header.ts`).
 - **Left column:** the Rooms and Walk to cards (folded to their title; click to open).
 - **Leaving the map:** if free fly carries the camera off the scanned floor (no walkable cell
