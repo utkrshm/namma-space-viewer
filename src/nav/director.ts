@@ -172,8 +172,9 @@ export class NavDirector {
       ...kit.rooms
         .filter((room) => room.standing_point)
         .map((room) => ({ id: room.id, label: room.label, kind: "room" as const, caption: "Room", thumbnailUrl: roomPicture(room) ? `${this.assetBase}${roomPicture(room)}` : null })),
-      ...kit.pois
-        .filter((poi) => poi.standing_point)
+      // Every POI, also those without a standing spot (often behind a wall or furniture): the
+      // route then ends where the place comes into view (planFrom), or says why there is none.
+      ...[...kit.pois]
         .sort((a, b) => roomLabel(a.room).localeCompare(roomLabel(b.room)) || a.label.localeCompare(b.label))
         .map((poi) => ({ id: poi.id, label: poi.label, kind: "poi" as const, caption: roomLabel(poi.room), thumbnailUrl: kit.thumbnailUrl(poi) })),
     ]);
