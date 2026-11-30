@@ -1,0 +1,118 @@
+/* Rooms card: first card of the right-hand column. */
+
+.card-rooms {
+  flex: none;
+  gap: 0;
+  padding-bottom: 10px;
+}
+
+.card-rooms[hidden],
+.card-rooms [hidden] {
+  display: none;
+}
+
+.rooms-select,
+.rooms-name {
+  margin: 0 12px;
+  padding: 7px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.rooms-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 0;
+}
+
+.rooms-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rooms-name-row .rooms-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.rooms-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rooms-button {
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--card-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.rooms-button:hover {
+  background: var(--card);
+}
+
+.rooms-primary {
+  border-color: #6ee7d8;
+  color: #6ee7d8;
+}
+
+.rooms-meta {
+  margin: 0;
+  color: var(--dim);
+  font-size: 11px;
+}
+
+/* Pictures taken in the room: one row that scrolls sideways. */
+.rooms-strip {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+
+.rooms-shot {
+  flex: none;
+  margin: 0;
+  scroll-snap-align: start;
+}
+
+.rooms-shot img {
+  display: block;
+  width: 72px;
+  height: 128px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--card-raised);
+}
+
+.rooms-shot figcaption {
+  margin-top: 2px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (max-width: 900px) {
+  .card-rooms {
+    flex: 1;
+    min-width: 0;
+  }
+}

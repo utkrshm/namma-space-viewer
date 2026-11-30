@@ -1,34 +1,155 @@
 # Gausswalk
 
 A web viewer for the Gaussian-splat digital twins built by the
-[namma-space-iitb](../namma-space-iitb) pipeline (IIT Bombay Techfest '26). Each splat is
-shown next to the phone video it was reconstructed from, so you can judge how faithful the
-reconstruction is.
+[namma-space-iitb](../namma-space-iitb) pipeline (IIT Bombay Techfest '26). The splat fills the
+whole window; a minimal interface floats over it. The look of the loading screen, the drag and
+movement mechanics and the on-screen joystick follow the
+[captures.studio showcase viewer](https://www.captures.studio/showcase/CoQICzAJ2MCmAoVxa91t),
+in this site's own colours. The capture video is not shown.
 
-- **Free fly (default):** each scene opens free-roaming, starting from the capture camera at
-  the scene's `start_t`. `W A S D` to move, `Q` / `E` for down / up, arrow keys to turn and look up / down,
-  `Shift` for faster,
-  mouse wheel to step forward or back. Click the 3D view once to capture the mouse, then
-  move it to look around without holding a button (the cursor is hidden); `Esc` gives the
-  cursor back. On touch screens, drag to look.
+- **Loading:** a dark field of faint, twinkling dots, then a blurred dot mosaic of the scene's
+  poster fading in, a thin progress bar and the percentage. No spinner and no spherical reveal;
+  the screen fades out when the splat is ready (`src/ui/loader.ts`).
+- **Window size:** the floating parts scale with the window (CSS `zoom` by `--ui`, set in
+  `src/main.ts`): 1 at 1440 × 900, 0.7 at 800 × 600, at most 1.25 on large screens. Below
+  800 × 600 a "Please use Gausswalk on a desktop" screen covers the page (`src/ui/ui.css`).
+- **Header:** brand, scene picker and the **See controls** button. Shown at first, it hides about
+  3 s after the scene is ready and comes back while the pointer is at the very top edge of the
+  window (a 6 px strip) or on the header. Both side columns move down with it (`src/ui/header.ts`).
+- **Left column:** the Rooms and Walk to cards (folded to their title; click to open).
+- **Right column:** the plan with your own pointer and view cone and, when a route is planned,
+  the route in the route colour; no capture path, capture camera, room outlines or POI dots.
+  Click it to jump there, Shift-click to plan a walk to that spot. Under it: the Mesh checkbox
+  (and Restore / Reset after edits), and the card of a selected place. Export and Import are no
+  longer on the page (`src/poi/io.ts` still has them).
+- **Route colour:** one constant, `ROUTE_COLOUR` in `src/nav/route-colour.ts`, used by the 3D
+  ribbon (`src/nav/route-view.ts`), the plan (`src/nav/minimap-layer.ts`) and, through the CSS
+  variable `--route` set from it in `src/main.ts`, the plan's legend.
+- **See controls or `?`:** a card with the keymap, in groups (Movement, Capture path,
+  Navigation, General). It rises into place while the view behind blurs a little
+  (`src/ui/keymap.ts`, rows in `src/ui/keymap-data.ts`).
+- **Search (`F`):** a search bar at the top; the view and the plan blur behind it. Each result
+  has a 64 px picture (the pipeline's crop of a capture frame, or the splat render for places
+  added here), the name and the room; 7 to 8 results show at once on a 16-inch laptop screen.
+  ↑ / ↓ and Enter fly to a place (`src/ui/search.ts`).
+- **Walk to:** a search field with the same kind of results, smaller (38 px pictures, 46 px
+  rows): picture, name, room. Choosing one plans the route (orange on the plan and in 3D);
+  "Walk there" walks it and ends where the place is in clear view (`src/nav/route-panel.ts`,
+  `src/nav/view-goal.ts`).
+- **Show / hide places (`P`):** the POI labels, the selected room outline and the doorway labels.
+- **Add a place (`+`):** a small panel at the bottom left asks you to click anywhere in the
+  scene, then for a name. The place is saved to the scene's `pois.json` (see below), with a
+  picture cropped from the splat render around the click (`src/ui/add-hud.ts`, `src/poi/layer.ts`).
+- **Bottom bar (follow the capture path):** full width, after captures.studio's video bar: a
+  segmented progress line (one segment per stop, a stretch of the walk in one room) over
+  previous / play / next and the time. Hovering the line thickens it and shows the room's
+  picture and the time there; a click jumps. While the path plays and the pointer rests 3 s, the
+  bar fades out; moving the pointer brings it back. `C` turns follow-path on and off, `Space`
+  plays / pauses. The camera walks the capture path at the capture's speed in the full view. Any
+  move or drag pauses; `Space` eases back onto the path (`src/path/`).
+- **Joystick (bottom right, above the bar):** drag the knob to move (up / down = forward /
+  back, left / right = sideways), as on captures.studio (`src/ui/joystick.ts`).
+- **Collision:** a vertical capsule from 0.1 m above the floor to 0.3 m above the eye
+  (`src/rooms/collision.ts`, merged from `vyas-round-2-collision`), so tables, sofas and walls
+  stop the camera at any height. A move whose height change would carry the body into the mesh
+  keeps its old height, and a camera placed by a fly-to or walk is pushed out of the mesh when
+  free fly takes over. The height stays between the mesh floor and ceiling.
+
+### Controls
+
+| Keys | Free roam | While the path plays |
+|---|---|---|
+| Drag | look around: drag right = look right, down = look down; a drag over the full view height turns 360° | pauses the path, then looks around |
+| `W` / `↑`, `S` / `↓` | move forward / back, level (the view's pitch is ignored; only `Q` / `E` change the height) | pauses the path, then moves |
+| `A` / `D` | move left / right | same |
+| `Q` / `E` | move up / down | same |
+| `Shift` | 2.5× faster | same |
+| Wheel | a fixed small level step forward / back per wheel event | same |
+| `←` / `→` | **turn** left / right at 90°/s (our viewer's turning) | **previous / next stop** with an eased camera move (captures.studio's previous / next view) |
+| `C` / `Space` | follow the capture path / play | leave the path / pause |
+| `F` / `+` / `P` / `?` / `Esc` | search / add a place / show-hide places / controls / close | same |
+
+`↑` / `↓` move like `W` / `S`, as in captures.studio's walk mode. `C` (capture path) was a free
+key on both sites; `F` is the search. Moves and turns ease in and out with a critically damped spring (0.1 s, 0.05 s
+while dragging), as camera-controls does on captures.studio. Free fly stops at the scene's mesh
+walls (or inside the building outline when a scene has no mesh); see "Rooms, doorways and wall
+collision" below.
+
+### Where added places are saved
+
+`+` sends the new place to `POST /api/pois/<scene>` (`server/pois-api.ts`), which the Vite
+dev and preview servers run. Every scene has a `pois.json` (required; format and sources in
+`docs/ASSETS.md`): a link from `build/assets/<scene>/pois.json` to a copy of the run's spacegen
+POI file under `outputs/spacegen/r2/scene_pois/<scene>/`. The API appends the place there (it
+writes through the link only into the source checkout's `outputs/`) and stores the picture in
+`pois_thumbs/<id>.jpg` next to it, linked into the scene folder. The viewer takes all POIs from
+`pois.json` on load, so the place is there after a reload and for anyone using this server. A place added here that is
+removed with its label's menu is removed from the file (`DELETE /api/pois/<scene>/<id>`).
+Renames, moves and deletions of pipeline POIs stay in the browser (localStorage), as before.
+
+**On the deployed site** (Cloudflare Pages) there is no write endpoint: the request fails, the
+place is kept in that browser's storage only, and the panel says so. It can be exported from
+there. To publish added places, add them locally and run `npm run assets:upload -- <scene>`,
+which uploads `pois.json` and `pois_thumbs/` with the scene. Format: `docs/ASSETS.md`.
+
+### Run
+
+```sh
+npm install
+npm run build && npx vite preview --port 4178     # or: npm run dev
+# http://localhost:4178/#new-home-r2  and  #vyas-room-r2
+```
+
+Tests: `npm run test:poi`, `test:route`, `test:wave`, `test:poimenu`, `test:rooms`,
+`test:poifile` (pois.json writing and reading, real HTTP server, links into outputs/),
+`test:scenepois` (every scene's required pois.json, POIs from it, the build check), `test:path` (path stops on the
+real capture paths, keymap content, easing). Browser check of this interface (real GPU):
+`node tests/browser/gausswalk-check.mjs <scene> <out dir>`.
+
+### Splat renderer: Aholo (default) or Spark (`?renderer=spark`)
+
+The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT) by default;
+`http://localhost:4178/?renderer=spark#new-home-r2` uses Spark instead. Aholo's canvas lies under a
+transparent three.js canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
+controls, keys, follow-path, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
+`src/viewer.ts`). Settings: Compressed layout, SH 3, high-precision packing, source textures freed
+after packing and no sorted repack (same pixels as Aholo's Quality First, 522 MiB of GPU memory
+instead of 742 on New Home). For measurements the URL can change them: `taa=1`, `pack=super|sog`,
+`sh=0..3`, `hp=0`, `repack=1`, `autofree=0`. Differences: `+` places the point on the scene mesh, not the splat (Aholo has no
+public splat ray cast). Comparison: `tests/browser/aholo-compare.mjs`, `tools/side_by_side.py`,
+`tools/photo_score.py`; results in `outputs/spacegen/r2/site_aholo/REPORT.md`.
+
+### Corridor (a live run)
+
+`#corridor` is built from a 3DRef run that is still producing output, and refreshed by a watcher
+(`tools/run_scene.py watch corridor`, see docs/ASSETS.md "Scenes from a live run"): new POI
+detections reach `pois.json` within about 5 minutes, new stages rebuild the scene. Reload the page
+to see them.
+
+### Navigation collider (`collider.glb`)
+
+Free fly and the route grid use the scene's `collider.glb` when it has one: our mesh combined
+with Aholo's voxel collider (`uv run python -m tools.collider`, see docs/ASSETS.md).
+`?collider=mesh` uses the mesh alone, as before. Check: `node --test tests/collider.test.mjs`.
+
+### Older notes
+
+The notes below describe parts that are unchanged (boundary, Walk to, rooms, POI data, stack,
+deploy). Where they mention the capture video, Follow capture's frame guide or the Compare
+wipe, those were removed from the page in this version.
+
 - **Boundary:** free fly stays inside the building's outer walls and between floor and
-  ceiling. Interior walls, doorways and furniture do not block it; moving into an outer
-  wall slides along it. The outline is built per scene by `tools/walkable.py`
-  (`walkable.png`); clicking the minimap outside it jumps to the nearest point inside.
-- **Follow capture:** the splat camera follows the solved pose of the frame the video is
-  showing, with the capture's field of view and a portrait frame guide. Play, scrub or step
-  pose by pose (`,` / `.`). **Compare** wipes the real video frame over the render.
-  Any navigation input leaves Follow mode. `F` toggles between the two modes.
-- **Plan:** a top-down map of the splat with the capture path (dashed), the capture camera
-  (amber) and you (teal, with your view cone). Click or drag on it to move there.
-- **Limitations (currently off):** a button at the top right of the 3D view opens a panel for the current
-  scene. It explains, in plain language, what looks wrong (stretching, holes, reflections),
-  why, and what would fix it, with "Show in video" links to each spot. It floats over the
-  view, so the page stays one screen. Edit the text in `src/limitations/content.ts`. To
-  switch it on or off, uncomment or comment the `void import("./limitations")…` line in
-  `src/main.ts`.
-- **Scene picker:** loads one of the four scenes. The URL hash (`#hostel-1`) links
-  straight to a scene; with no hash the viewer opens Apartment 1 (`DEFAULT_SCENE` in `src/main.ts`).
+  ceiling. The outline is built per scene by `tools/walkable.py` (`walkable.png`); clicking
+  the minimap outside it jumps to the nearest point inside.
+- **Walk to (navigation):** the "Walk to" card plans a route on the scene's navigation grid
+  (`nav_bundle.json`, see `docs/ASSETS.md`) from where you stand to a place from the list, or to a
+  point on the plan (switch on "Pick on plan", or Shift-click the plan). The route is drawn as an
+  orange ribbon in the 3D view, with its length, walk time at 1.2 m/s and turn-by-turn steps.
+  "Walk there" moves the camera along it and turns it to face the object at the end. Any key,
+  drag, wheel, plan click or mode change stops the walk where it is. Code: `src/nav/`.
+  Tests: `npm run test:route`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
+- **Scene picker:** in the header. The URL hash (`#new-home-r2`) links straight to a scene;
+  with no hash the viewer opens New Home (`DEFAULT_SCENE` in `src/main.ts`).
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|
@@ -43,6 +164,33 @@ Sources (set in `tools/scenes.toml`): the measured `splat/` result of each space
 not `fill/` or `blocks/merged`, since fidelity is what is being judged. Apartment 2 uses the
 pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour), not
 `scene.splat`, which drops it.
+
+## Rooms, doorways and wall collision
+
+`src/rooms/` (pure logic in `model.ts`, `collision.ts`; DOM and three.js in `panel.ts`, `layer.ts`, `mesh.ts`).
+
+- **Rooms card** (top of the right column): a dropdown of the rooms (`Room A`, `Room B`, ...; the
+  backend numbers them by area, largest first and guesses no names). Selecting one outlines it on
+  the plan and in the 3D view and flies the camera there. **Rename** names the room ("Bedroom 1");
+  names live in `PoiEdits.rooms` (localStorage, same key as the POI edits), show in the dropdown
+  and the search, and are written to the exported POI JSON as the room's `label`
+  (`id` stays `Room B`; `manual.rooms` lists `{at, label}` for the backend's manual layer).
+- **Pictures**: a sideways-scrolling strip of up to 12 small frames taken inside the room
+  (`rooms[].room_images` of the bundle, thumbnails under `room_thumbs/`), each with its video time.
+- **Doorway markers**: one label at the centre of each `doorways[]` entry of the bundle
+  (`centre_m` floor metres, `width_m`, the two room ids), 1.2 m above the floor, "Room A <-> Room B"
+  with the user's names.
+- **Mesh collision**: when the bundle has `mesh` (a GLB in the floor frame, z up) the camera is a
+  vertical body (radius 0.1 m, from 0.1 m above the floor to 0.3 m above the eye) that is pushed
+  sideways out of the mesh's triangles, so walls, tables and chairs stop it at any height and it
+  cannot step over a table top or a chair back. It slides along surfaces. The floor and ceiling
+  limits still apply. The splat stays the picture. Without `mesh` the building outline
+  (`walkable.png`) is used as before. The GLB is placed with the nav kit's floor -> viewer matrix.
+  The contract is in `docs/ASSETS.md`.
+- Tests: `npm run test:rooms` (real New Home bundle and mesh; set `ROOMS_BUNDLE` to the bundle
+  folder), `npm run test:collision` (the body against tables, a chair and a wall on the real mesh),
+  browser check `tests/browser/collision-check.mjs` (real Chrome, walks into a table), and
+  `tests/browser/rooms-check.mjs`.
 
 ## Stack
 
@@ -88,6 +236,29 @@ uv run python -m tools.check_video_sync hostel-1  # → build/checks/hostel-1_vi
 
 The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
 `scene.sog` already exists. Delete it to rebuild.
+
+## Points of interest (POIs)
+
+Each scene's POIs come from its required `pois.json`; `nav_bundle.json` (from
+`tools/add_nav_bundle.sh`) gives the walkable grid, rooms and doorways (metres on the floor).
+The viewer shows a label per POI in the 3D view, a menu
+on click (rename, remove), a card with photo, room, type and confidence, and the `F` search
+that flies the camera to the match ("bed", "sofa in bedroom"; synonyms and room names count).
+
+Manual tagging:
+
+- **Add (`+`):** click the scene where it goes (Spark's splat raycast), type a name, Enter. It is
+  saved to the scene's `pois.json` through the local server (see "Where added places are
+  saved"); on a static host it stays in the browser.
+- **Rename / Move / Delete** on the card work for pipeline POIs too. They are saved as patches
+  over the pipeline's POI, never overwriting it; **Undo edits** and **Restore deleted** revert.
+- These edits are kept in this browser's `localStorage` per scene. **Export** writes
+  `<scene>-pois.json` (including the places in `pois.json`), **Import** reads it back.
+
+The code is in `src/poi/`: `model.ts` (data model and edit operations, no DOM), `io.ts`
+(export, import, storage), `search.ts` (ranking), `fly.ts` (camera move), `panel.ts` (DOM),
+`layer.ts` (wiring to the viewer), `persist.ts` (the scene's pois.json). Tests: `npm run test:poi` (real bundles, see the header of
+`tests/poi.test.mjs`); `tests/browser/poi-check.mjs` drives real Chrome end to end.
 
 ## Source files
 

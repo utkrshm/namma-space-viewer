@@ -27,6 +27,9 @@ Usage:
     uv run python -m tools.build_scene                 # all scenes
     uv run python -m tools.build_scene hostel-1       # one scene
     uv run python -m tools.build_scene --skip-video    # reuse existing capture.mp4
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml new-home-r2
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml --check       # pois.json etc.
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml --link-pois   # link pois.json only
 """
 
 from __future__ import annotations
@@ -43,10 +46,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageFilter
 
+from tools.mesh_web import write_mesh_web
 from tools.walkable import write_walkable
 
 REPO = Path(__file__).resolve().parent.parent
-CONFIG = REPO / "tools" / "scenes.toml"
+TOOLS = REPO / "tools"
+CONFIG = TOOLS / "scenes.toml"
 OUT_ROOT = REPO / "build" / "assets"
 CACHE = REPO / "build" / "cache"
 
@@ -149,6 +154,13 @@ def load_poses(scene: dict, root: Path) -> list[dict]:
     if scene["timestamps"] == "frames_json":
         frames = json.loads((root / scene["frames"]).read_text())["frames"]
         time_of = {f["name"]: float(f["timestamp_s"]) for f in frames}
+    elif scene["timestamps"] == "source_name":
+        # An image sequence whose source files are named by capture time (unix seconds): times
+        # count from the first frame.
+        frames = json.loads((root / scene["frames"]).read_text())["frames"]
+        stamps = {f["name"]: float(Path(f["source_name"]).stem) for f in frames}
+        first = min(stamps.values())
+        time_of = {name: stamp - first for name, stamp in stamps.items()}
     else:
         time_of = None
 
@@ -234,15 +246,34 @@ def load_scene_frame(scene: dict, root: Path, poses: list[dict], points: dict) -
             "rotation": np.array(value["rotation"]),
             "origin": np.array(value["origin"]),
             "camera_height": float(value["camera_height"]),
-            "source": "scene_frame.json from the reconstruction run",
+            "source": value.get("source", "scene_frame.json from the reconstruction run"),
         }
+        if "metres_per_unit" in value:
+            frame["metres_per_unit"] = float(value["metres_per_unit"])
     else:
         frame = estimate_scene_frame(poses, points)
 
-    frame["rotation"] = yaw_to_principal_axes(frame, points)
+    if scene.get("viewer_frame") == "nav_bundle":
+        # Keep the viewer frame of the scene's nav bundle (its rooms, POIs and viewer_from_floor
+        # are placed in it): the yaw is not fitted again to this splat, whose principal axes
+        # differ a little. The floor frame (rotation up, origin, camera height) is the same.
+        frame["rotation"] = rotation_of_bundle(root / scene["nav_bundle"], frame)
+    else:
+        frame["rotation"] = yaw_to_principal_axes(frame, points)
     if np.linalg.det(frame["rotation"]) < 0.999:
         raise ValueError("scene frame rotation is not a proper rotation")
     return frame
+
+
+def rotation_of_bundle(bundle: Path, frame: dict) -> np.ndarray:
+    """The aligned-frame rotation that gives the bundle's viewer_from_world with this frame's
+    origin and camera height (viewer = ALIGNED_TO_VIEWER @ rotation / height @ (world - origin))."""
+    matrix = np.array(json.loads(bundle.read_text())["transforms"]["viewer_from_world"], dtype=np.float64).reshape(4, 4)
+    rotation = ALIGNED_TO_VIEWER.T @ matrix[:3, :3] * frame["camera_height"]
+    offset = float(np.abs(matrix[:3, 3] + matrix[:3, :3] @ frame["origin"]).max())
+    if offset > 1e-4 or abs(np.linalg.det(rotation) - 1) > 1e-4:
+        raise SceneError(f"{bundle}: its viewer frame has another origin or scale than the scene frame ({offset:.2e})")
+    return rotation
 
 
 def yaw_to_principal_axes(frame: dict, points: dict) -> np.ndarray:
@@ -382,16 +413,28 @@ def scene_bounds(points: dict, matrix: np.ndarray) -> dict:
     return {"min": [round(float(v), 4) for v in lo], "max": [round(float(v), 4) for v in hi]}
 
 
-def write_sog(ply: Path, out: Path) -> None:
-    """PLY → SOG with PlayCanvas splat-transform (keeps all SH bands; NaNs dropped)."""
+def write_sog(ply: Path, out: Path, device: str | None = None, max_sh: int | None = None) -> None:
+    """PLY → SOG with PlayCanvas splat-transform (keeps all SH bands; NaNs dropped). `device`:
+    the SH clustering device ("cpu" keeps the GPU free), default splat-transform's choice."""
     if out.exists():
         return
     subprocess.run(
-        ["npx", "splat-transform", "-q", "-w", "-N", str(ply), str(out)], check=True, cwd=REPO
+        # By path: Aholo's splat-transform (tools/collider.py) has the same bin name.
+        [
+            "node", "node_modules/@playcanvas/splat-transform/bin/cli.mjs", "-q", "-w",
+            *(["-g", device] if device else []), "-N", str(ply),
+            *(["-H", str(max_sh)] if max_sh is not None else []), str(out),
+        ],
+        check=True,
+        cwd=REPO,
     )
 
 
 def probe_video(path: Path) -> dict:
+    if not shutil.which("ffprobe"):
+        from tools import video_av  # PyAV fallback, see tools/video_av.py
+
+        return video_av.probe(path)
     result = subprocess.run(
         [
             "ffprobe", "-v", "error", "-select_streams", "v:0",
@@ -418,6 +461,11 @@ def write_video(source: Path, out: Path) -> None:
     source video is the same moment in this file. Short keyframe intervals make scrubbing
     and pose-synced seeking fast.
     """
+    if not shutil.which("ffmpeg"):
+        from tools import video_av  # PyAV fallback, see tools/video_av.py
+
+        video_av.write_video(source, out, VIDEO_LONG_SIDE)
+        return
     long_side = VIDEO_LONG_SIDE
     scale = f"scale='if(gt(iw,ih),{long_side},-2)':'if(gt(iw,ih),-2,{long_side})'"
     subprocess.run(
@@ -434,6 +482,11 @@ def write_video(source: Path, out: Path) -> None:
 
 
 def write_poster(video: Path, t: float, out: Path) -> None:
+    if not shutil.which("ffmpeg"):
+        from tools import video_av  # PyAV fallback, see tools/video_av.py
+
+        video_av.write_poster(video, t, out)
+        return
     subprocess.run(
         [
             "ffmpeg", "-y", "-loglevel", "error", "-ss", f"{t:.3f}", "-i", str(video),
@@ -448,8 +501,64 @@ def write_poster(video: Path, t: float, out: Path) -> None:
 # --------------------------------------------------------------------------------------
 
 
+class SceneError(Exception):
+    """A scene's inputs or built assets break the contract in docs/ASSETS.md."""
+
+
+def scene_pois_source(scene: dict, root: Path) -> Path:
+    """The scene's pois.json (required): `pois` in the scenes file, relative to source_root."""
+    if "pois" not in scene:
+        raise SceneError(f"[{scene['id']}] no `pois` in the scenes file: every scene needs a pois.json")
+    path = (root / scene["pois"]).resolve()
+    problems = pois_file_problems(path)
+    if problems:
+        raise SceneError(f"[{scene['id']}] {path}: {'; '.join(problems)}")
+    return path
+
+
+def pois_file_problems(path: Path) -> list[str]:
+    """What is wrong with a pois.json (empty list when it is usable)."""
+    if not path.exists():
+        return ["pois.json is missing (required, see docs/ASSETS.md)"]
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        return [f"pois.json cannot be read: {error}"]
+    if not isinstance(data, dict) or not isinstance(data.get("pois"), list):
+        return ["pois.json has no `pois` list"]
+    bad = [p.get("id") for p in data["pois"] if not (isinstance(p, dict) and p.get("id") and p.get("label") and isinstance(p.get("centre_m"), list))]
+    return [f"POIs without id, label or centre_m: {bad[:5]}"] if bad else []
+
+
+def link_pois(source: Path, out: Path) -> None:
+    """Link the scene's pois.json (and the pictures of added POIs next to it) into its assets."""
+    for name, target in (("pois.json", source), ("pois_thumbs", source.parent / "pois_thumbs")):
+        link = out / name
+        if name == "pois_thumbs" and not target.exists():
+            continue
+        if link.is_symlink() or link.exists():
+            if link.is_symlink() and link.resolve() == target.resolve():
+                continue
+            if link.is_dir() and not link.is_symlink():
+                raise SceneError(f"{link} is a folder; move its pictures next to {source} and link it")
+            link.unlink()
+        link.symlink_to(target)
+
+
+def check_scene(out: Path) -> list[str]:
+    """Problems of a built scene folder; pois.json is required."""
+    problems = []
+    for name in ("meta.json", "poses.json", "scene.sog", "pois.json"):
+        if not (out / name).exists():
+            problems.append(f"{name} is missing")
+    if (out / "pois.json").exists():
+        problems += pois_file_problems(out / "pois.json")
+    return problems
+
+
 def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     out = OUT_ROOT / scene["id"]
+    pois = scene_pois_source(scene, root)  # fail before the slow steps when it is missing
     out.mkdir(parents=True, exist_ok=True)
     print(f"[{scene['id']}] reading sources")
 
@@ -484,12 +593,20 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
     )
 
     print(f"[{scene['id']}] splat → SOG")
-    write_sog(ply, out / "scene.sog")
+    # sog_max_sh: drop the SH bands above it (SH 0 needs no clustering: fast on CPU).
+    write_sog(ply, out / "scene.sog", scene.get("sog_device"), scene.get("sog_max_sh"))
 
     video = out / "capture.mp4"
     if not (skip_video and video.exists()):
         print(f"[{scene['id']}] encoding video")
-        write_video(root / scene["video"], video)
+        if scene.get("video_from_frames"):
+            # An image sequence: the frames in time order, each shown until the next one.
+            from tools import video_av
+
+            images = root / scene["frame_images"]
+            video_av.write_video_from_images([(p["t"], images / p["image"]) for p in poses], video, VIDEO_LONG_SIDE)
+        else:
+            write_video(root / scene["video"], video)
     write_poster(video, scene.get("start_t", camera_poses[0]["t"]), out / "poster.jpg")
     video_info = probe_video(video)
 
@@ -507,6 +624,7 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
             "bytes": (out / "scene.sog").stat().st_size,
             "count": points["count"],
             "source_ply_bytes": ply.stat().st_size,
+            "sh_bands": scene.get("sog_max_sh", 3),
         },
         "video": {"url": "capture.mp4", "bytes": video.stat().st_size, **video_info},
         "poster": "poster.jpg",
@@ -516,13 +634,69 @@ def build_scene(scene: dict, root: Path, skip_video: bool) -> dict:
         "bounds": bounds,
         "walkable": walkable,
     }
+    # The scene mesh (optional `mesh`, a floor-frame PLY): its web copy for the Mesh view, the
+    # collider and the sight lines; and the navigation bundle (optional `nav_bundle`), linked with
+    # its pictures. The bundle's own `mesh.url` is mesh_web.glb, next to it in the scene folder.
+    floor_frame = None
+    if "metres_per_unit" in frame:
+        # The floor frame (metres, z up, floor z = 0) of this build: the aligned frame above in
+        # metres. Recorded in meta.json for the scene's nav bundle and collider.
+        unit = float(frame["metres_per_unit"])
+        floor_frame = {
+            "rotation": frame["rotation"].tolist(),
+            "origin": frame["origin"].tolist(),
+            "metres_per_unit": unit,
+            "formula": "floor = (world - origin) @ rotation.T * metres_per_unit",
+        }
+        meta["floor_frame"] = floor_frame
+    if "mesh" in scene:
+        print(f"[{scene['id']}] mesh → mesh_web.glb")
+        transform = None
+        if scene.get("mesh_frame") == "world":
+            if floor_frame is None:
+                raise SceneError("mesh_frame = \"world\" needs metres_per_unit in the scene frame")
+            transform = np.eye(4)
+            transform[:3, :3] = unit * frame["rotation"]
+            transform[:3, 3] = -unit * frame["rotation"] @ frame["origin"]
+        info = write_mesh_web(root / scene["mesh"], out / "mesh_web.glb", transform=transform)
+        meta["mesh"] = {"url": "mesh_web.glb", "frame": "floor frame, metres, z up", "faces": info["faces"], "source": info["source"]}
+    if "nav_bundle" in scene:
+        bundle = root / scene["nav_bundle"]
+        link_file(bundle, out / "nav_bundle.json")
+        for name in ("thumbs", "room_thumbs"):
+            if (bundle.parent / name).exists():
+                link_file(bundle.parent / name, out / name)
+        meta["nav"] = {"url": "nav_bundle.json"}
+        check_bundle_frame(bundle, meta)
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
+    link_pois(pois, out)
     return meta
 
 
-def write_index(config: dict) -> None:
+def link_file(target: Path, link: Path) -> None:
+    """`link` → `target` (replacing an older link; a real file or folder there is an error)."""
+    if link.is_symlink():
+        link.unlink()
+    elif link.exists():
+        raise SceneError(f"{link} exists and is not a link")
+    link.symlink_to(target.resolve())
+
+
+def check_bundle_frame(bundle: Path, meta: dict) -> None:
+    """The bundle's viewer_from_world must be the matrix this build placed the splat with."""
+    theirs = np.array(json.loads(bundle.read_text())["transforms"]["viewer_from_world"], dtype=np.float64)
+    ours = np.array(meta["viewer_from_world"], dtype=np.float64)
+    difference = float(np.abs(theirs - ours).max())
+    meta["nav_frame_check"] = {"max_abs_difference": difference}
+    if difference > 1e-5:
+        raise SceneError(f"nav bundle {bundle} has another viewer_from_world (max difference {difference:.2e})")
+
+
+def write_index() -> None:
+    """index.json lists every scene of every tools/scenes*.toml whose meta.json is built."""
     scenes = []
-    for scene in config["scene"]:
+    configs = [tomllib.loads(path.read_text()) for path in sorted(TOOLS.glob("scenes*.toml"))]
+    for scene in (scene for config in configs for scene in config["scene"]):
         meta_path = OUT_ROOT / scene["id"] / "meta.json"
         if not meta_path.exists():
             continue
@@ -545,16 +719,52 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("ids", nargs="*", help="scene ids to build (default: all)")
     parser.add_argument("--skip-video", action="store_true", help="reuse capture.mp4")
+    parser.add_argument(
+        "--config", type=Path, default=CONFIG, help="scenes file (default: tools/scenes.toml)"
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="build nothing; check the built scenes (pois.json required) and exit 1 on a problem",
+    )
+    parser.add_argument("--assets", type=Path, default=None, help="built assets folder (default: build/assets)")
+    parser.add_argument(
+        "--link-pois",
+        action="store_true",
+        help="build nothing; link each scene's pois.json (from the scenes file) into its assets",
+    )
     args = parser.parse_args()
 
-    config = tomllib.loads(CONFIG.read_text())
-    root = (CONFIG.parent / config["source_root"]).resolve()
+    global OUT_ROOT
+    if args.assets is not None:
+        OUT_ROOT = args.assets.resolve()
+    config = tomllib.loads(args.config.read_text())
+    root = (args.config.parent / config["source_root"]).resolve()
     selected = [s for s in config["scene"] if not args.ids or s["id"] in args.ids]
 
-    for scene in selected:
-        build_scene(scene, root, args.skip_video)
+    if args.check or args.link_pois:
+        failed = False
+        for scene in selected:
+            try:
+                if args.link_pois:
+                    link_pois(scene_pois_source(scene, root), OUT_ROOT / scene["id"])
+                problems = check_scene(OUT_ROOT / scene["id"])
+                if "pois" not in scene:
+                    problems.append("no `pois` in the scenes file")
+            except SceneError as error:
+                problems = [str(error)]
+            failed |= bool(problems)
+            print(f"[{scene['id']}] {'FAIL: ' + '; '.join(problems) if problems else 'ok'}")
+        return 1 if failed else 0
 
-    write_index(config)
+    for scene in selected:
+        try:
+            build_scene(scene, root, args.skip_video)
+        except SceneError as error:
+            print(f"error: {error}")
+            return 1
+
+    write_index()
     return 0
 
 

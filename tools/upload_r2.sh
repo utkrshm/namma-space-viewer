@@ -25,10 +25,10 @@ content_type() {
 if [ $# -gt 0 ]; then
   files=("$ROOT/index.json")
   for id in "$@"; do
-    while IFS= read -r f; do files+=("$f"); done < <(find "$ROOT/$id" -type f | sort)
+    while IFS= read -r f; do files+=("$f"); done < <(find -L "$ROOT/$id" -type f | sort)
   done
 else
-  mapfile -t files < <(find "$ROOT" -type f | sort)
+  mapfile -t files < <(find -L "$ROOT" -type f | sort)  # -L: scene files are links (pois.json, ...)
 fi
 
 for file in "${files[@]}"; do

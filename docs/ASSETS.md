@@ -13,8 +13,129 @@ assets/
   <id>/capture.mp4           capture video for the web
   <id>/minimap.png           top-down plan
   <id>/walkable.png          where free fly may go (white): inside the building's outer walls
-  <id>/poster.jpg            one capture frame (picker thumbnail, loader backdrop)
+  <id>/poster.jpg            one capture frame (picker thumbnail, loader dot mosaic)
+  <id>/nav_bundle.json       walkable grid, frames, rooms (outlines, pictures), doorways, mesh
+  <id>/thumbs/, room_thumbs/ pictures of the POIs and rooms (crops of capture frames)
+  <id>/pois.json             REQUIRED: the scene's POIs (link to a copy under outputs/, below)
+  <id>/pois_thumbs/<id>.jpg  pictures of POIs added in the viewer (link, next to pois.json's copy)
+  <id>/collider.glb          navigation collider: our mesh combined with Aholo's voxels (link, below)
 ```
+
+## Scene mesh and bundle in the build
+
+A scene in the scenes file may also name `mesh` (a floor-frame triangle PLY, e.g. spacegen's TSDF
+mesh): `build_scene.py` writes its web copy `mesh_web.glb` (POSITION, NORMAL, COLOR_0, about 200k
+faces by vertex clustering, `tools/mesh_web.py`) and `meta.mesh`. `nav_bundle` links that bundle
+(with `thumbs/`, `room_thumbs/`) and checks its `viewer_from_world` against the build's; with
+`viewer_frame = "nav_bundle"` the build keeps the bundle's viewer frame instead of fitting the
+plan's yaw to the splat again (needed when only the splat changes). `--assets DIR` builds into
+another folder (e.g. under outputs/), whose files are then linked into `build/assets/<id>/`.
+
+## Scenes from a live run (`corridor`)
+
+`tools/run_scene.py` builds a scene from a 3DRef run folder that is still running (orchestrate.py
+stages in its `state.json`; the folder is only read) and keeps it current:
+
+```sh
+uv run --with av python -m tools.run_scene build corridor    # everything, once
+uv run --with av python -m tools.run_scene pois corridor     # pois.json only
+nohup nice -n 19 uv run --with av python -m tools.run_scene watch corridor --every 300 > <site_dir>/watch.log 2>&1 &
+```
+
+Scene keys (tools/scenes_r2.toml): `run_folder`, `site_dir` (outputs; `build/<id>/` there is
+linked into build/assets/<id>/). Generated, not measured: the floor frame (RANSAC floor plane of
+the run's TSDF mesh; metres per unit from a 1.5 m camera height, `scene_frame.json` records the
+checks), the walkable grid (from the mesh) and one room "Corridor" (no rooms or doorways), and
+the POIs: the poi stage's per-frame VLM boxes lifted to 3D with the frame camera and the fused
+depth or a TSDF ray, merged across frames, kept when seen in at least 2 frames (`stats` in
+pois.json counts each step; every POI carries `review_required`). Places added with + (kind
+"manual") are kept on refresh. While the run uses the GPU, everything runs on CPU and scene.sog
+has SH 0 (no view-dependent colour); after the run completes, the next refresh writes the full
+SOG on the GPU. The page reads pois.json on load (served without caching), so a reload shows new
+POIs; files are replaced atomically.
+
+## `collider.glb` (navigation collider)
+
+Built per scene by `tools/collider.py` (`uv run python -m tools.collider --config
+tools/scenes_r2.toml [<id> ...]`) into `outputs/spacegen/r2/colliders/<id>/` of the source
+checkout and linked into the scene folder. One mesh of triangles (positions only) in the floor
+frame (metres, z up, floor z = 0), placed with the bundle's `transforms.viewer_from_floor` like
+`mesh_web.glb`. When it is present the viewer uses it for the free-fly collision and the route
+grid (`src/rooms/layer.ts`); without it, or with `?collider=mesh` in the page URL, it uses the
+bundle's mesh as before. The "Mesh" view and the sight lines of Walk to still use `mesh_web.glb`.
+
+How it is made: Aholo's `splat-transform` (npm `@manycore/aholo-splat-transform`, a dev
+dependency) runs its `Voxel` task on the scene's splat PLY moved into the floor frame (5 cm voxels,
+opacity cutoff 0.1, GPU through Vulkan, else CPU): `voxel/voxel-meta.json`, `voxel/voxel.bin`,
+`voxel/collision.glb`. Then our mesh is kept, except triangles lying wholly below 0.3 m with no
+splat voxel above 0.1 m next to them (the floor fitted a little high: moved to z = 0), and the
+outside faces of Aholo voxels more than 0.15 m from our mesh are added (holes in our mesh; voxel
+clusters under 8 voxels are dropped as floaters). Walls, glass and furniture of our mesh are never
+removed. A scene without a mesh gets the voxels alone. `collider.json` records the rule, the
+counts and the inputs; `maps/` has top-down maps of the body band (ours, Aholo's collision.glb,
+Aholo's voxels, combined) with the cells walkable for a 0.2 m body. Check: `node --test
+tests/collider.test.mjs`.
+
+## `pois.json` (required)
+
+Every scene must have `pois.json`. It is the viewer's only source of POIs.
+`tools/build_scene.py` stops with an error when the scenes file names no `pois` for a scene or
+the file is missing or unreadable, and `--check` exits 1 for a built scene without it:
+
+```sh
+uv run python -m tools.build_scene --config tools/scenes_r2.toml --check       # every scene
+uv run python -m tools.build_scene --config tools/scenes_r2.toml --link-pois   # (re)link only
+```
+
+**Where it lives.** The scenes file names it per scene (`pois = "..."`, relative to
+`source_root`). For the Round 2 scenes it is a copy of the run's spacegen POI file, kept under
+the source checkout's outputs so the pipeline output is never written:
+
+| Scene | `pois.json` (linked into `build/assets/<id>/`) | Copied from |
+|---|---|---|
+| new-home-r2 | `outputs/spacegen/r2/scene_pois/new-home-r2/pois.json` | `outputs/spacegen/r2/wp6/new_home_r2/pois/pois.json` (48 POIs; the source of the scene's `nav_bundle.json`) |
+| vyas-room-r2 | `outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json` | `outputs/spacegen/r2/wp6/vyas_room_r2/pois/pois.json` (29 POIs) |
+
+The build links it into the scene folder (`<id>/pois.json` → the copy), the same rule as the
+other large or shared inputs.
+
+**Format** (spacegen `scripts/pois.py` output; extra keys are kept and ignored):
+
+| Key | Required | Content |
+|---|---|---|
+| `version` | yes | 1 |
+| `pois` | yes | list of POI records, below |
+| `rooms` | no | the pipeline's own rooms; not used by the viewer (rooms come from `nav_bundle.json`) |
+| `search` | no | `{docs: [...]}`; the viewer rebuilds it, the + key appends to it |
+| `manual` | no | the backend's manual layer: `rename`, `delete`, `add`, `rooms` lists (the + key adds an `add` entry per place); the pipeline's own `{unmatched}` may sit beside them |
+| `frame`, `start_xy_m`, `stats`, `provenance`, `scene`, `exported_by`, `updated` | no | as written by the pipeline or the viewer |
+
+A POI record: `id` (string, unique), `label` (string) and `centre_m` ([x, y, z] floor metres)
+are required. Used when present: `category`, `aliases`, `hints`, `kind` (`"object"` from the
+pipeline, `"manual"` for places added by hand), `confidence`, `room`, `box` (`centre_m`,
+`size_m`, `yaw_rad`, `footprint_m`), `standing_point` (`xy_m`, `distance_m`), `view`,
+`thumbnail` (path relative to the scene folder), `route_from_start`. Frame: the floor frame
+(x, y metres on the floor, y up on the map, z up, floor z = 0) of the scene's run, the same as
+`nav_bundle.json`.
+
+**How the viewer uses it** (`src/poi/scene-pois.ts`). The file's `pois` replace the bundle's
+`pois`. The bundle still gives the walkable grid, the frames, the room outlines and pictures,
+the doorways and the mesh. Each POI's `room` is put in terms of the bundle's rooms (Room A,
+...): its own `room` when that is a bundle room, else the room the bundle's export gave the POI
+with the same id, else the outline that holds its centre. The search documents are rebuilt from
+the POIs and rooms. So the bundle's `pois` and `search` keys are not used except for that room
+lookup. A scene without a readable `pois.json` still opens with the bundle's POIs and says so
+(old builds only).
+
+**Writing.** The + key writes to it through `server/pois-api.ts` (the `/api/pois` endpoint of
+the Vite dev and preview servers). Each added place is appended to `pois` (`kind: "manual"`,
+`thumbnail: "pois_thumbs/<id>.jpg"`), to `search.docs`, and to `manual.add` (`label`, `xy`,
+`category`, `aliases`, `size_m`), and `updated` is set. When `pois.json` is a link, the API
+writes at the link's resolved target only if that lies inside the source checkout's `outputs/`
+(`/home/utkarsh/namma-space-iitb-vyas/outputs/`); any other link is refused. The picture goes to
+`pois_thumbs/` next to the real file, linked into the scene folder. Writes are atomic (temporary
+file and rename). `npm run assets:upload` uploads the file with the scene; the deployed site
+cannot write it (see the README).
 
 ## Coordinate frames
 
@@ -46,7 +167,29 @@ assets/
 | `minimap` | `url`, pixel `width`/`height`, and the viewer-space `x` and `z` ranges the image spans. Image right = +x, image down = +z. |
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
 | `walkable` | `url`, pixel `width`/`height`, viewer-space `x` and `z` ranges (same orientation as the minimap), allowed camera height range `y`, and `share` (allowed fraction of the grid). Built by `tools/walkable.py`. |
+| `mesh` | `url` (GLB, `mesh_web.glb`) and `frame`: the collision mesh, in the floor frame (metres, z up, floor z = 0). The viewer places it with the bundle's `transforms.viewer_from_floor`. Present when the bundle has a mesh. |
 | `scene_frame_source` | where up/floor came from |
+
+## Collision mesh
+
+The viewer's free fly does not pass through the scene's mesh (`meta.mesh`, loaded by `src/rooms/mesh.ts`).
+The camera is a vertical body in viewer space:
+
+| Part | Value (metres) | Meaning |
+|---|---|---|
+| Radius | 0.10 | the body is a capsule of this radius around its axis |
+| Lower end | 0.10 above the floor | the axis starts here; the radius reaches down to the floor |
+| Upper end | 0.30 above the camera | the axis ends here; the head is the radius above it |
+| Floor | triangles wholly below the lower end | treated as floor (the height limits handle it), not as obstacles |
+| Camera height | 0.30 to 2.40 above the floor | the lowest and highest camera height |
+| Floor margin | 0.50 | the camera stays this far above the mesh's up-facing surface under it |
+| Ceiling margin | 0.15 | the camera stays this far below the mesh's down-facing surface over it |
+
+Sideways contacts push the body out, so a table, a chair or a wall stops it at its surface at any
+height from the floor to the head. Heights are only clamped (floor and ceiling limits), never pushed.
+The values are metres; the collider converts them with the viewer's scale (`viewerUnitsPerMetre`).
+The body is only as closed as the mesh: where the mesh has a gap (a hole at a table edge, a missing
+wall patch), the body can pass through it.
 
 ## `poses.json`
 

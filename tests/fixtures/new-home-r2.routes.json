@@ -1,0 +1,318 @@
+{
+ "seed": 7,
+ "nav": "/home/utkarsh/namma-space-iitb-vyas/outputs/spacegen/r2/wp5/round2/new_home_r2/nav",
+ "queries": [
+  {
+   "from": [
+    -1.6854,
+    4.0656
+   ],
+   "to": [
+    -0.7508,
+    -0.743
+   ],
+   "found": true,
+   "length_m": 5.5926,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.119,
+    1.5418
+   ],
+   "to": [
+    0.7536,
+    0.1843
+   ],
+   "found": true,
+   "length_m": 1.5953,
+   "reason": ""
+  },
+  {
+   "from": [
+    1.27,
+    -1.0322
+   ],
+   "to": [
+    4.2918,
+    1.6387
+   ],
+   "found": true,
+   "length_m": 7.9446,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.6404,
+    3.3002
+   ],
+   "to": [
+    -0.6754,
+    -3.5248
+   ],
+   "found": true,
+   "length_m": 7.9353,
+   "reason": ""
+  },
+  {
+   "from": [
+    -4.1163,
+    2.8395
+   ],
+   "to": [
+    2.8805,
+    -0.1396
+   ],
+   "found": true,
+   "length_m": 11.0617,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.808,
+    -0.898
+   ],
+   "to": [
+    -1.8866,
+    -5.1401
+   ],
+   "found": true,
+   "length_m": 5.2076,
+   "reason": ""
+  },
+  {
+   "from": [
+    2.7195,
+    1.1664
+   ],
+   "to": [
+    -3.5237,
+    -0.881
+   ],
+   "found": true,
+   "length_m": 6.5301,
+   "reason": ""
+  },
+  {
+   "from": [
+    3.4079,
+    7.2661
+   ],
+   "to": [
+    9.0563,
+    6.0288
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "start is not near a walkable cell"
+  },
+  {
+   "from": [
+    3.9805,
+    0.8848
+   ],
+   "to": [
+    -1.123,
+    4.2364
+   ],
+   "found": true,
+   "length_m": 7.4881,
+   "reason": ""
+  },
+  {
+   "from": [
+    1.4719,
+    3.1286
+   ],
+   "to": [
+    2.1161,
+    1.0544
+   ],
+   "found": true,
+   "length_m": 2.184,
+   "reason": ""
+  },
+  {
+   "from": [
+    -4.4045,
+    1.4501
+   ],
+   "to": [
+    -0.6361,
+    -3.7412
+   ],
+   "found": true,
+   "length_m": 7.7649,
+   "reason": ""
+  },
+  {
+   "from": [
+    3.5512,
+    2.7525
+   ],
+   "to": [
+    4.9482,
+    -2.3044
+   ],
+   "found": true,
+   "length_m": 5.4185,
+   "reason": ""
+  },
+  {
+   "from": [
+    1.8446,
+    3.6891
+   ],
+   "to": [
+    3.0317,
+    4.5287
+   ],
+   "found": true,
+   "length_m": 1.4868,
+   "reason": ""
+  },
+  {
+   "from": [
+    2.9794,
+    4.7614
+   ],
+   "to": [
+    -1.8865,
+    -0.0498
+   ],
+   "found": true,
+   "length_m": 8.4803,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.9702,
+    -5.2048
+   ],
+   "to": [
+    -1.5642,
+    2.4643
+   ],
+   "found": true,
+   "length_m": 9.856,
+   "reason": ""
+  },
+  {
+   "from": [
+    -7.4149,
+    4.954
+   ],
+   "to": [
+    -7.0393,
+    -1.7079
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "start is not near a walkable cell"
+  },
+  {
+   "from": [
+    4.4331,
+    1.8708
+   ],
+   "to": [
+    4.7713,
+    0.8329
+   ],
+   "found": true,
+   "length_m": 1.094,
+   "reason": ""
+  },
+  {
+   "from": [
+    1.2452,
+    -2.4809
+   ],
+   "to": [
+    -4.4974,
+    -0.0018
+   ],
+   "found": true,
+   "length_m": 12.7835,
+   "reason": ""
+  },
+  {
+   "from": [
+    -1.5932,
+    2.1313
+   ],
+   "to": [
+    3.2459,
+    4.3204
+   ],
+   "found": true,
+   "length_m": 8.6444,
+   "reason": ""
+  },
+  {
+   "from": [
+    -4.8532,
+    1.7022
+   ],
+   "to": [
+    -3.6507,
+    2.011
+   ],
+   "found": true,
+   "length_m": 1.6005,
+   "reason": ""
+  },
+  {
+   "from": [
+    -3.9622,
+    1.4567
+   ],
+   "to": [
+    -4.5125,
+    -0.5473
+   ],
+   "found": true,
+   "length_m": 2.0742,
+   "reason": ""
+  },
+  {
+   "from": [
+    -5.2273,
+    3.2961
+   ],
+   "to": [
+    3.0652,
+    0.7343
+   ],
+   "found": true,
+   "length_m": 11.0781,
+   "reason": ""
+  },
+  {
+   "from": [
+    1.6772,
+    1.3176
+   ],
+   "to": [
+    4.0664,
+    2.427
+   ],
+   "found": true,
+   "length_m": 3.4757,
+   "reason": ""
+  },
+  {
+   "from": [
+    -0.84,
+    7.1175
+   ],
+   "to": [
+    5.6968,
+    4.6699
+   ],
+   "found": false,
+   "length_m": 0.0,
+   "reason": "start is not near a walkable cell"
+  }
+ ]
+}

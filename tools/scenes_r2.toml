@@ -1,0 +1,80 @@
+# Scenes built from the Round 2 spacegen runs (newer than scenes.toml). Same format as
+# scenes.toml. The navigation bundle of each scene MUST come from the same run as its splat
+# (see docs/ASSETS.md "Navigation bundle"). Build with:
+#   uv run python -m tools.build_scene --config tools/scenes_r2.toml
+#
+# scene_frame: the corrected frame of the Round 2 floor fit (wp1), not the run's own file.
+# pois: the scene's POI file (required, docs/ASSETS.md). A copy of the run's spacegen POI file
+# (outputs/spacegen/r2/wp6/<run>/pois/pois.json) kept under outputs/spacegen/r2/scene_pois/, so
+# places added in the viewer are written there and the pipeline output stays as it was.
+
+source_root = "../../../namma-space-iitb-vyas"  # this clone sits in /home/utkarsh/r2-wt/
+
+[[scene]]
+id = "new-home-r2"
+title = "New Home (Round 2)"
+# The approved splat and mesh (28 Nov): the second joint fine-tune of the merged p3_fd splat
+# (MCMC relocation off, depth prior x2, normal prior x0.5; same SfM world and Gaussian count) and
+# its expanded-box TSDF mesh (floor frame). Absolute paths: they live in the reports tree.
+# Before (switch back): ply/cameras = outputs/spacegen/new_home_r2/exp/p3_fd/splat/{scene.ply,
+# cameras.json}, mesh = outputs/spacegen/r2/rooms_v2/bundle/mesh_web.glb, collider_dir = new-home-r2;
+# the old built assets are linked in outputs/spacegen/r2/site_assets/new-home-r2-p3fd/.
+ply = "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/second-run/output/splat/scene.ply"
+cameras = "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/second-run/output/splat/cameras.json"
+mesh = "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/meshes/expanded/second/mesh.ply"
+collider_dir = "new-home-r2-joint2"
+# Rooms, doorways, POIs and the walkable grid: the grid comes from the run's depth maps and SfM
+# (spacegen navmap), not from the splat or the mesh, so the same bundle serves the new splat.
+nav_bundle = "outputs/spacegen/r2/rooms_v2/bundle/nav_bundle.json"
+# Keep that bundle's viewer frame: the plan's yaw fitted to the new splat differs by ~0.1 rad.
+viewer_frame = "nav_bundle"
+frames = "outputs/spacegen/new_home_r2/frames/frames.json"
+frame_images = "outputs/spacegen/new_home_r2/frames/images"
+scene_frame = "outputs/spacegen/r2/wp1/new_home_r2_scene_frame_new.json"
+timestamps = "frames_json"
+video = "data/videos/new home.mp4"
+pois = "outputs/spacegen/r2/scene_pois/new-home-r2/pois.json"
+start_t = 258.9
+# Spots marked on the collider maps (tools/collider.py), floor frame metres.
+collider_marks = [
+  { label = "(a) gap in front of the cabinet", xy_m = [1.67, -2.59] },
+  { label = "(b) Room E", xy_m = [-1.155, 2.902] },
+]
+
+[[scene]]
+id = "vyas-room-r2"
+title = "Hostel Room (Round 2)"
+ply = "outputs/spacegen/vyas_room_r2/exp/p3_fd/splat/scene.ply"
+cameras = "outputs/spacegen/vyas_room_r2/exp/p3_fd/splat/cameras.json"
+frames = "outputs/spacegen/vyas_room_r2/frames/frames.json"
+frame_images = "outputs/spacegen/vyas_room_r2/frames/images"
+scene_frame = "outputs/spacegen/r2/wp1/vyas_room_r2_scene_frame_new.json"
+timestamps = "frames_json"
+video = "data/videos/vyas-room.mp4"
+pois = "outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json"
+start_t = 70.0
+
+[[scene]]
+id = "corridor"
+title = "Corridor"
+# A live 3DRef run (MVSAnywhere + SILICA fused depth, no plane prior), refreshed by
+# tools/run_scene.py (build | pois | watch): its stage outputs (splat, mesh, fused depth, POI
+# answers) come from the run's state.json, the floor frame is estimated there, and everything is
+# written under site_dir and linked into build/assets/corridor/. The paths below are the stage
+# outputs at the time of writing; run_scene.py overrides them from state.json.
+run_folder = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d"
+site_dir = "outputs/spacegen/r2/site_assets/corridor"
+ply = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/splat/scene.ply"
+cameras = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/splat/cameras.json"
+mesh = "outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/mesh_6f86f0c9/mesh.ply"
+mesh_frame = "world"
+frames = "outputs/3dref-full-no-plane-20261129/continue_satnet_3dref_20261129_220442_a011c75e/run/frames/frames.json"
+frame_images = "outputs/3dref-full-no-plane-20261129/continue_satnet_3dref_20261129_220442_a011c75e/run/frames/images"
+timestamps = "source_name"
+video_from_frames = true
+scene_frame = "outputs/spacegen/r2/site_assets/corridor/scene_frame.json"
+pois = "outputs/spacegen/r2/site_assets/corridor/pois/pois.json"
+sog_device = "cpu"
+voxel_backend = "cpu"
+collider_dir = "corridor"
+start_t = 108.6667  # frame 00157: down the corridor

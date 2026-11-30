@@ -3,6 +3,8 @@
 // Coordinates: "viewer" space is three.js (y up, camera looks down -z), lengths in camera
 // heights (median phone height above the floor, about 1.5 m). The floor is at y = 0.
 
+import type { NavBundle } from "./nav/kit/navkit.js";
+
 export const ASSET_BASE = "/assets";
 
 export interface SceneSummary {
@@ -25,6 +27,10 @@ export interface SceneMeta {
   video: { url: string; bytes: number; width: number; height: number; fps: number; duration_s: number };
   poster: string;
   poses: { url: string; count: number };
+  /** Navigation bundle (POIs, rooms, walkable grid); added by tools/add_nav_bundle.sh. */
+  nav?: { url: string };
+  /** Optional mesh of the room (GLB, floor frame: metres, z up), placed with the bundle's viewer_from_floor. */
+  mesh?: { url: string; frame?: string };
   /** Video time (s) the viewer opens on. */
   start_t: number;
   /** Top-down plan. Image right = +x, image down = +z, spanning the given ranges. */
@@ -75,6 +81,11 @@ async function fetchJson<T>(url: string): Promise<T> {
 export async function loadIndex(): Promise<SceneSummary[]> {
   const index = await fetchJson<{ scenes: SceneSummary[] }>(`${ASSET_BASE}/index.json`);
   return index.scenes;
+}
+
+/** The scene's POI and room data, or null when the scene was built without it. */
+export async function loadNavBundle(meta: SceneMeta): Promise<NavBundle | null> {
+  return meta.nav ? fetchJson<NavBundle>(sceneUrl(meta.id, meta.nav.url)) : null;
 }
 
 export async function loadScene(id: string): Promise<{ meta: SceneMeta; poses: CapturePose[] }> {

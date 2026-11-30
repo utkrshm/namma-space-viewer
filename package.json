@@ -7,16 +7,31 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "pages:dev": "npm run build && wrangler pages dev dist",
-    "assets:upload": "bash tools/upload_r2.sh"
+    "assets:upload": "bash tools/upload_r2.sh",
+    "test:nav": "node --test tests/nav.test.mjs",
+    "test:poi": "node --test tests/poi.test.mjs",
+    "test:poimenu": "node --test tests/poi-menu.test.mjs",
+    "test:wave": "node --test tests/wave.test.mjs",
+    "test:collision": "node --test tests/collision.test.mjs",
+    "test:rooms": "node --test tests/rooms.test.mjs",
+    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs",
+    "test:poifile": "node --test tests/pois-api.test.mjs",
+    "test:path": "node --test tests/path.test.mjs",
+    "test:scenepois": "node --test tests/scene-pois.test.mjs",
+    "test:routeclear": "node --test tests/route-clearance.test.mjs",
+    "test:viewface": "node --test tests/view-face.test.mjs"
   },
   "type": "module",
   "dependencies": {
+    "@manycore/aholo-viewer": "1.16.0",
     "@sparkjsdev/spark": "2.3.1",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "4.20260702.1",
+    "@manycore/aholo-splat-transform": "2.5.2",
     "@playcanvas/splat-transform": "1.6.0",
+    "@types/node": "24.10.1",
     "@types/three": "0.187.0",
     "sirv": "3.0.2",
     "typescript": "7.0.2",
