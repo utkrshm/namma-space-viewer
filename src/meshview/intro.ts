@@ -8,6 +8,7 @@
 
 import * as THREE from "three";
 import type { Viewer } from "../viewer";
+import { reducedMotion } from "../motion";
 import { coveringRadius, EDGE_WIDTH_M, GLOW_SIGMA_M } from "./wave.ts";
 
 /** Seconds for the sphere to cover the scene. */
@@ -35,7 +36,8 @@ export class SplatIntro {
 
   /** Hide the splat and start the wave at `centre` (the camera); `bounds` size it. */
   start(centre: THREE.Vector3, bounds: { min: number[]; max: number[] }, unitsPerMetre = DEFAULT_UNITS_PER_METRE, options: { wait?: boolean } = {}): void {
-    if (!this.viewer.aholo.loaded) return;
+    // Reduced motion: no wave, the splat simply appears (the loading screen fades over it).
+    if (!this.viewer.aholo.loaded || reducedMotion()) return;
     this.centre.copy(centre);
     this.edge = EDGE_WIDTH_M * unitsPerMetre;
     this.sigma = GLOW_SIGMA_M * unitsPerMetre;

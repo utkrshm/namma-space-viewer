@@ -13,6 +13,7 @@ import type { FlyControls } from "./controls";
 import type { SplatIntro } from "./meshview/intro";
 import type { NavKit } from "./nav/kit/navkit.js";
 import type { Viewer } from "./viewer";
+import { reducedMotion } from "./motion";
 
 /** Metres from the nearest walkable cell beyond which the camera has left the map. */
 const OUT_M = 1.2;
@@ -86,6 +87,11 @@ export class OutOfMapFall {
     this.falling = { time: 0, speed: 0, eye: camera.position.y, pitch: euler.x };
     this.host.controls.setLooking(false);
     this.host.controls.enabled = false;
+    // Reduced motion: no drop, tilt or rebuild wave; straight back to the middle of the map.
+    if (reducedMotion()) {
+      this.respawn(this.falling.eye);
+      return;
+    }
     this.veil.classList.add("shown");
   }
 

@@ -1,6 +1,7 @@
 // Eased camera move to a viewpoint (the fly-to transition used by search and the POI card).
 
 import * as THREE from "three";
+import { reducedMotion } from "../motion";
 
 const DURATION_S = 0.9;
 
@@ -33,7 +34,8 @@ export class CameraFlight {
     this.from.quaternion.copy(this.camera.quaternion);
     this.to.position.set(...target.position);
     this.to.quaternion.setFromEuler(new THREE.Euler(target.pitch, target.yaw, 0, "YXZ"));
-    this.elapsed = 0;
+    // Reduced motion: arrive on the next frame instead of gliding.
+    this.elapsed = reducedMotion() ? DURATION_S : 0;
     this.running = true;
   }
 
