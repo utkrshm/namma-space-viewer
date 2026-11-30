@@ -40,7 +40,7 @@ function check(name, ok, detail = "") {
 
 await page.goto(`http://localhost:${PORT}/#${SCENE}`, { waitUntil: "domcontentloaded", timeout: 0 });
 await page.waitForSelector("#loader.done", { timeout: 1800000 });
-await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
+await page.waitForFunction(() => window.gausswalk.poi.markerCount > 0, { timeout: 60000 });
 await sleep(4000);
 
 // 1. Marker position against the object and the canvas -----------------------------------
@@ -135,7 +135,7 @@ const bodyAfter = await page.evaluate(() => [document.getElementById("viewport")
 check("no layout shift while the menu was open", shiftBefore.join() === bodyAfter.join(), `${shiftBefore} vs ${bodyAfter}`);
 await page.reload({ waitUntil: "domcontentloaded", timeout: 0 });
 await page.waitForSelector("#loader.done", { timeout: 1800000 });
-await page.waitForSelector(".poi-panel:not([hidden])", { timeout: 60000 });
+await page.waitForFunction(() => window.gausswalk.poi.markerCount > 0, { timeout: 60000 });
 await sleep(3000);
 check("removal and rename persist after a reload", (await labelOf(pick.id)) === null);
 
@@ -161,20 +161,11 @@ if (phone.row) {
 await page.setViewport({ width: 1000, height: 640 });
 await sleep(3000);
 
-// 3. Mesh toggle and wave ----------------------------------------------------------------
-const mesh = await page.evaluate(() => {
-  const box = document.querySelector(".poi-mesh input");
-  return { present: !!box, disabled: box?.disabled, title: document.querySelector(".poi-mesh")?.title };
-});
-console.log("Mesh checkbox:", JSON.stringify(mesh));
-check("Mesh checkbox is in the plan column", mesh.present);
-if (SCENE === "room") {
-  check("no mesh in this scene: checkbox disabled with a tooltip", mesh.disabled === true && /no mesh/i.test(mesh.title ?? ""));
-  await shot("6-mesh-disabled");
-} else {
-  check("mesh scene: checkbox enabled", mesh.disabled === false);
-  await page.focus(".poi-mesh input");
-  await page.keyboard.press("Space");
+// 3. Mesh wave (no longer on the page; driven through the reveal controller) ---------------
+const meshAvailable = await page.evaluate(() => window.gausswalk.poi.meshReveal.available);
+check("the Mesh checkbox is gone from the page", await page.evaluate(() => !document.querySelector(".poi-mesh")));
+if (meshAvailable) {
+  await page.evaluate(() => window.gausswalk.poi.meshReveal.setOn(true));
   await page.waitForFunction(() => window.gausswalk.poi.meshReveal.radius >= 0 && !!window.gausswalk.poi.meshReveal.isOn, { timeout: 600000 });
   const info = await page.evaluate(async () => {
     const r = window.gausswalk.poi.meshReveal;
@@ -191,8 +182,7 @@ if (SCENE === "room") {
     await shot(`7-wave-${String(t).replace(".", "p")}s`);
   }
   check("after 1.5 s the splat is no longer drawn (only the mesh remains)", (await page.evaluate(() => window.gausswalk.viewer.splat?.visible)) === false);
-  await page.focus(".poi-mesh input");
-  await page.keyboard.press("Space");
+  await page.evaluate(() => window.gausswalk.poi.meshReveal.setOn(false));
   await sleep(500);
   check("switching off starts the wave contracting", await page.evaluate(() => window.gausswalk.poi.meshReveal.wave.active));
   await page.evaluate(() => window.gausswalk.poi.meshReveal.hold(0.4));

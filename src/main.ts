@@ -41,7 +41,6 @@ const ui = {
   error: $("error"),
   minimap: $<HTMLCanvasElement>("minimap"),
   columnCards: $("column-cards"),
-  sideCards: $("side-cards"),
   controlsButton: $<HTMLButtonElement>("controls-button"),
 };
 
@@ -67,7 +66,6 @@ const poi = new PoiLayer({
   controls,
   freeMode: () => leavePath(),
   column: ui.columnCards,
-  side: ui.sideCards,
   setBoundary: (boundary) => {
     meshBoundary = boundary;
     const mesh = boundary as { triangles?: Float32Array; allTriangles?: Float32Array } | null;

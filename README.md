@@ -19,9 +19,9 @@ in this site's own colours. The capture video is not shown.
 - **Left column:** the Rooms and Walk to cards (folded to their title; click to open).
 - **Right column:** the plan with your own pointer and view cone and, when a route is planned,
   the route in the route colour; no capture path, capture camera, room outlines or POI dots.
-  Click it to jump there, Shift-click to plan a walk to that spot. Under it: the Mesh checkbox
-  (and Restore / Reset after edits), and the card of a selected place. Export and Import are no
-  longer on the page (`src/poi/io.ts` still has them).
+  Click it to jump there, Shift-click to plan a walk to that spot. Nothing sits under it: the
+  debugging panel (Mesh checkbox, Restore / Reset after edits, selected place card) was removed;
+  the mesh wave is still reachable for checks as `gausswalk.poi.meshReveal`.
 - **Route colour:** one constant, `ROUTE_COLOUR` in `src/nav/route-colour.ts`, used by the 3D
   ribbon (`src/nav/route-view.ts`), the plan (`src/nav/minimap-layer.ts`) and, through the CSS
   variable `--route` set from it in `src/main.ts`, the plan's legend.

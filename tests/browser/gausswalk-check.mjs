@@ -239,7 +239,7 @@ try {
   await shot("08-search-results");
   await page.keyboard.press("Enter");
   await sleep(1500);
-  check("Enter flies to the first result and closes the search", await page.evaluate(() => !document.querySelector(".search-layer").classList.contains("open") && !!document.querySelector(".poi-card:not([hidden])")));
+  check("Enter flies to the first result and closes the search", await page.evaluate(() => !document.querySelector(".search-layer").classList.contains("open") && !!window.gausswalk.poi.flying));
 
   // On a 16-inch laptop screen (1728 × 1117 CSS px) 7 to 8 results show at once.
   await page.setViewport({ width: 1728, height: 1117 });
