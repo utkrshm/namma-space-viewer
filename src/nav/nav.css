@@ -1,0 +1,571 @@
+/* Navigation UI: search, POI markers, info card, route panel, edit tools. */
+
+/* Components below set `display`; keep the `hidden` attribute working on them. */
+.nav-card[hidden],
+.route-panel[hidden],
+.edit-bar[hidden],
+.search[hidden],
+.search-results[hidden],
+.nav-toggles[hidden],
+.poi-marker[hidden],
+.room-chip[hidden] {
+  display: none;
+}
+
+.nav-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+/* ── POI markers ─────────────────────────────────────────────────────── */
+
+.poi-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* The point of the marker is its bottom centre. */
+  translate: -50% -100%;
+  padding: 0;
+  height: 24px;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+.poi-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #4cc3e6;
+  border: 2px solid rgba(7, 8, 10, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5);
+  flex: none;
+}
+
+.poi-marker.manual .poi-dot {
+  background: #b388ff;
+}
+
+.poi-name {
+  display: none;
+  padding: 3px 9px 3px 8px;
+  border-radius: 999px;
+  background: rgba(12, 14, 17, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 16px;
+}
+
+.poi-marker.label .poi-name {
+  display: block;
+}
+
+.poi-marker.hover .poi-name,
+.poi-marker.selected .poi-name {
+  display: block;
+  background: rgba(255, 255, 255, 0.95);
+  color: #0c0e11;
+}
+
+.poi-marker.selected .poi-dot,
+.poi-marker.hover .poi-dot {
+  background: #ffc857;
+  transform: scale(1.25);
+}
+
+/* ── Top-left column: search, room chip, edit bar, route ──────────────── */
+
+.nav-column {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: min(360px, calc(100% - 28px));
+  max-height: calc(100% - 140px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.nav-column > * {
+  pointer-events: auto;
+}
+
+.search {
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  left: 13px;
+  top: 12px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.search-icon::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 6px;
+  height: 2px;
+  background: var(--muted);
+  transform: rotate(45deg);
+}
+
+.search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px 0 38px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 14, 17, 0.88);
+  backdrop-filter: blur(12px);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.search-input::placeholder {
+  color: var(--muted);
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--you);
+}
+
+.search-results {
+  margin: 6px 0 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 14, 17, 0.94);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.search-row {
+  display: grid;
+  grid-template-columns: 14px 1fr;
+  grid-template-areas: "kind label" ". detail";
+  column-gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.search-row.active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.kind {
+  grid-area: kind;
+  align-self: center;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #4cc3e6;
+}
+
+.kind-room {
+  border-radius: 2px;
+  background: transparent;
+  border: 2px solid var(--capture);
+}
+
+.search-label {
+  grid-area: label;
+  font-weight: 600;
+}
+
+.search-detail {
+  grid-area: detail;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.search-note,
+.search-empty {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.search-empty p {
+  margin: 0 0 6px;
+}
+
+.search-empty .dim {
+  color: var(--dim);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.chip:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.room-chip {
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(7, 8, 10, 0.62);
+  backdrop-filter: blur(10px);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.room-chip:empty {
+  display: none;
+}
+
+.edit-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(179, 136, 255, 0.5);
+  background: rgba(30, 20, 48, 0.85);
+  font-size: 12px;
+}
+
+.edit-bar span {
+  flex: 1;
+}
+
+/* ── Info card ───────────────────────────────────────────────────────── */
+
+.nav-card {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: min(290px, calc(100% - 28px));
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 14, 17, 0.93);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  z-index: 6;
+}
+
+.card-thumb {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--card-raised);
+}
+
+.card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px 14px;
+}
+
+.card-body h3,
+.route-head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.card-kicker {
+  color: var(--muted);
+  font-size: 11.5px;
+  text-transform: capitalize;
+  letter-spacing: 0.02em;
+}
+
+.card-kicker.danger {
+  color: var(--danger);
+}
+
+.card-meta {
+  display: flex;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.card-sub {
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 11.5px;
+}
+
+.card-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.card-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(7, 8, 10, 0.6);
+  color: var(--text);
+  font-size: 17px;
+  line-height: 1;
+  z-index: 1;
+}
+
+.route-head .card-close {
+  position: static;
+  flex: none;
+}
+
+.go-button {
+  margin-top: 6px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: #ff7a45;
+  color: #1a0c06;
+  font-weight: 600;
+}
+
+.go-button:hover {
+  background: #ff8d5f;
+}
+
+.ghost-button {
+  margin-top: 6px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.05);
+  font-weight: 600;
+}
+
+.card-link {
+  align-self: flex-start;
+  color: var(--you);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.card-link.danger {
+  color: var(--danger);
+}
+
+.name-editor {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.name-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(179, 136, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font: inherit;
+}
+
+/* ── Route panel ─────────────────────────────────────────────────────── */
+
+.route-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 14px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: rgba(12, 14, 17, 0.93);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.route-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.route-stats {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.route-stats strong {
+  color: #ff9a6e;
+  font-size: 18px;
+}
+
+.route-remaining {
+  margin-left: auto;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.route-error {
+  margin: 0;
+  color: var(--text);
+}
+
+.route-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  max-height: 168px;
+}
+
+.route-step {
+  display: flex;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.route-step.current {
+  background: rgba(255, 122, 69, 0.16);
+  color: var(--text);
+}
+
+.step-arrow {
+  width: 16px;
+  text-align: center;
+  color: #ff9a6e;
+}
+
+.route-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.route-actions button {
+  flex: 1;
+}
+
+/* ── Toggles, toast, crosshair ───────────────────────────────────────── */
+
+.nav-toggles button[aria-checked="true"] {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+
+.nav-toggles button[aria-checked="true"] span::before {
+  content: "● ";
+  color: var(--you);
+}
+
+body.editing-names .nav-toggles button[aria-checked="true"] span::before {
+  color: #b388ff;
+}
+
+.nav-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  max-width: min(480px, calc(100% - 32px));
+  padding: 9px 14px;
+  border-radius: 10px;
+  background: rgba(12, 14, 17, 0.92);
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  font-size: 13px;
+  transform: translate(-50%, 8px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+  z-index: 7;
+}
+
+.nav-toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.crosshair {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+  display: none;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.crosshair.on {
+  display: block;
+}
+
+@media (max-width: 900px) {
+  .nav-card {
+    top: auto;
+    bottom: 120px;
+    right: 14px;
+  }
+
+  .nav-column {
+    max-height: 45%;
+  }
+}
+
+/* The mode buttons sit above the shortcut hints; two more hints can wrap them onto two lines. */
+@media (max-width: 1500px) {
+  .dock {
+    bottom: 88px;
+  }
+}

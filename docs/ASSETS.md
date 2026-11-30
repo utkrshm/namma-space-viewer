@@ -14,6 +14,8 @@ assets/
   <id>/minimap.png           top-down plan
   <id>/walkable.png          where free fly may go (white): inside the building's outer walls
   <id>/poster.jpg            one capture frame (picker thumbnail, loader backdrop)
+  <id>/nav_bundle.json       optional: POIs, rooms, walkable grid, search index (see below)
+  <id>/thumbs/<poi id>.jpg   optional: POI thumbnails named by nav_bundle.json
 ```
 
 ## Coordinate frames
@@ -47,6 +49,7 @@ assets/
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
 | `walkable` | `url`, pixel `width`/`height`, viewer-space `x` and `z` ranges (same orientation as the minimap), allowed camera height range `y`, and `share` (allowed fraction of the grid). Built by `tools/walkable.py`. |
 | `scene_frame_source` | where up/floor came from |
+| `nav` | optional: `url` (`nav_bundle.json`), `bytes`, `version`. Present when the scene has a navigation bundle; without it the viewer shows no POIs, search or routes. |
 
 ## `poses.json`
 
@@ -82,3 +85,62 @@ source frames next to `capture.mp4` at each pose's `t` so you can check this by 
 In the browser, the paused video reports the time of the frame it is showing through
 `requestVideoFrameCallback` (`mediaTime`). "Follow capture" uses that time while paused,
 so the render matches the displayed frame exactly.
+
+## Navigation bundle
+
+`nav_bundle.json` (schema `spacegen.nav_bundle`, version 1) is written by spacegen's
+`scripts/export_viewer_bundle.py` (wrapper: `tools/add_nav_bundle.sh`). The viewer reads it
+with `src/nav/kit/navkit.js` (a vendored copy of spacegen's `viewer_kit`; the full schema and the
+API are in that kit's README). In short:
+
+- `grid`: the walkable floor on a 5 cm grid, in run-length coded base64: cells with a clearance
+  above 0 are walkable; obstacles (0.10 to 1.80 m high) are inflated by 0.25 m and space the
+  capture never saw is blocked.
+- `pois[]`: objects and manual names with `label`, `category`, `aliases`, `room`, `centre_m`,
+  `box`, a `standing_point` (a walkable cell next to the object, where routes end) and a
+  `thumbnail` path relative to the scene folder (`thumbs/<id>.jpg`).
+- `rooms[]`: `label`, `polygon_m`, `area_m2`, `standing_point`.
+- `search.docs[]`: the tokenised search index.
+- `transforms`: `world_to_floor` (SfM world to the floor frame) and a copy of
+  `viewer_from_world`.
+
+### The floor frame and the match with the splat
+
+| Frame | Axes and units | Used by |
+|---|---|---|
+| floor | x, y metres on the floor, z up, floor z = 0 | POIs, rooms, grid, routes, `pois_manual.json` |
+| world | SfM / splat units | `scene.sog` before `viewer_from_world` |
+| viewer | y up, floor y = 0, camera heights (about 1.5 m) | everything drawn in the browser |
+
+`floor = (world - origin) @ rotation.T * metres_per_unit` (from the bundle), then
+`viewer = viewer_from_world * world` with the matrix of **this scene's `meta.json`**. The viewer
+always passes that matrix to the kit, so the two builders cannot disagree about the plan's spin.
+
+**The bundle and the splat must come from the same run** (same SfM world): nothing in the
+browser can tell otherwise. Check once per scene (the Node test does): the capture cameras
+from `poses.json`, mapped to the floor frame, sit about 1.5 m high on `camera_path_xy_m`.
+
+Routes and the guided walk are in metres under the assumption that the capture phone was 1.5 m
+above the floor (`camera_height` of the scene frame). Distances shown in the UI are
+therefore approximate by the error of that assumption.
+
+### Building a scene with its bundle
+
+```sh
+uv run python -m tools.build_scene --config tools/scenes_r2.toml new-home-r2
+tools/add_nav_bundle.sh new-home-r2 <run>/nav <run>/pois     # SPACEGEN=... PYTHON=... (see script)
+npm run test:nav                                             # checks the bundle against the scene
+```
+
+`<run>/nav` holds `grid.json` + `grid.npz` (spacegen `scripts/navmap.py`), `<run>/pois` holds
+`pois.json` + `thumbs/` (spacegen `scripts/pois.py`), both built from the same run as the splat.
+
+### Manual names (`pois_manual.json`)
+
+The viewer's "Edit names" mode stores renames and added places in `localStorage`
+(`gausswalk.manual.<scene id>`) in the schema of spacegen's manual layer
+(`spacegen/pois.py`): `{"version": 1, "rename": [{"id", "label", "aliases"}], "delete": [id],
+"add": [{"label", "xy", "category", "aliases", "size_m"}], "rooms": [{"id", "label"}]}`,
+with `xy` in floor metres. "Export" downloads it as `<scene>_pois_manual.json`; pass that file to
+`scripts/pois.py --manual` to bake the names into the next build. Edits are per browser: they
+are not part of the deployed assets.

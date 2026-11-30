@@ -27,8 +27,39 @@ reconstruction is.
   view, so the page stays one screen. Edit the text in `src/limitations/content.ts`. To
   switch it on or off, uncomment or comment the `void import("./limitations")…` line in
   `src/main.ts`.
+- **Points of interest:** scenes with a navigation bundle (`nav_bundle.json`, see
+  `docs/ASSETS.md`) show labelled markers on objects and rooms. Labels are decluttered: the
+  nearest ones in your own room get a text label, the rest are dots that fade with
+  distance. Hover highlights a marker; a click opens a card with the name, room, thumbnail,
+  distance in metres and a **Go** button. Clicking the floor names the room under the
+  pointer (name, area, the places in it). While the mouse is captured (free fly), a crosshair
+  appears and a click acts on the marker nearest the centre.
+- **Search:** press `/`, type. Results update as you type, for rooms and objects, with
+  synonyms, sizes ("3 seater sofa"), typos ("refridgerator") and place phrases ("sofa in
+  living room"). Arrow keys and Enter choose; the camera flies there (1 to 2 s, eased, along the
+  walkable route so it does not cut through walls) and the card opens. Matching markers stay
+  on while the rest fade to dots.
+- **Navigation:** **Go** plans a route on the walkable grid from where you stand (snapped to
+  the nearest floor cell) to the place's standing point, draws it on the floor (ribbon and a
+  beacon), and lists length, time on foot (1.2 m/s) and turn-by-turn steps. **Start walk**
+  moves the camera along it at walking pace at eye height, looking ahead, and turns to face the
+  place on arrival. Pause or cancel any time; any movement key, the wheel or mouse look takes
+  the camera back. If no route exists the panel says why (no floor next to the place, not
+  connected to where you are, you are outside the mapped floor).
+- **Walk mode (`G`):** an optional switch next to the free-fly boundary. The camera stays at
+  eye height on the walkable floor and slides along furniture and walls (the grid of the nav
+  bundle). Off by default; free fly keeps the building-outline boundary. The grid only covers
+  what the capture saw, so walk mode can feel tight in sparsely filmed areas.
+- **Edit names:** a switch in the bottom bar. With it on, the card has a name field (rename a
+  place or a room), a delete link, and on a floor click an "add a named place here" field, for
+  names no detector can know ("Meeting Room A"). Edits persist in `localStorage` per scene;
+  Export downloads them as `pois_manual.json` (the pipeline's manual layer, passed to
+  `scripts/pois.py --manual` to bake them into the next build), Import reads such a file.
 - **Scene picker:** loads one of the four scenes. The URL hash (`#hostel-1`) links
   straight to a scene; with no hash the viewer opens Apartment 1 (`DEFAULT_SCENE` in `src/main.ts`).
+
+Round 2 scenes built from the `new_home_r2` and `vyas_room_r2` runs (with navigation) are in
+`tools/scenes_r2.toml`: **New Home (Round 2)** and **Hostel Room (Round 2)**.
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|
@@ -69,10 +100,32 @@ src/
   viewer.ts       three.js + Spark, one splat loaded at a time
   controls.ts     WASDQE + arrow-key turning + mouse-look fly controls (pointer lock; drag on touch)
   walkable.ts     keeps free fly inside the building's outer walls
+  nav/            points of interest, search and routes (see below)
   capture-track.ts  video time → interpolated capture camera
-  minimap.ts      plan view, markers, click to move
+  minimap.ts      plan view, markers, click to move; takes an overlay layer
   assets.ts       asset types and loaders (contract: docs/ASSETS.md)
 ```
+
+### `src/nav/`
+
+```
+kit/              spacegen's viewer_kit, vendored unmodified: navkit.js (search, pick, routes, walk,
+                  collision, frames) and navkit-three.js (route ribbon, beacon); no dependencies
+index.ts          NavSystem: wires everything to the viewer, one scene at a time
+markers.ts        POI labels projected over the view, declutter, hover
+card.ts           info card (POI, room, floor point) and its edit fields
+search.ts         search box and results
+director.ts       eased fly-to and the guided walk (takes the camera, gives it back on input)
+route-view.ts     ribbon and beacon; development check that routes stay on walkable cells
+route-panel.ts    steps, length, time, Start / Pause / Cancel, "no route" message
+floor-walker.ts   walk mode (a Mover for FlyControls)
+minimap-layer.ts  POI dots, room names and the route on the plan
+room-highlight.ts outline of the selected room
+edits.ts          manual names: localStorage, pois_manual.json schema, applying them to the kit
+```
+
+The kit never touches the DOM or the camera; the modules above do. A scene without
+`nav` in its `meta.json` has none of this UI.
 
 ## Build the scene assets
 
@@ -87,7 +140,21 @@ uv run python -m tools.check_video_sync hostel-1  # → build/checks/hostel-1_vi
 ```
 
 The PLY → SOG step takes about 4 minutes per scene on CPU and is skipped when
-`scene.sog` already exists. Delete it to rebuild.
+`scene.sog` already exists. Delete it to rebuild. Without an `ffmpeg` binary the video and
+poster steps use PyAV (`tools/video_av.py`; run the builder with an interpreter that has `av`).
+
+Scenes of the Round 2 runs are in a second file, with their navigation bundle added afterwards
+from the **same run** as the splat:
+
+```sh
+uv run python -m tools.build_scene --config tools/scenes_r2.toml new-home-r2
+SPACEGEN=../namma-space-iitb/spacegen PYTHON=python3 \
+  tools/add_nav_bundle.sh new-home-r2 <run>/nav <run>/pois   # nav_bundle.json + thumbs/, meta.json "nav"
+npm run test:nav                                             # bundle checks against the scene
+```
+
+`<run>/nav` and `<run>/pois` are the outputs of spacegen's `scripts/navmap.py` and
+`scripts/pois.py`; `docs/ASSETS.md` explains the bundle and the frames.
 
 ## Source files
 
@@ -101,7 +168,12 @@ alongside. These are the inputs; the viewer only serves the converted files in
 
 ```sh
 npm run dev          # http://localhost:5173, assets served from build/assets/
+npm run build        # type check (tsc) and production bundle
+npm run test:nav     # Node tests of the navigation data of every built scene
 ```
+
+In development, every planned route is checked against the walkable grid and the console
+reports any point on a blocked cell.
 
 ## Deploy (Cloudflare Pages + R2)
 
@@ -134,7 +206,9 @@ in Pages instead of `wrangler pages deploy` also works: use build command
 ## Notes
 
 - Scenes have no metric scale. Lengths are in camera heights (about 1.5 m), so speeds
-  feel the same in every scene and no distances are shown in metres.
+  feel the same in every scene. The navigation UI shows metres anyway (distances, route
+  length, walking time), assuming the phone was held 1.5 m above the floor; treat them as
+  approximate.
 - The capture video is the raw phone frame and the render uses the undistorted camera,
   so edges can differ by a few pixels in Compare mode.
 - Loading over a 25 Mbps link (Chromium network throttling): Apartment 1 cold start 14 s,

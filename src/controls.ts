@@ -1,7 +1,8 @@
 // First-person fly controls: WASD move in the horizontal plane, E/Q up/down, arrow keys turn
 // left/right and look up/down, mouse to look (click the view to capture the mouse, Esc to
 // release it; touch and pen drag to look), wheel to step forward/back, Shift for faster movement. Speeds are in camera heights per
-// second (one camera height ≈ 1.5 m).
+// second (one camera height ≈ 1.5 m). Moves go through `walk` (walk mode: stay on the floor),
+// else `area` (stay inside the building), else the camera moves freely.
 
 import * as THREE from "three";
 import type { WalkableArea } from "./walkable";
@@ -33,6 +34,11 @@ const TURN_KEYS: Record<string, [number, number]> = {
   ArrowDown: [0, -1],
 };
 
+/** Decides where the camera ends up when it tries to move to `target` (it edits `position`). */
+export interface Mover {
+  move(position: THREE.Vector3, target: THREE.Vector3): void;
+}
+
 export class FlyControls {
   /** When false, input is still observed (to report it) but the camera is not moved. */
   enabled = true;
@@ -40,6 +46,8 @@ export class FlyControls {
   onInput: () => void = () => {};
   /** Where the camera may go; null lets it fly anywhere. */
   area: WalkableArea | null = null;
+  /** Walk mode: when set, replaces `area` and decides every move (floor, obstacles). */
+  walk: Mover | null = null;
 
   private yaw = 0;
   private pitch = 0;
@@ -121,7 +129,8 @@ export class FlyControls {
   private moveBy(offset: THREE.Vector3): void {
     if (offset.lengthSq() === 0) return;
     const target = this.camera.position.clone().add(offset);
-    if (this.area) this.area.move(this.camera.position, target);
+    if (this.walk) this.walk.move(this.camera.position, target);
+    else if (this.area) this.area.move(this.camera.position, target);
     else this.camera.position.copy(target);
   }
 

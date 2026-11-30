@@ -6,6 +6,7 @@ import { ASSET_BASE, loadIndex, loadScene, sceneUrl, type SceneMeta, type SceneS
 import { CaptureTrack, type TrackSample } from "./capture-track";
 import { FlyControls } from "./controls";
 import { Minimap } from "./minimap";
+import { NavSystem } from "./nav";
 import { Viewer } from "./viewer";
 import { WalkableArea } from "./walkable";
 
@@ -49,6 +50,16 @@ const ui = {
 const viewer = new Viewer(ui.viewport);
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const minimap = new Minimap(ui.minimap);
+const nav = new NavSystem({
+  viewer,
+  controls,
+  minimap,
+  viewport: ui.viewport,
+  dock: document.querySelector<HTMLElement>(".dock")!,
+  leaveFollow: () => {
+    if (state.mode === "follow") setMode("free");
+  },
+});
 
 const state = {
   scenes: [] as SceneSummary[],
@@ -147,6 +158,7 @@ async function openScene(id: string): Promise<void> {
   window.dispatchEvent(new CustomEvent("scene:change", { detail: { id: summary.id, title: summary.title } }));
   showLoader(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
+  nav.clear();
   controls.area = null;
   state.track = null;
   state.capture = null;
@@ -173,6 +185,10 @@ async function openScene(id: string): Promise<void> {
       if (token === state.loadToken) controls.area = area;
     },
     (error: unknown) => console.warn("building outline unavailable; free fly is unconstrained", error),
+  );
+
+  void nav.load(meta, () => token === state.loadToken).catch(
+    (error: unknown) => console.warn("navigation data unavailable; scene has no POIs or routes", error),
   );
 
   // Start free-roaming from the capture camera at start_t, so the first view is a good one.
@@ -207,6 +223,7 @@ function routeFromHash(): void {
 // ── Camera modes ───────────────────────────────────────────────────────
 
 function setMode(mode: Mode): void {
+  if (mode === "follow") nav.interrupt();
   state.mode = mode;
   controls.enabled = mode === "free";
   if (mode === "free") controls.syncFromCamera();
@@ -218,6 +235,7 @@ function setMode(mode: Mode): void {
 }
 
 controls.onInput = () => {
+  nav.interrupt();
   if (state.mode === "follow") setMode("free");
 };
 ui.modeFollow.addEventListener("click", () => setMode("follow"));
@@ -376,6 +394,7 @@ viewer.onFrame((deltaTime) => {
     layoutGuide(state.capture);
     drawWipe();
   } else {
+    nav.drive(deltaTime);
     controls.update(deltaTime);
     if (Math.abs(camera.fov - FREE_FOV) > 0.01) {
       camera.fov += (FREE_FOV - camera.fov) * (1 - Math.exp(-FOV_RESPONSE * deltaTime));
@@ -383,6 +402,7 @@ viewer.onFrame((deltaTime) => {
     }
   }
 
+  nav.update(deltaTime);
   minimap.draw(camera, state.capture);
 
   hudClock += deltaTime;

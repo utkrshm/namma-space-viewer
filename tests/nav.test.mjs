@@ -91,7 +91,8 @@ for (const id of scenes) {
       for (const point of samples(kit, route.polyline)) assert.ok(kit.isWalkable(point), `${a.id} -> ${b.id} crosses a blocked cell`);
       const walk = kit.walk(route);
       for (let t = 0; t <= walk.duration_s; t += 0.25) assert.ok(kit.isWalkable(walk.at(t).xy), `${a.id} -> ${b.id}: walk leaves the floor at t=${t}`);
-      assert.ok(Math.abs(walk.at(0).position[1] - kit.eyeHeight()) < 1e-6, "walk is not at eye height");
+      // The grid's floor and the viewer's floor plane agree to a few millimetres (< 0.01 units).
+      assert.ok(Math.abs(walk.at(0).position[1] - kit.eyeHeight()) < 0.01, "walk is not at eye height");
     }
   });
 

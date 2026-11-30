@@ -10,6 +10,14 @@ const YOU_COLOR = "#6ee7d8";
 const FOV_FILL = "rgba(110, 231, 216, 0.16)";
 const PADDING = 10;
 
+/** Something drawn over the plan (POIs, route) that can also take a press. */
+export interface MinimapLayer {
+  /** Draw in CSS pixels; `project` maps viewer (x, z) to canvas pixels. */
+  draw(ctx: CanvasRenderingContext2D, project: (x: number, z: number) => [number, number]): void;
+  /** A press at canvas pixel (px, py); true when the layer used it (the plan then does not move you). */
+  press(px: number, py: number, project: (x: number, z: number) => [number, number]): boolean;
+}
+
 interface Plan {
   meta: SceneMeta["minimap"];
   image: HTMLImageElement;
@@ -18,6 +26,7 @@ interface Plan {
 
 export class Minimap {
   onTeleport: (x: number, z: number) => void = () => {};
+  layer: MinimapLayer | null = null;
 
   private plan: Plan | null = null;
   private base: HTMLCanvasElement | null = null;
@@ -32,6 +41,7 @@ export class Minimap {
     this.context = canvas.getContext("2d")!;
     new ResizeObserver(() => this.layout()).observe(canvas);
     canvas.addEventListener("pointerdown", (event) => {
+      if (this.pressedLayer(event)) return;
       this.pressed = true;
       canvas.setPointerCapture(event.pointerId);
       this.teleportTo(event);
@@ -69,6 +79,8 @@ export class Minimap {
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.drawImage(this.base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    this.layer?.draw(ctx, this.project);
 
     if (capture) {
       const [x, y] = this.toCanvas(capture.position.x, capture.position.z);
@@ -162,6 +174,14 @@ export class Minimap {
     });
     ctx.stroke();
     return base;
+  }
+
+  private readonly project = (x: number, z: number): [number, number] => this.toCanvas(x, z);
+
+  private pressedLayer(event: PointerEvent): boolean {
+    if (!this.plan || !this.layer) return false;
+    const rect = this.canvas.getBoundingClientRect();
+    return this.layer.press(event.clientX - rect.left, event.clientY - rect.top, this.project);
   }
 
   private toCanvas(x: number, z: number): [number, number] {

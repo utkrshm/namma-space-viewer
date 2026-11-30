@@ -43,6 +43,8 @@ export interface SceneMeta {
     y: [number, number];
     share: number;
   };
+  /** Navigation bundle (POIs, rooms, walkable grid), written by export_viewer_bundle.py. */
+  nav?: { url: string; bytes?: number; version?: number };
 }
 
 export interface CapturePose {
