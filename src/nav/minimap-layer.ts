@@ -50,7 +50,6 @@ export class MinimapRouteLayer {
     let best: Poi | null = null;
     let bestDistance = radiusM;
     for (const poi of this.kit.pois) {
-      if (!poi.standing_point) continue;
       const distance = Math.hypot(poi.centre_m[0] - floor[0], poi.centre_m[1] - floor[1]);
       if (distance < bestDistance) {
         best = poi;

@@ -1,13 +1,18 @@
 // Top-down plan of the scene with the viewer's own position and heading (the "self pointer")
 // and a planned route (drawn by src/nav/minimap-layer.ts); no capture path, capture camera or
-// room outlines. Click or drag on it to move there (Shift-click picks a "Walk to" destination).
+// room outlines. A click asks what to do there (`onChoose`: walk or jump, src/ui/plan-menu.ts);
+// a drag moves you along under the pointer; Shift-click plans a walk straight away (`onPick`).
+// While the pointer is over the plan a target ring follows it, and the chosen spot keeps a pin.
 
 import * as THREE from "three";
 import type { SceneMeta } from "./assets";
+import { ROUTE_COLOUR } from "./nav/route-colour";
 
 const YOU_COLOR = "#6ee7d8";
 const FOV_FILL = "rgba(110, 231, 216, 0.16)";
 const PADDING = 10;
+/** Pixels a press may move and still count as a click (not a drag). */
+const CLICK_SLOP = 4;
 
 interface Plan {
   meta: SceneMeta["minimap"];
@@ -18,10 +23,14 @@ interface Plan {
 export type PlanProjection = (x: number, z: number) => [number, number];
 
 export class Minimap {
+  /** A drag on the plan: move there (called for every step of the drag). */
   onTeleport: (x: number, z: number) => void = () => {};
-  /** Receives clicks in place of `onTeleport` while `picking` is true or Shift is held. */
+  /** A click on the plan (viewer x, z and the screen point): ask what to do there. */
+  onChoose: (x: number, z: number, clientX: number, clientY: number) => void = () => {};
+  /** A Shift-click: plan a walk to that spot at once. */
   onPick: (x: number, z: number) => void = () => {};
-  picking = false;
+  /** The chosen spot (viewer x, z), drawn as a pin; null for none. */
+  pin: { x: number; z: number } | null = null;
   /** Drawn over the plan image, under the self pointer (the route: src/nav/minimap-layer.ts). */
   overlays: ((ctx: CanvasRenderingContext2D, project: PlanProjection) => void)[] = [];
 
@@ -31,20 +40,40 @@ export class Minimap {
   private scale = 1;
   private offsetX = 0;
   private offsetY = 0;
-  private pressed = false;
+  private press: { x: number; y: number; dragged: boolean } | null = null;
+  /** The plan point under the pointer, for the target ring. */
+  private hover: { x: number; z: number } | null = null;
   private sceneToken = 0;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.context = canvas.getContext("2d")!;
     new ResizeObserver(() => this.layout()).observe(canvas);
     canvas.addEventListener("pointerdown", (event) => {
-      this.pressed = true;
+      const point = this.planPoint(event);
+      if (!point || event.button !== 0) return;
+      if (event.shiftKey) {
+        this.onPick(point.x, point.z);
+        return;
+      }
+      this.press = { x: event.clientX, y: event.clientY, dragged: false };
       canvas.setPointerCapture(event.pointerId);
-      this.teleportTo(event);
     });
-    canvas.addEventListener("pointermove", (event) => this.pressed && !this.picking && !event.shiftKey && this.teleportTo(event));
-    canvas.addEventListener("pointerup", () => (this.pressed = false));
-    canvas.addEventListener("pointercancel", () => (this.pressed = false));
+    canvas.addEventListener("pointermove", (event) => {
+      this.hover = this.planPoint(event);
+      const press = this.press;
+      if (!press || !this.hover) return;
+      if (!press.dragged && Math.hypot(event.clientX - press.x, event.clientY - press.y) < CLICK_SLOP) return;
+      press.dragged = true;
+      this.onTeleport(this.hover.x, this.hover.z);
+    });
+    canvas.addEventListener("pointerup", (event) => {
+      const press = this.press;
+      this.press = null;
+      const point = this.planPoint(event);
+      if (press && !press.dragged && point) this.onChoose(point.x, point.z, event.clientX, event.clientY);
+    });
+    canvas.addEventListener("pointercancel", () => (this.press = null));
+    canvas.addEventListener("pointerleave", () => (this.hover = null));
   }
 
   /** The plan's canvas element. */
@@ -81,6 +110,8 @@ export class Minimap {
     ctx.drawImage(this.base, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const overlay of this.overlays) overlay(ctx, (px, pz) => this.toCanvas(px, pz));
+    if (this.hover && !this.press?.dragged) this.drawTarget(this.hover, false);
+    if (this.pin) this.drawTarget(this.pin, true);
 
     const [x, y] = this.toCanvas(camera.position.x, camera.position.z);
     const angle = headingAngle(camera.quaternion);
@@ -110,6 +141,25 @@ export class Minimap {
     ctx.lineTo(-6, 6);
     ctx.closePath();
     ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /** A ring under the pointer, or the pin of the chosen spot (filled, in the route colour). */
+  private drawTarget(spot: { x: number; z: number }, pinned: boolean): void {
+    const ctx = this.context;
+    const [x, y] = this.toCanvas(spot.x, spot.z);
+    ctx.save();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = pinned ? ROUTE_COLOUR : "rgba(255, 255, 255, 0.85)";
+    ctx.shadowColor = "rgba(0, 0, 0, 0.6)";
+    ctx.shadowBlur = 4;
+    ctx.beginPath();
+    ctx.arc(x, y, pinned ? 7 : 6, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.fillStyle = pinned ? ROUTE_COLOUR : "rgba(255, 255, 255, 0.85)";
+    ctx.beginPath();
+    ctx.arc(x, y, pinned ? 3 : 1.5, 0, 2 * Math.PI);
     ctx.fill();
     ctx.restore();
   }
@@ -149,19 +199,22 @@ export class Minimap {
     return base;
   }
 
-  private toCanvas(x: number, z: number): [number, number] {
+  toCanvas(x: number, z: number): [number, number] {
     const { meta } = this.plan!;
     return [this.offsetX + (x - meta.x[0]) * this.scale, this.offsetY + (z - meta.z[0]) * this.scale];
   }
 
-  private teleportTo(event: PointerEvent): void {
-    if (!this.plan) return;
+  /** The plan point (viewer x, z) under a pointer event, or null before the plan has loaded. */
+  private planPoint(event: PointerEvent): { x: number; z: number } | null {
+    if (!this.plan) return null;
     const rect = this.canvas.getBoundingClientRect();
     const { meta } = this.plan;
-    const x = meta.x[0] + (event.clientX - rect.left - this.offsetX) / this.scale;
-    const z = meta.z[0] + (event.clientY - rect.top - this.offsetY) / this.scale;
-    if (this.picking || event.shiftKey) this.onPick(x, z);
-    else this.onTeleport(x, z);
+    // The plan is zoomed with the floating parts (--ui): screen pixels to the canvas's CSS pixels.
+    const k = this.canvas.clientWidth / Math.max(rect.width, 1);
+    return {
+      x: meta.x[0] + ((event.clientX - rect.left) * k - this.offsetX) / this.scale,
+      z: meta.z[0] + ((event.clientY - rect.top) * k - this.offsetY) / this.scale,
+    };
   }
 }
 

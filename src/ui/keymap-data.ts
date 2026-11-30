@@ -44,7 +44,7 @@ export const KEYMAP: KeyGroup[] = [
       { keys: ["+"], action: "Add a place at the next click" },
       { keys: ["P"], action: "Show / hide places and rooms" },
       { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" },
-      { keys: ["Plan"], action: "Jump to a spot", note: "Click the plan; Shift-click to plan a walk" },
+      { keys: ["Plan"], action: "Walk or jump to a spot", note: "Click the plan, then choose; drag on it to move along" },
     ],
   },
   {

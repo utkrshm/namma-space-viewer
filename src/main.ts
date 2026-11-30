@@ -22,6 +22,7 @@ import { FirstHint } from "./ui/hint";
 import { Joystick } from "./ui/joystick";
 import { ControlsCard } from "./ui/keymap";
 import { Loader } from "./ui/loader";
+import { PlanMenu } from "./ui/plan-menu";
 import { SearchOverlay } from "./ui/search";
 import { Viewer } from "./viewer";
 import type { BundleRoom } from "./rooms/model";
@@ -164,7 +165,7 @@ function scaleUi(): void {
 window.addEventListener("resize", scaleUi);
 scaleUi();
 // A planned route opens the Walk to card.
-window.addEventListener("nav:route", () => ui.columnCards.querySelector(".card-route")?.classList.remove("folded"));
+window.addEventListener("nav:route", () => openRouteCard());
 
 const state = {
   scenes: [] as SceneSummary[],
@@ -244,6 +245,7 @@ async function openScene(id: string): Promise<void> {
   header.pin();
   loader.show(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
+  planMenu.close();
   poi.clear();
   search.close();
   addHud.hide();
@@ -369,7 +371,8 @@ controls.onInput = () => {
 controls.clickTaken = () => poi.takeClick();
 player.onChange = () => pathBar.update();
 
-minimap.onTeleport = (x, z) => {
+/** Move the camera to a plan point (viewer x, z), kept inside the allowed area. */
+function jumpTo(x: number, z: number): void {
   leavePath();
   poi.cancelFlight();
   const spot = controls.area ? controls.area.nearest(x, z) : { x, z };
@@ -377,7 +380,33 @@ minimap.onTeleport = (x, z) => {
   viewer.camera.position.z = spot.z;
   if (viewer.camera.position.y < 0.3 || viewer.camera.position.y > 1.6) viewer.camera.position.y = 1;
   controls.syncFromCamera();
+}
+
+// The plan: a drag moves you along; a click asks "Walk here" or "Jump here" (src/ui/plan-menu.ts);
+// a Shift-click plans the walk at once.
+const planMenu = new PlanMenu();
+minimap.onTeleport = (x, z) => {
+  planMenu.close();
+  jumpTo(x, z);
 };
+minimap.onChoose = (x, z, clientX, clientY) => {
+  const { place, room } = director.describePlanPoint(x, z);
+  minimap.pin = { x, z };
+  planMenu.open(clientX, clientY, {
+    title: place ?? (room ? `A spot in ${room}` : "This spot"),
+    walkLabel: place ? `Walk to ${place}` : "Walk here",
+    onWalk: () => {
+      // No route: open the Walk to card, which says why.
+      if (!director.walkToPlanPoint(x, z)) openRouteCard();
+    },
+    onJump: () => jumpTo(x, z),
+    onClose: () => (minimap.pin = null),
+  });
+};
+
+function openRouteCard(): void {
+  ui.columnCards.querySelector(".card-route")?.classList.remove("folded");
+}
 
 // ── Adding a place (+) ─────────────────────────────────────────────────
 

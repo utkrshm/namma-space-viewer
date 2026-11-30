@@ -29,7 +29,11 @@ in this site's own colours. The capture video is not shown.
   15 s) and is not shown again in that browser (`src/ui/hint.ts`).
 - **Right column:** the plan with your own pointer and view cone and, when a route is planned,
   the route in the route colour; no capture path, capture camera, room outlines or POI dots.
-  Click it to jump there, Shift-click to plan a walk to that spot. Nothing sits under it: the
+  Click a spot on it to get a small menu there, "Walk here" (or "Walk to <place>" near a place)
+  and "Jump here"; drag on it to move along under the pointer; Shift-click plans the walk at once.
+  Over the plan a ring follows the pointer with the tip "Click a spot to walk or jump there", and
+  the chosen spot keeps a pin while the menu is open (`src/minimap.ts`, `src/ui/plan-menu.ts`).
+  The Walk to card points at it with "or click a spot on the plan", which flashes the plan. Nothing sits under it: the
   debugging panel (Mesh checkbox, Restore / Reset after edits, selected place card) was removed;
   the mesh wave is still reachable for checks as `gausswalk.poi.meshReveal`.
 - **Route colour:** one constant, `ROUTE_COLOUR` in `src/nav/route-colour.ts`, used by the 3D
@@ -153,7 +157,7 @@ wipe, those were removed from the page in this version.
   the minimap outside it jumps to the nearest point inside.
 - **Walk to (navigation):** the "Walk to" card plans a route on the scene's navigation grid
   (`nav_bundle.json`, see `docs/ASSETS.md`) from where you stand to a place from the list, or to a
-  point on the plan (switch on "Pick on plan", or Shift-click the plan). The route is drawn as an
+  point on the plan (click it and choose "Walk here", or Shift-click it). The route is drawn as an
   orange ribbon in the 3D view, with its length, walk time at 1.2 m/s and turn-by-turn steps.
   "Walk there" moves the camera along it and turns it to face the object at the end. Any key,
   drag, wheel, plan click or mode change stops the walk where it is. Code: `src/nav/`.

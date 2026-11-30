@@ -67,7 +67,10 @@
           <h2>Plan</h2>
           <div class="legend"><span><i class="swatch swatch-you"></i>You</span><span><i class="swatch swatch-route"></i>Route</span></div>
         </header>
-        <canvas class="minimap" id="minimap" aria-label="Top-down plan. Click to move there."></canvas>
+        <div class="minimap-wrap">
+          <canvas class="minimap" id="minimap" aria-label="Top-down plan. Click a spot to walk or jump there."></canvas>
+          <span class="minimap-tip" aria-hidden="true">Click a spot to walk or jump there</span>
+        </div>
       </section>
     </aside>
 

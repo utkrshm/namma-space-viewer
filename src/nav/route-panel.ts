@@ -11,8 +11,8 @@ import { formatDuration, type PlanFound } from "./planner";
 export interface PanelCallbacks {
   /** A place was chosen from the list (POI or room id). */
   onChoose(id: string): void;
-  /** "Pick on plan" was switched on or off. */
-  onPickMode(on: boolean): void;
+  /** "or click a spot on the plan" was clicked: draw the eye to the plan. */
+  onShowPlan(): void;
   /** Start the guided walk of the shown route. */
   onWalk(): void;
   /** Stop the walk in progress. */
@@ -41,7 +41,6 @@ export class RoutePanel {
   private active = 0;
   /** Search over the places (the same ranking as the F search); set by the director. */
   searchPlaces: (query: string) => string[] = (query) => this.places.filter((p) => p.label.toLowerCase().includes(query.toLowerCase())).map((p) => p.id);
-  private readonly pickButton: HTMLButtonElement;
   private readonly walkButton: HTMLButtonElement;
   private readonly stopButton: HTMLButtonElement;
   private readonly summary: HTMLElement;
@@ -57,7 +56,7 @@ export class RoutePanel {
     this.element.className = "card card-route";
     this.element.hidden = true;
     this.element.innerHTML = `
-      <header class="card-head"><h2>Walk to</h2><span class="card-meta">Shift-click the plan</span></header>
+      <header class="card-head"><h2>Walk to</h2></header>
       <div class="route-body">
         <div class="route-picker">
           <label class="route-search-bar">
@@ -67,8 +66,8 @@ export class RoutePanel {
           <ul class="route-results" id="route-results" role="listbox"></ul>
           <select class="route-select" id="route-select" hidden aria-hidden="true" tabindex="-1"></select>
         </div>
+        <button type="button" class="route-plan-hint" id="route-plan-hint">or click a spot on the plan <span aria-hidden="true">→</span></button>
         <div class="route-actions">
-          <button type="button" class="route-button" id="route-pick" aria-pressed="false">Pick on plan</button>
           <button type="button" class="route-button primary" id="route-walk" disabled>Walk there</button>
           <button type="button" class="route-button" id="route-stop" hidden>Stop</button>
         </div>
@@ -82,7 +81,6 @@ export class RoutePanel {
     this.select = find("route-select");
     this.search = find("route-search");
     this.results = find("route-results");
-    this.pickButton = find("route-pick");
     this.walkButton = find("route-walk");
     this.stopButton = find("route-stop");
     this.summary = find("route-summary");
@@ -108,7 +106,7 @@ export class RoutePanel {
       }
     });
     this.search.addEventListener("blur", () => window.setTimeout(() => this.results.classList.remove("open"), 150));
-    this.pickButton.addEventListener("click", () => this.setPickMode(this.pickButton.getAttribute("aria-pressed") !== "true"));
+    find("route-plan-hint").addEventListener("click", () => callbacks.onShowPlan());
     this.walkButton.addEventListener("click", () => callbacks.onWalk());
     this.stopButton.addEventListener("click", () => callbacks.onStop());
 
@@ -135,7 +133,6 @@ export class RoutePanel {
       this.select.append(optgroup);
     }
     this.setState("idle");
-    this.setPickMode(false);
   }
 
   /** Mark the list entry of the chosen destination (an empty string when it is a point on the plan). */
@@ -214,11 +211,6 @@ export class RoutePanel {
     this.setChoice(id);
     this.search.blur();
     this.callbacks.onChoose(id);
-  }
-
-  setPickMode(on: boolean): void {
-    this.pickButton.setAttribute("aria-pressed", String(on));
-    this.callbacks.onPickMode(on);
   }
 
   setState(state: PanelState): void {

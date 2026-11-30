@@ -81,7 +81,10 @@ export class NavDirector {
     this.routeView = new RouteView(viewer.scene);
     this.panel = new RoutePanel(panelHost, {
       onChoose: (id) => this.preview(id),
-      onPickMode: (on) => (this.minimap.picking = on),
+      onShowPlan: () => this.minimap.element.closest(".card")?.animate(
+        [{ boxShadow: "0 0 0 0 rgba(255,122,69,0)" }, { boxShadow: "0 0 0 3px rgba(255,122,69,0.75)" }, { boxShadow: "0 0 0 0 rgba(255,122,69,0)" }],
+        { duration: 700, iterations: 2, easing: "ease-in-out" },
+      ),
       onWalk: () => this.startWalk(),
       onStop: () => this.stop(),
     });
@@ -243,23 +246,41 @@ export class NavDirector {
     return this.planTo({ id, label: item.label, item, point: point ?? item.centre_m.slice(0, 2) as Vec2, view });
   }
 
-  private pickOnPlan(x: number, z: number): void {
-    const kit = this.kit;
-    if (!kit) return;
-
-    // The plan shows viewer x and z; the floor point is where that column meets the floor.
+  /** The floor point under a plan point (viewer x, z): where that column meets the floor. */
+  private floorOfPlan(kit: NavKit, x: number, z: number): Vec2 {
     const floorY = kit.frames.floorToViewer([0, 0, 0])[1];
-    const floor = kit.floorFromViewerPoint([x, floorY, z]);
+    return kit.floorFromViewerPoint([x, floorY, z]);
+  }
+
+  /** What is at a plan point, for the plan's menu: the place there, else its room, else null. */
+  describePlanPoint(x: number, z: number): { place: string | null; room: string | null } {
+    const kit = this.kit;
+    if (!kit) return { place: null, room: null };
+    const floor = this.floorOfPlan(kit, x, z);
+    return { place: this.layer.poiNear(floor)?.label ?? null, room: kit.roomAt(floor)?.label ?? null };
+  }
+
+  /** Plan a route to a plan point (to the place there, if any). False when there is no route. */
+  pickOnPlan(x: number, z: number): boolean {
+    const kit = this.kit;
+    if (!kit) return false;
+    const floor = this.floorOfPlan(kit, x, z);
     const poi = this.layer.poiNear(floor);
     if (this.walking) this.finish();
 
     if (poi) {
       this.panel.setChoice(poi.id);
-      this.preview(poi.id);
-    } else {
-      this.panel.setChoice("");
-      this.planTo({ id: null, label: "The spot you picked", item: null, point: floor, view: null });
+      return this.preview(poi.id);
     }
+    this.panel.setChoice("");
+    return this.planTo({ id: null, label: "The spot you picked", item: null, point: floor, view: null });
+  }
+
+  /** Plan a route to a plan point and walk it at once. False when there is no route. */
+  walkToPlanPoint(x: number, z: number): boolean {
+    if (!this.pickOnPlan(x, z)) return false;
+    this.startWalk();
+    return true;
   }
 
   private planTo(destination: Destination): boolean {
