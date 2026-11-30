@@ -37,6 +37,7 @@ import { LabelOcclusion, type OccludedLabel } from "./occlusion.ts";
 import { RoomsLayer } from "../rooms/layer.ts";
 import { renameRoom, viewerFromFloorOf, type BundleRoom } from "../rooms/model.ts";
 import type { Boundary } from "../walkable";
+import { EDIT_MODE } from "../edit-mode";
 
 const COLOUR = { backend: "#4cc3e6", manual: "#b388ff", selected: "#ff7a45" };
 /** A press that moves more than this many pixels is a look-drag, not a click. */
@@ -57,6 +58,10 @@ export interface PoiHost {
   column: HTMLElement;
   /** Free fly should use this boundary (the scene's mesh), or its default when null. */
   setBoundary(boundary: Boundary | null): void;
+  /** A label's "Walk to" (outside edit mode): plan the route to the place and walk it. */
+  walkTo(id: string): void;
+  /** A label's "Plan path" (outside edit mode): plan the route and show it. */
+  planPath(id: string): void;
 }
 
 /** One row of the search overlay. */
@@ -121,11 +126,13 @@ export class PoiLayer {
     this.menu = new PoiMenu({
       onRename: (id, label) => this.menuRename(id, label),
       onRemove: (id) => void this.remove(id),
+      onWalkTo: (id) => host.walkTo(id),
+      onPlanPath: (id) => host.planPath(id),
       onClose: () => {
         this.menuAnchor = null;
         this.markers?.setSelected(this.selected);
       },
-    });
+    }, EDIT_MODE);
     this.reveal = new MeshReveal(host.viewer);
     this.rooms = new RoomsLayer({
       scene: host.viewer.scene,
@@ -480,9 +487,9 @@ export class PoiLayer {
     this.host.viewer.canvas.style.cursor = mode === "browse" ? "" : "crosshair";
   }
 
-  /** The + key: the next click on the scene places a new POI. */
+  /** The + key: the next click on the scene places a new POI (edit mode only). */
   startAdd(): void {
-    if (!this.base) return;
+    if (!this.base || !EDIT_MODE) return;
     this.pending = null;
     this.menu.close(false);
     this.setMode("add");

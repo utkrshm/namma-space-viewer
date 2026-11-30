@@ -72,6 +72,13 @@ const poi = new PoiLayer({
   controls,
   freeMode: () => leavePath(),
   column: ui.columnCards,
+  // A failed plan opens the Walk to card, which says why.
+  walkTo: (id) => {
+    if (!director.goTo(id)) openRouteCard();
+  },
+  planPath: (id) => {
+    if (!director.planPath(id)) openRouteCard();
+  },
   setBoundary: (boundary) => {
     meshBoundary = boundary;
     const mesh = boundary as { triangles?: Float32Array; allTriangles?: Float32Array } | null;

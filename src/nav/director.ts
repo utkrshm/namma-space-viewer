@@ -184,11 +184,18 @@ export class NavDirector {
     this.panel.searchPlaces = (query) => searchPlaces(kit, query, 40).map((hit) => hit.id);
   }
 
+  /** Plan a route to a POI or room and show it in the Walk to card. False when there is no route. */
+  planPath(id: string): boolean {
+    this.panel.setChoice(id);
+    return this.preview(id);
+  }
+
   /** Plan a route to a POI or room and walk it. */
-  goTo(id: string): void {
-    if (!this.preview(id)) return;
+  goTo(id: string): boolean {
+    if (!this.preview(id)) return false;
     this.panel.setChoice(id);
     this.startWalk();
+    return true;
   }
 
   /** Stop a walk in progress; the camera stays where it is and free fly resumes. */

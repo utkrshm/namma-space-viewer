@@ -24,6 +24,10 @@ in this site's own colours. The capture video is not shown.
   the view fades to black, then stands up in the middle of the map (the walkable cell nearest
   the centre of the walkable floor) and the splat rebuilds around it with the opening wave
   (`src/fall.ts`).
+- **Editing places:** only with `?edit=27072005` in the URL (any scene): a label's menu offers
+  Rename / Remove and `+` adds a place. Without it, a label's menu offers **Walk to** (plan the
+  route and walk it) and **Plan path** (show the route in the Walk to card), and `+` does nothing
+  (`src/edit-mode.ts`). It shapes the interface only; it is not access control.
 - **First-visit hint:** once the first scene is ready, a pill above the bottom bar says "Click to
   look around · W A S D or arrows to move · ? all controls". It fades on the first move (or after
   15 s) and is not shown again in that browser (`src/ui/hint.ts`).

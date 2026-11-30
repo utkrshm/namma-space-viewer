@@ -1,5 +1,7 @@
 // The keymap shown by the "See controls" card (src/ui/keymap.ts), in groups. No DOM here.
 
+import { EDIT_MODE } from "../edit-mode.ts";
+
 export interface KeyRow {
   /** Key caps, e.g. ["W", "↑"]; text in the "action" form ("Drag") is shown as a plain chip. */
   keys: string[];
@@ -41,9 +43,11 @@ export const KEYMAP: KeyGroup[] = [
     title: "Navigation",
     rows: [
       { keys: ["F"], action: "Search places" },
-      { keys: ["+"], action: "Add a place at the next click" },
+      ...(EDIT_MODE ? [{ keys: ["+"], action: "Add a place at the next click" }] : []),
       { keys: ["P"], action: "Show / hide places and rooms" },
-      { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" },
+      EDIT_MODE
+        ? { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" }
+        : { keys: ["Click"], action: "Walk to a place, or plan the path", note: "Click its label" },
       { keys: ["Plan"], action: "Walk or jump to a spot", note: "Click the plan, then choose; drag on it to move along" },
     ],
   },

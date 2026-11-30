@@ -1,10 +1,16 @@
-// The small menu that opens when a POI marker or plan dot is clicked: Rename, Remove, Cancel.
-// DOM only, position: fixed so it never moves the page layout. Rename shows an inline text
-// field (Enter saves, Esc goes back); Remove asks for confirmation in the menu itself.
+// The small menu that opens when a POI label is clicked. In edit mode (src/edit-mode.ts):
+// Rename, Remove, Cancel; Rename shows an inline text field (Enter saves, Esc goes back) and
+// Remove asks for confirmation in the menu itself. Otherwise: Walk to (plan the route and walk
+// it), Plan path (show the route only), Cancel. DOM only, position: fixed so it never moves the
+// page layout.
 
 export interface MenuHandlers {
   onRename(id: string, label: string): void;
   onRemove(id: string): void;
+  /** Plan the route to the place and walk it. */
+  onWalkTo(id: string): void;
+  /** Plan the route to the place and show it, without walking. */
+  onPlanPath(id: string): void;
   onClose(): void;
 }
 
@@ -24,7 +30,11 @@ export class PoiMenu {
   private step: Step = "menu";
   private opener: HTMLElement | null = null;
 
-  constructor(private readonly handlers: MenuHandlers) {
+  constructor(
+    private readonly handlers: MenuHandlers,
+    /** Rename and Remove (the owner's edit mode), or Walk to and Plan path. */
+    private readonly editing: boolean,
+  ) {
     this.root.hidden = true;
     this.root.addEventListener("keydown", (event) => this.onKey(event));
     // Clicks inside the menu must not reach the 3D view (mouse look) or the plan (teleport).
@@ -86,7 +96,16 @@ export class PoiMenu {
   private render(): void {
     const root = this.root;
     root.replaceChildren();
-    if (this.step === "menu") {
+    if (this.step === "menu" && !this.editing) {
+      root.setAttribute("role", "menu");
+      root.setAttribute("aria-label", `Actions for ${this.label}`);
+      root.append(
+        el("div", "poi-menu-title", this.label),
+        this.button("Walk to", "poi-menu-primary", () => this.act(this.handlers.onWalkTo)),
+        this.button("Plan path", "", () => this.act(this.handlers.onPlanPath)),
+        this.button("Cancel", "", () => this.close()),
+      );
+    } else if (this.step === "menu") {
       root.setAttribute("role", "menu");
       root.setAttribute("aria-label", `Actions for ${this.label}`);
       root.append(
@@ -136,6 +155,14 @@ export class PoiMenu {
     const target = this.root.querySelector<HTMLElement>(this.step === "rename" ? "input" : this.step === "confirm" ? ".poi-menu-item:last-child" : "button");
     target?.focus();
     if (target instanceof HTMLInputElement) target.select();
+  }
+
+  /** Close the menu, then act on its place. */
+  private act(action: (id: string) => void): void {
+    const id = this.id;
+    if (!id) return;
+    this.close(false);
+    action(id);
   }
 
   private saveName(value: string): void {

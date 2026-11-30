@@ -45,6 +45,18 @@
   outline: 1px solid var(--line-strong);
 }
 
+.poi-menu-primary {
+  background: var(--route, #ff7a45);
+  color: #07080a;
+  font-weight: 600;
+}
+
+.poi-menu-primary:hover,
+.poi-menu-primary:focus-visible {
+  background: var(--route, #ff7a45);
+  filter: brightness(1.08);
+}
+
 .poi-menu-danger {
   color: var(--danger);
 }
