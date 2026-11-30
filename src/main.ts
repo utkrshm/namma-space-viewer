@@ -16,6 +16,7 @@ import { PathPlayer } from "./path/player";
 import { pathStops } from "./path/stops";
 import { AddHud } from "./ui/add-hud";
 import { HeaderReveal } from "./ui/header";
+import { FirstHint } from "./ui/hint";
 import { Joystick } from "./ui/joystick";
 import { ControlsCard } from "./ui/keymap";
 import { Loader } from "./ui/loader";
@@ -55,6 +56,7 @@ const loader = new Loader(ui.loader, {
   status: $("loader-status"),
   bar: ui.loader.querySelector<HTMLElement>(".loader-bar")!,
 });
+const hint = new FirstHint();
 const header = new HeaderReveal(ui.topbar, $("header-hotzone"), () => !ui.sceneList.hidden);
 
 // Free fly is bounded by the scene's mesh when it has one, else by the building outline.
@@ -282,6 +284,7 @@ async function openScene(id: string): Promise<void> {
   if (token !== state.loadToken) return;
   loader.done();
   header.sceneReady();
+  hint.show();
 }
 
 function routeFromHash(): void {
@@ -331,6 +334,7 @@ function playPause(): void {
 
 // Any free-fly input takes the camera back: it stops a walk or a fly-to and pauses the path.
 controls.onInput = () => {
+  hint.dismiss();
   director.stop();
   poi.cancelFlight();
   if (player.active && player.isAttached) {

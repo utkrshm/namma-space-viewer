@@ -932,6 +932,63 @@
   background: #fff;
 }
 
+/* ── First-visit hint (src/ui/hint.ts): above the bottom bar, centred ── */
+
+.first-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 112px;
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: rgba(12, 14, 17, 0.82);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  color: var(--text);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 300ms var(--ease),
+    transform 300ms var(--ease);
+}
+
+.first-hint[hidden] {
+  display: none;
+}
+
+.first-hint.open {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.first-hint span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.first-hint b {
+  font-weight: 600;
+  margin-right: 2px;
+}
+
+.first-hint kbd {
+  margin-right: 1px;
+}
+
+.first-hint i {
+  width: 1px;
+  height: 14px;
+  background: var(--line-strong);
+}
+
 /* While searching, the plan and the other floating parts blur with the view. */
 body.searching .column,
 body.searching .path-bar,
