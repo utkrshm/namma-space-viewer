@@ -18,7 +18,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-const SCENE = process.argv[2] ?? "new-home-r2";
+const SCENE = process.argv[2] ?? "house";
 const OUT = resolve(process.argv[3] ?? "outputs/site_aholo");
 const EXTRA = process.argv[4] ?? "";
 const PORT = process.env.PORT ?? "4190";
@@ -59,7 +59,7 @@ function chromeGpuMiB(browser) {
 // [x, y] at eye height 1.5 m unless given as [x, y, z], `at` a floor point or a POI id (its
 // centre); these are off the capture path. POSES_FILE=<json> replaces the list.
 const POSES = {
-  "new-home-r2": [
+  "house": [
     { name: "01-start-roomA-sofa", start: true },
     { name: "02-roomA-sofa-table", frame: 894 },
     { name: "03-kitchen-cabinet", from: [3.345, -2.398], at: "cabinet-x+4y-3" },
@@ -70,7 +70,7 @@ const POSES = {
     { name: "08-roomF-sink", from: [1.095, -2.398], at: "sink-x+4y-8" },
     { name: "09-roomA-window", from: [3.934, 0.629], at: "windowpane-x+11y+0" },
   ],
-  "vyas-room-r2": [{ name: "01-start", start: true }],
+  "room": [{ name: "01-start", start: true }],
 };
 const OVERLAY_POSES = (process.env.OVERLAY_POSES ?? "01-start-roomA-sofa,04-roomC-left-wall").split(",");
 const capture = JSON.parse(readFileSync(new URL(`../../build/assets/${SCENE}/poses.json`, import.meta.url), "utf8")).frames;
@@ -169,7 +169,7 @@ async function frameRate(page, turning, ms = 5000) {
 
 mkdirSync(OUT, { recursive: true });
 const result = { scene: SCENE, renderers_query: RENDERERS.map((r) => [nameOf(r), queryOf(r)]), extra: EXTRA, window: [1440, 900], renderers: {} };
-const poses = process.env.POSES_FILE ? JSON.parse(readFileSync(process.env.POSES_FILE, "utf8")) : (POSES[SCENE] ?? POSES["new-home-r2"]);
+const poses = process.env.POSES_FILE ? JSON.parse(readFileSync(process.env.POSES_FILE, "utf8")) : (POSES[SCENE] ?? POSES["house"]);
 const SHOTS_ONLY = !!process.env.SHOTS_ONLY; // skip the frame-rate runs
 
 for (const renderer of RENDERERS) {

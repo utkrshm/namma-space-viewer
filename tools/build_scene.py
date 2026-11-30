@@ -27,7 +27,7 @@ Usage:
     uv run python -m tools.build_scene                 # all scenes
     uv run python -m tools.build_scene hostel-1       # one scene
     uv run python -m tools.build_scene --skip-video    # reuse existing capture.mp4
-    uv run python -m tools.build_scene --config tools/scenes_r2.toml new-home-r2
+    uv run python -m tools.build_scene --config tools/scenes_r2.toml house
     uv run python -m tools.build_scene --config tools/scenes_r2.toml --check       # pois.json etc.
     uv run python -m tools.build_scene --config tools/scenes_r2.toml --link-pois   # link pois.json only
 """

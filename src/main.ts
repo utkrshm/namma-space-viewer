@@ -25,7 +25,7 @@ import type { BundleRoom } from "./rooms/model";
 import { WalkableArea, type Boundary } from "./walkable";
 
 // Scene opened when the URL has no #<scene-id>.
-const DEFAULT_SCENE = "new-home-r2";
+const DEFAULT_SCENE = "house";
 const FREE_FOV = 62;
 const FOV_RESPONSE = 6;
 

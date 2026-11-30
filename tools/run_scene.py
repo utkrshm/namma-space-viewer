@@ -693,6 +693,13 @@ def link_into(assets: Path, build_dir: Path, pois_dir: Path) -> None:
 
 def do_pois(scene: dict, root: Path, run: Run) -> dict:
     site, out_root, _ = paths_for(scene, root)
+    if scene.get("detect_pois") is False:
+        # A clean scene: no POIs from the run's detections (the file stays, as the contract needs).
+        empty = {"version": 1, "scene": scene["id"], "frame": "floor frame: metres, x and y on the floor, z up, floor z = 0", "pois": [], "stats": {}, "provenance": {"note": "detect_pois = false in the scenes file: no POIs"}}
+        (site / "pois").mkdir(parents=True, exist_ok=True)
+        write_atomic(site / "pois" / "pois.json", json.dumps(empty, indent=1))
+        log("pois: detect_pois = false, wrote an empty pois.json")
+        return {}
     meta = json.loads((out_root / scene["id"] / "meta.json").read_text())
     floor = meta["floor_frame"]
     bundle = json.loads((out_root / scene["id"] / "nav_bundle.json").read_text())

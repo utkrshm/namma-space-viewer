@@ -17,7 +17,7 @@ import { RELAXED, ViewGoal, VIEW_RULES } from "../src/nav/view-goal.ts";
 import { makeCollider, trianglesFromObject } from "../src/rooms/mesh.ts";
 import { viewerFromFloorOf } from "../src/rooms/model.ts";
 
-const DIR = new URL("../build/assets/new-home-r2/", import.meta.url).pathname;
+const DIR = new URL("../build/assets/house/", import.meta.url).pathname;
 const skip = !existsSync(`${DIR}mesh_web.glb`) && "no New Home mesh in build/assets";
 
 test("sofa -> kitchen cabinet: the stop is in Room F, in front of the cabinet, facing it", { skip }, async () => {

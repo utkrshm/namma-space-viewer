@@ -1,0 +1,127 @@
+{
+ "schema_version": 1,
+ "id": "corridor",
+ "title": "Corridor",
+ "units": "camera heights (median phone height above the floor, about 1.5 m)",
+ "viewer_from_world": [
+  -1.10108857,
+  0.046001928,
+  -0.177884732,
+  -0.126823231,
+  -0.0370582,
+  -1.11415064,
+  -0.058738696,
+  0.93719766,
+  -0.179960676,
+  -0.052032367,
+  1.100482613,
+  0.009499806,
+  0.0,
+  0.0,
+  0.0,
+  1.0
+ ],
+ "viewer_from_world_layout": "row-major 4x4, SfM world \u2192 viewer (three.js y up)",
+ "scene_frame_source": "estimated by tools/run_scene.py: RANSAC floor plane of the run's TSDF mesh below the cameras, up = its normal",
+ "camera_height_world_units": 0.8958059322413711,
+ "splat": {
+  "url": "scene.sog",
+  "bytes": 19238689,
+  "count": 1500000,
+  "source_ply_bytes": 372001532,
+  "sh_bands": 3
+ },
+ "video": {
+  "url": "capture.mp4",
+  "bytes": 67580749,
+  "width": 1000,
+  "height": 1000,
+  "fps": 1.462,
+  "duration_s": 371.4
+ },
+ "poster": "poster.jpg",
+ "poses": {
+  "url": "poses.json",
+  "count": 543
+ },
+ "start_t": 108.6667,
+ "minimap": {
+  "url": "minimap.png",
+  "width": 768,
+  "height": 620,
+  "x": [
+   -12.6268,
+   11.4795
+  ],
+  "z": [
+   -12.01,
+   7.4339
+  ]
+ },
+ "bounds": {
+  "min": [
+   -9.5532,
+   -1.0733,
+   -11.3503
+  ],
+  "max": [
+   10.6719,
+   3.4066,
+   5.6096
+  ]
+ },
+ "walkable": {
+  "url": "walkable.png",
+  "width": 603,
+  "height": 487,
+  "x": [
+   -12.6268,
+   11.4932
+  ],
+  "z": [
+   -12.01,
+   7.47
+  ],
+  "y": [
+   0.15,
+   3.3266
+  ],
+  "share": 0.1215
+ },
+ "floor_frame": {
+  "rotation": [
+   [
+    -0.9863616725796124,
+    0.041208800010759494,
+    -0.15935019820390228
+   ],
+   [
+    0.16120984157169344,
+    0.046610902663195564,
+    -0.9858188529001416
+   ],
+   [
+    -0.03319695537815528,
+    -0.9980627528139674,
+    -0.052618472032409214
+   ]
+  ],
+  "origin": [
+   -0.08281726110225263,
+   0.8429991620447213,
+   0.017682773482841585
+  ],
+  "metres_per_unit": 1.6744698221040932,
+  "formula": "floor = (world - origin) @ rotation.T * metres_per_unit"
+ },
+ "mesh": {
+  "url": "mesh_web.glb",
+  "frame": "floor frame, metres, z up",
+  "faces": 192498,
+  "source": "/home/utkarsh/namma-space-iitb-vyas/outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/mesh_6f86f0c9/mesh.ply"
+ },
+ "nav": {
+  "url": "nav_bundle.json"
+ },
+ "splat_source": "{\"/home/utkarsh/namma-space-iitb-vyas/outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/experiment.json\": \"489979b005494890b715446d9d2ecf0cc45c175c6392bb287bf4bd0052b2e93b\", \"/home/utkarsh/namma-space-iitb-vyas/outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/splat/metrics.json\": \"460c153a0e93a51b86a27a93ccaa203456706543802983c64d11054f6deb6a56\", \"/home/utkarsh/namma-space-iitb-vyas/outputs/3dref-full-no-plane-20261129/silica_only_20261129_2340_6f2d/splat_4d458cf4/splat/scene.ply\": \"42ee0c144cf10ae169458982c361e129fe9d088e35ee54413fd8b9da8b0cbf46\"}"
+}

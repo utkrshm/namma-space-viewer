@@ -1,0 +1,102 @@
+{
+ "schema_version": 1,
+ "id": "house",
+ "title": "New Home (Round 2)",
+ "units": "camera heights (median phone height above the floor, about 1.5 m)",
+ "viewer_from_world": [
+  0.68944571,
+  0.006146438,
+  -0.046393715,
+  0.030225433,
+  0.00665881,
+  -0.690960376,
+  0.007413559,
+  1.000996466,
+  -0.04632295,
+  -0.00784359,
+  -0.689433249,
+  0.055812936,
+  0.0,
+  0.0,
+  0.0,
+  1.0
+ ],
+ "viewer_from_world_layout": "row-major 4x4, SfM world \u2192 viewer (three.js y up)",
+ "scene_frame_source": "scene_frame.json from the reconstruction run",
+ "camera_height_world_units": 1.447110507366422,
+ "splat": {
+  "url": "scene.sog",
+  "bytes": 33782591,
+  "count": 2634779,
+  "source_ply_bytes": 695583288
+ },
+ "video": {
+  "url": "capture.mp4",
+  "bytes": 125955024,
+  "width": 720,
+  "height": 1280,
+  "fps": 29.627,
+  "duration_s": 461.2
+ },
+ "poster": "poster.jpg",
+ "poses": {
+  "url": "poses.json",
+  "count": 968
+ },
+ "start_t": 258.9,
+ "minimap": {
+  "url": "minimap.png",
+  "width": 768,
+  "height": 662,
+  "x": [
+   -5.5976,
+   3.8895
+  ],
+  "z": [
+   -3.9104,
+   4.265
+  ]
+ },
+ "bounds": {
+  "min": [
+   -4.4735,
+   -0.0335,
+   -3.5337
+  ],
+  "max": [
+   3.2439,
+   1.7466,
+   3.8423
+  ]
+ },
+ "walkable": {
+  "url": "walkable.png",
+  "width": 238,
+  "height": 205,
+  "x": [
+   -5.5976,
+   3.9224
+  ],
+  "z": [
+   -3.9104,
+   4.2896
+  ],
+  "y": [
+   0.15,
+   1.6666
+  ],
+  "share": 0.66
+ },
+ "mesh": {
+  "url": "mesh_web.glb",
+  "frame": "floor frame, metres, z up",
+  "faces": 187093,
+  "source": "/home/utkarsh/r2-wt/reports/new-home-joint-experiment/meshes/expanded/second/mesh.ply"
+ },
+ "nav": {
+  "url": "nav_bundle.json"
+ },
+ "nav_frame_check": {
+  "max_abs_difference": 4.6158166178145166e-10
+ }
+}

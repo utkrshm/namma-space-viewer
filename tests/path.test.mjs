@@ -12,7 +12,7 @@ import { nextStop, pathStops, previousStop, stopIndexAt } from "../src/path/stop
 import { KEYMAP } from "../src/ui/keymap-data.ts";
 import { smoothDamp } from "../src/easing.ts";
 
-const SCENES = ["vyas-room-r2", "new-home-r2"].filter((id) => existsSync(new URL(`../build/assets/${id}/poses.json`, import.meta.url)));
+const SCENES = ["room", "house"].filter((id) => existsSync(new URL(`../build/assets/${id}/poses.json`, import.meta.url)));
 test("scenes are available", { skip: SCENES.length === 0 && "no build/assets/<scene>/poses.json" }, () => assert.ok(SCENES.length));
 
 for (const scene of SCENES) {

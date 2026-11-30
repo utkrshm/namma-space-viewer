@@ -20,7 +20,7 @@ import { trianglesFromObject, viewerUnitsPerMetre } from "../../src/rooms/mesh.t
 import { viewerFromFloorOf } from "../../src/rooms/model.ts";
 
 const OUT = resolve(process.argv[2] ?? "outputs/spacegen/r2/collision");
-const SCENE = process.argv[3] ?? "new-home-r2";
+const SCENE = process.argv[3] ?? "house";
 const PORT = process.env.PORT ?? "4178";
 const BUNDLE_DIR = process.env.ROOMS_BUNDLE ?? new URL("../../../../namma-space-iitb-vyas/outputs/spacegen/r2/rooms_v2/bundle/", import.meta.url).pathname;
 const RADIUS_M = 0.1;

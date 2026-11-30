@@ -17,7 +17,7 @@ import { gridWithClearance } from "../src/nav/mesh-grid.ts";
 import { makeCollider, trianglesFromObject, viewerUnitsPerMetre } from "../src/rooms/mesh.ts";
 import { viewerFromFloorOf } from "../src/rooms/model.ts";
 
-const DIR = new URL("../build/assets/new-home-r2/", import.meta.url).pathname;
+const DIR = new URL("../build/assets/house/", import.meta.url).pathname;
 // The facts below are of the p3_fd mesh (rooms_v2 bundle), the mesh these routes were measured on;
 // the site's current mesh (build/assets) may differ. ROUTE_MESH=<glb> uses another one.
 const MESH = process.env.ROUTE_MESH ?? new URL("../../../namma-space-iitb-vyas/outputs/spacegen/r2/rooms_v2/bundle/mesh_web.glb", import.meta.url).pathname;

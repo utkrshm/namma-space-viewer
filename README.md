@@ -97,7 +97,7 @@ which uploads `pois.json` and `pois_thumbs/` with the scene. Format: `docs/ASSET
 ```sh
 npm install
 npm run build && npx vite preview --port 4178     # or: npm run dev
-# http://localhost:4178/#new-home-r2  and  #vyas-room-r2
+# http://localhost:4178/#house  and  #room
 ```
 
 Tests: `npm run test:poi`, `test:route`, `test:wave`, `test:poimenu`, `test:rooms`,
@@ -109,7 +109,7 @@ real capture paths, keymap content, easing). Browser check of this interface (re
 ### Splat renderer: Aholo (default) or Spark (`?renderer=spark`)
 
 The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT) by default;
-`http://localhost:4178/?renderer=spark#new-home-r2` uses Spark instead. Aholo's canvas lies under a
+`http://localhost:4178/?renderer=spark#house` uses Spark instead. Aholo's canvas lies under a
 transparent three.js canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
 controls, keys, follow-path, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
 `src/viewer.ts`). Settings: Compressed layout, SH 3, high-precision packing, source textures freed
@@ -148,7 +148,7 @@ wipe, those were removed from the page in this version.
   "Walk there" moves the camera along it and turns it to face the object at the end. Any key,
   drag, wheel, plan click or mode change stops the walk where it is. Code: `src/nav/`.
   Tests: `npm run test:route`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
-- **Scene picker:** in the header. The URL hash (`#new-home-r2`) links straight to a scene;
+- **Scene picker:** in the header. The URL hash (`#house`) links straight to a scene;
   with no hash the viewer opens New Home (`DEFAULT_SCENE` in `src/main.ts`).
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |

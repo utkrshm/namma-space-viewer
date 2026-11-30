@@ -9,7 +9,7 @@
 //
 //   node --test tests/collider.test.mjs
 //
-// Needs build/assets/new-home-r2/ with mesh_web.glb and collider.glb (a link made by
+// Needs build/assets/house/ with mesh_web.glb and collider.glb (a link made by
 // tools/collider.py); skipped with a note otherwise.
 
 import assert from "node:assert/strict";
@@ -23,8 +23,8 @@ import { gridWithClearance } from "../src/nav/mesh-grid.ts";
 import { makeCollider, trianglesFromObject, viewerUnitsPerMetre } from "../src/rooms/mesh.ts";
 import { viewerFromFloorOf } from "../src/rooms/model.ts";
 
-const DIR = new URL("../build/assets/new-home-r2/", import.meta.url).pathname;
-const skip = !(existsSync(`${DIR}mesh_web.glb`) && existsSync(`${DIR}collider.glb`)) && "no mesh_web.glb / collider.glb in build/assets/new-home-r2 (run tools/collider.py)";
+const DIR = new URL("../build/assets/house/", import.meta.url).pathname;
+const skip = !(existsSync(`${DIR}mesh_web.glb`) && existsSync(`${DIR}collider.glb`)) && "no mesh_web.glb / collider.glb in build/assets/house (run tools/collider.py)";
 let cache = null;
 
 async function triangles(kit, file) {

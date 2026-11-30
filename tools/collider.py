@@ -1,7 +1,7 @@
 """Navigation collider per scene: the scene's mesh combined with Aholo's voxel collider.
 
     uv run python -m tools.collider --config tools/scenes_r2.toml            # every scene
-    uv run python -m tools.collider --config tools/scenes_r2.toml new-home-r2
+    uv run python -m tools.collider --config tools/scenes_r2.toml house
     uv run python -m tools.collider ... --skip-voxel    # reuse the voxels of an earlier run
 
 What it does, per scene:

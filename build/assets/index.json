@@ -1,0 +1,32 @@
+{
+ "schema_version": 1,
+ "scenes": [
+  {
+   "id": "house",
+   "title": "New Home (Round 2)",
+   "poster": "house/poster.jpg",
+   "splat_bytes": 33782591,
+   "splat_count": 2634779,
+   "video_duration_s": 461.2,
+   "pose_count": 968
+  },
+  {
+   "id": "room",
+   "title": "Hostel Room (Round 2)",
+   "poster": "room/poster.jpg",
+   "splat_bytes": 22144496,
+   "splat_count": 1500000,
+   "video_duration_s": 143.833,
+   "pose_count": 393
+  },
+  {
+   "id": "corridor",
+   "title": "Corridor",
+   "poster": "corridor/poster.jpg",
+   "splat_bytes": 19238689,
+   "splat_count": 1500000,
+   "video_duration_s": 371.4,
+   "pose_count": 543
+  }
+ ]
+}

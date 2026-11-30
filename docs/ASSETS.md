@@ -1,7 +1,14 @@
 # Scene assets: contract between the builder and the viewer
 
 `tools/build_scene.py` writes these files and `src/` reads them. Locally they live in
-`build/assets/` and are served by Vite at `/assets/*`. In production they live in the R2
+`build/assets/` and are served by Vite at `/assets/*`.
+
+The three scenes (`house`, `room`, `corridor`) are tracked in git under `build/assets/` as real
+files (not links), so a checkout serves the page as is. `capture.mp4` is left out: the page does
+not load it. The builders still write links into `build/assets/<id>/`; after a rebuild, replace
+them with the files (`cp -rL`) before committing. `corridor` has an empty `pois.json` on purpose
+(`detect_pois = false` in tools/scenes_r2.toml). The source folders under outputs/ keep the
+scenes' earlier ids (`new-home-r2`, `vyas-room-r2`). In production they live in the R2
 bucket and are served at the same `/assets/*` path by `functions/assets/[[path]].ts`.
 
 ```
@@ -93,8 +100,8 @@ the source checkout's outputs so the pipeline output is never written:
 
 | Scene | `pois.json` (linked into `build/assets/<id>/`) | Copied from |
 |---|---|---|
-| new-home-r2 | `outputs/spacegen/r2/scene_pois/new-home-r2/pois.json` | `outputs/spacegen/r2/wp6/new_home_r2/pois/pois.json` (48 POIs; the source of the scene's `nav_bundle.json`) |
-| vyas-room-r2 | `outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json` | `outputs/spacegen/r2/wp6/vyas_room_r2/pois/pois.json` (29 POIs) |
+| house | `outputs/spacegen/r2/scene_pois/new-home-r2/pois.json` | `outputs/spacegen/r2/wp6/new_home_r2/pois/pois.json` (48 POIs; the source of the scene's `nav_bundle.json`) |
+| room | `outputs/spacegen/r2/scene_pois/vyas-room-r2/pois.json` | `outputs/spacegen/r2/wp6/vyas_room_r2/pois/pois.json` (29 POIs) |
 
 The build links it into the scene folder (`<id>/pois.json` → the copy), the same rule as the
 other large or shared inputs.

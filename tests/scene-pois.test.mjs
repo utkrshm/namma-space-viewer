@@ -1,5 +1,5 @@
 // Tests of the required per-scene pois.json (docs/ASSETS.md): every built scene has one, it is a
-// link to a copy under the source checkout's outputs/, the viewer's POIs come from it
+// tracked copy of the file under the source checkout's outputs/, the viewer's POIs come from it
 // (src/poi/scene-pois.ts) with rooms from the bundle's outlines, and the scene check of
 // tools/build_scene.py fails when it is missing. Real files from build/assets/.
 //
@@ -18,22 +18,24 @@ import { searchPlaces } from "../src/poi/search.ts";
 const ASSETS = new URL("../build/assets/", import.meta.url).pathname;
 const REPO = new URL("..", import.meta.url).pathname;
 const OUTPUTS = "/home/utkarsh/namma-space-iitb-vyas/outputs/";
-const SCENES = ["new-home-r2", "vyas-room-r2"].filter((id) => existsSync(`${ASSETS}${id}/meta.json`));
+const SCENES = ["house", "room"].filter((id) => existsSync(`${ASSETS}${id}/meta.json`));
 const temps = [];
 after(() => temps.forEach((t) => rmSync(t, { recursive: true, force: true })));
 
 test("scenes are built", { skip: SCENES.length === 0 && "no build/assets/<scene>" }, () => assert.ok(SCENES.length));
 
-const SOURCES = { "new-home-r2": "spacegen/r2/wp6/new_home_r2/pois/pois.json", "vyas-room-r2": "spacegen/r2/wp6/vyas_room_r2/pois/pois.json" };
+const SOURCES = { "house": "spacegen/r2/wp6/new_home_r2/pois/pois.json", "room": "spacegen/r2/wp6/vyas_room_r2/pois/pois.json" };
+// The copies under outputs/ keep the scenes' earlier ids as folder names.
+const OUTPUT_COPY = { "house": "spacegen/r2/scene_pois/new-home-r2/pois.json", "room": "spacegen/r2/scene_pois/vyas-room-r2/pois.json" };
 
 for (const scene of SCENES) {
   const read = (name) => JSON.parse(readFileSync(`${ASSETS}${scene}/${name}`, "utf8"));
 
-  test(`${scene}: pois.json is a link to the copy under outputs/, made from the pipeline's POI file`, () => {
+  test(`${scene}: pois.json is the copy under outputs/ (tracked in build/assets), made from the pipeline's POI file`, () => {
     const path = `${ASSETS}${scene}/pois.json`;
-    assert.ok(lstatSync(path).isSymbolicLink());
-    const target = realpathSync(path);
-    assert.equal(target, `${OUTPUTS}spacegen/r2/scene_pois/${scene}/pois.json`);
+    assert.ok(!lstatSync(path).isSymbolicLink(), "a real file, tracked with the page");
+    const copy = OUTPUTS + OUTPUT_COPY[scene];
+    if (existsSync(copy)) assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).pois.map((p) => p.id), JSON.parse(readFileSync(copy, "utf8")).pois.map((p) => p.id), "same POIs as the outputs/ copy");
     const file = parsePoiFile(readFileSync(path, "utf8"));
     const pipeline = JSON.parse(readFileSync(OUTPUTS + SOURCES[scene], "utf8"));
     const pipelineIds = pipeline.pois.map((p) => p.id);

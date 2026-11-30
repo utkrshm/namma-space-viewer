@@ -48,7 +48,7 @@ const state = () =>
     return { floor_m: f.map((v) => +v.toFixed(3)), tier: director.lastPlanTier, collider: poi.rooms?.colliderUrl ?? null, renderer: viewer.kind };
   });
 
-const SCENE = process.env.SCENE ?? "new-home-r2";
+const SCENE = process.env.SCENE ?? "house";
 await page.goto(`http://localhost:${PORT}/${QUERY}#${SCENE}`, { waitUntil: "domcontentloaded" });
 await page.waitForSelector("#loader.done", { timeout: 600000 });
 await page.waitForFunction(() => window.gausswalk.poi.markerCount > 0 && window.gausswalk.poi.rooms?.colliderUrl, { timeout: 120000 });

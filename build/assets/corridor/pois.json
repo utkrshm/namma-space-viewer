@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "scene": "corridor",
+ "frame": "floor frame: metres, x and y on the floor, z up, floor z = 0",
+ "pois": [],
+ "stats": {},
+ "provenance": {
+  "note": "detect_pois = false in the scenes file: no POIs"
+ }
+}

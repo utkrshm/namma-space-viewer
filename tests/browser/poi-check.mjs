@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-const SCENE = process.argv[2] ?? "vyas-room-r2";
+const SCENE = process.argv[2] ?? "room";
 const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/web_poi/screens");
 const PAGE_URL = `http://localhost:${process.env.PORT ?? "4178"}/#${SCENE}`;
 const POIS_FILE = new URL(`../../build/assets/${SCENE}/pois.json`, import.meta.url).pathname;

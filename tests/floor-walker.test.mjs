@@ -16,8 +16,8 @@ import { RoutePlanner } from "../src/nav/planner.ts";
 import { createNavKit } from "../src/nav/kit/navkit.js";
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
-const bundle = load("vyas-room-r2.nav_bundle.json");
-const { viewer_from_world: viewerFromWorld, start_poses: startPoses } = load("vyas-room-r2.viewer.json");
+const bundle = load("room.nav_bundle.json");
+const { viewer_from_world: viewerFromWorld, start_poses: startPoses } = load("room.viewer.json");
 
 const kit = createNavKit(bundle, { viewerFromWorld });
 const planner = new RoutePlanner(kit.grid);

@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-const SCENE = process.argv[2] ?? "new-home-r2";
+const SCENE = process.argv[2] ?? "house";
 const OUT = resolve(process.argv[3] ?? "outputs/site_gausswalk");
 const PORT = process.env.PORT ?? "4178";
 const ASSETS = new URL("../../build/assets/", import.meta.url).pathname;

@@ -3,7 +3,7 @@
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
-const SCENE = process.argv[2] ?? "vyas-room-r2";
+const SCENE = process.argv[2] ?? "room";
 const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/web_poi/screens");
 mkdirSync(OUT, { recursive: true });
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");

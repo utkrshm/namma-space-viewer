@@ -11,7 +11,7 @@
 source_root = "../../namma-space-iitb-vyas"  # relative to tools/: this repo sits in /home/utkarsh/web-viewer
 
 [[scene]]
-id = "new-home-r2"
+id = "house"
 title = "New Home (Round 2)"
 # The approved splat and mesh (28 Nov): the second joint fine-tune of the merged p3_fd splat
 # (MCMC relocation off, depth prior x2, normal prior x0.5; same SfM world and Gaussian count) and
@@ -42,7 +42,8 @@ collider_marks = [
 ]
 
 [[scene]]
-id = "vyas-room-r2"
+id = "room"
+collider_dir = "vyas-room-r2"  # outputs/spacegen/r2/colliders/<collider_dir>/
 title = "Hostel Room (Round 2)"
 ply = "outputs/spacegen/vyas_room_r2/exp/p3_fd/splat/scene.ply"
 cameras = "outputs/spacegen/vyas_room_r2/exp/p3_fd/splat/cameras.json"
@@ -77,4 +78,5 @@ pois = "outputs/spacegen/r2/site_assets/corridor/pois/pois.json"
 sog_device = "cpu"
 voxel_backend = "cpu"
 collider_dir = "corridor"
+detect_pois = false  # a clean scene: no POIs from the run's detections
 start_t = 108.6667  # frame 00157: down the corridor

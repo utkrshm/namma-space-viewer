@@ -244,7 +244,7 @@ test("exported keys cover the backend's pois.json", { skip: !existsSync(REAL_POI
   const real = JSON.parse(readFileSync(REAL_POIS, "utf8"));
   const bundle = bundles.find((b) => b.run === "vyas_room_r2")?.bundle;
   assert.ok(bundle, "vyas_room_r2 bundle needed");
-  const out = exportEdits(bundle, emptyEdits("vyas-room-r2"));
+  const out = exportEdits(bundle, emptyEdits("room"));
   for (const key of ["version", "pois", "rooms", "search", "manual"]) assert.ok(key in real && key in out, key);
   // Every POI field of the bundle is a field of the backend's own record.
   for (const key of Object.keys(out.pois[0])) assert.ok(key in real.pois[0], `invented field ${key}`);

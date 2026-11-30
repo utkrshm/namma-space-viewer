@@ -17,7 +17,7 @@ import { addPoi, applyEdits, emptyEdits, searchDocument } from "../src/poi/model
 import { searchPlaces } from "../src/poi/search.ts";
 import { addPoiToFile, poisApi, removePoiFromFile } from "../server/pois-api.ts";
 
-const SCENES = ["vyas-room-r2", "new-home-r2"].filter((id) => existsSync(new URL(`../build/assets/${id}/nav_bundle.json`, import.meta.url)));
+const SCENES = ["room", "house"].filter((id) => existsSync(new URL(`../build/assets/${id}/nav_bundle.json`, import.meta.url)));
 test("scene bundles are available", { skip: SCENES.length === 0 && "no build/assets/<scene>/nav_bundle.json" }, () => assert.ok(SCENES.length));
 
 const roots = [];

@@ -13,7 +13,7 @@ import { mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
-const SCENE = process.argv[2] ?? "vyas-room-r2";
+const SCENE = process.argv[2] ?? "room";
 const OUT = resolve(process.argv[3] ?? "outputs/spacegen/r2/site_ui");
 const PORT = process.env.PORT ?? "4177";
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
@@ -168,7 +168,7 @@ const mesh = await page.evaluate(() => {
 });
 console.log("Mesh checkbox:", JSON.stringify(mesh));
 check("Mesh checkbox is in the plan column", mesh.present);
-if (SCENE === "vyas-room-r2") {
+if (SCENE === "room") {
   check("no mesh in this scene: checkbox disabled with a tooltip", mesh.disabled === true && /no mesh/i.test(mesh.title ?? ""));
   await shot("6-mesh-disabled");
 } else {

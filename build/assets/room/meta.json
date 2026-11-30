@@ -1,0 +1,95 @@
+{
+ "schema_version": 1,
+ "id": "room",
+ "title": "Hostel Room (Round 2)",
+ "units": "camera heights (median phone height above the floor, about 1.5 m)",
+ "viewer_from_world": [
+  0.221219577,
+  0.071082141,
+  -0.272088475,
+  -0.032349029,
+  -0.019971704,
+  -0.341339212,
+  -0.105411499,
+  0.989403717,
+  -0.280510143,
+  0.080360327,
+  -0.207072905,
+  -0.014644443,
+  0.0,
+  0.0,
+  0.0,
+  1.0
+ ],
+ "viewer_from_world_layout": "row-major 4x4, SfM world \u2192 viewer (three.js y up)",
+ "scene_frame_source": "scene_frame.json from the reconstruction run",
+ "camera_height_world_units": 2.794834863772793,
+ "splat": {
+  "url": "scene.sog",
+  "bytes": 22144496,
+  "count": 1500000,
+  "source_ply_bytes": 396001632
+ },
+ "video": {
+  "url": "capture.mp4",
+  "bytes": 37522050,
+  "width": 714,
+  "height": 1280,
+  "fps": 29.986,
+  "duration_s": 143.833
+ },
+ "poster": "poster.jpg",
+ "poses": {
+  "url": "poses.json",
+  "count": 393
+ },
+ "start_t": 70.0,
+ "minimap": {
+  "url": "minimap.png",
+  "width": 769,
+  "height": 368,
+  "x": [
+   -3.0305,
+   2.6182
+  ],
+  "z": [
+   -1.347,
+   1.3579
+  ]
+ },
+ "bounds": {
+  "min": [
+   -2.7649,
+   -0.0249,
+   -1.1258
+  ],
+  "max": [
+   2.3516,
+   1.7284,
+   1.142
+  ]
+ },
+ "walkable": {
+  "url": "walkable.png",
+  "width": 142,
+  "height": 68,
+  "x": [
+   -3.0305,
+   2.6495
+  ],
+  "z": [
+   -1.347,
+   1.373
+  ],
+  "y": [
+   0.15,
+   1.6484
+  ],
+  "share": 0.7359
+ },
+ "nav": {
+  "url": "nav_bundle.json",
+  "bytes": 29190,
+  "version": 1
+ }
+}

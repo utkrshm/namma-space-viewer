@@ -12,7 +12,7 @@ import { test } from "node:test";
 import { isWalkable, makeGrid } from "../src/nav/kit/navkit.js";
 import { RoutePlanner, formatDuration } from "../src/nav/planner.ts";
 
-const SCENES = ["new-home-r2", "vyas-room-r2", "m-block-v4"];
+const SCENES = ["house", "room", "m-block-v4"];
 const LENGTH_TOLERANCE = 0.05;
 
 const load = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
@@ -103,8 +103,8 @@ for (const scene of SCENES) {
 }
 
 test("a destination off the floor gives a message, not a route", () => {
-  const grid = makeGrid(load("vyas-room-r2.nav_bundle.json").grid);
-  const start = load("vyas-room-r2.routes.json").queries.find((q) => q.found).from;
+  const grid = makeGrid(load("room.nav_bundle.json").grid);
+  const start = load("room.routes.json").queries.find((q) => q.found).from;
   const plan = new RoutePlanner(grid).plan(start, [1000, 1000]);
   assert.equal(plan.found, false);
   assert.match(plan.message, /not on walkable floor/);

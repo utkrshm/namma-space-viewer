@@ -85,14 +85,14 @@ class Store {
 
 test("room names persist in storage and are applied to rooms and search", { skip }, () => {
   const store = new Store();
-  let edits = emptyEdits("new-home-r2");
+  let edits = emptyEdits("house");
   edits = { ...edits, rooms: renameRoom(edits.rooms, "Room B", "Bedroom 1") };
   edits = { ...edits, rooms: renameRoom(edits.rooms, "Room A", "Dining room") };
   saveEdits(store, edits);
   assert.equal(editCount(edits), 2);
 
   // A new page load reads the same names back.
-  const back = loadEdits(store, "new-home-r2");
+  const back = loadEdits(store, "house");
   assert.deepEqual(back.rooms, { "Room B": "Bedroom 1", "Room A": "Dining room" });
   const merged = applyEdits(bundle, back);
   assert.equal(merged.rooms.find((r) => r.id === "Room B").label, "Bedroom 1");
@@ -113,7 +113,7 @@ test("room names persist in storage and are applied to rooms and search", { skip
 });
 
 test("export writes the names under the room entries and import reads them back", { skip }, () => {
-  const edits = { ...emptyEdits("new-home-r2"), rooms: { "Room C": "Living room", "Room F": "Kitchen" } };
+  const edits = { ...emptyEdits("house"), rooms: { "Room C": "Living room", "Room F": "Kitchen" } };
   const exported = exportEdits(bundle, edits);
   const entry = exported.rooms.find((r) => r.id === "Room C");
   assert.equal(entry.label, "Living room");
@@ -123,14 +123,14 @@ test("export writes the names under the room entries and import reads them back"
   assert.ok(exported.rooms.find((r) => r.id === "Room D").label === "Room D");
 
   const text = JSON.stringify(exported);
-  const again = importEdits(kitOf(), "new-home-r2", text);
+  const again = importEdits(kitOf(), "house", text);
   assert.deepEqual(again.rooms, edits.rooms);
   assert.deepEqual(exportEdits(bundle, again).rooms.map((r) => r.label), exported.rooms.map((r) => r.label));
 
   // A bare manual layer (backend `pois_manual.json`) with a room name works too.
   const room = bundle.rooms.find((r) => r.id === "Room B");
   const layer = JSON.stringify({ version: 1, rooms: [{ at: room.standing_point.xy_m, label: "Bedroom 1", aliases: [] }] });
-  assert.deepEqual(importEdits(kitOf(), "new-home-r2", layer).rooms, { "Room B": "Bedroom 1" });
+  assert.deepEqual(importEdits(kitOf(), "house", layer).rooms, { "Room B": "Bedroom 1" });
 });
 
 // ── Doorway markers ─────────────────────────────────────────────────────

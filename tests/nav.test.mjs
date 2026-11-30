@@ -41,12 +41,14 @@ test("at least one scene has a navigation bundle", { skip: scenes.length === 0 &
 });
 
 for (const id of scenes) {
+  // A scene may have no POIs on purpose (detect_pois = false, e.g. corridor): POI checks do not apply.
+  const noPois = loadKit(id).kit.pois.length === 0 && "no POIs in this scene";
   test(`${id}: bundle uses the scene's own viewer matrix`, () => {
     const { kit } = loadKit(id);
     assert.equal(kit.exactViewerSpace, true);
   });
 
-  test(`${id}: every POI standing point is on a walkable cell`, () => {
+  test(`${id}: every POI standing point is on a walkable cell`, { skip: noPois }, () => {
     const { kit } = loadKit(id);
     const withStand = kit.pois.filter((poi) => poi.standing_point);
     assert.ok(withStand.length > 0, "no POI has a standing point");
@@ -64,7 +66,7 @@ for (const id of scenes) {
     }
   });
 
-  test(`${id}: a route exists from the start pose and never crosses a blocked cell`, () => {
+  test(`${id}: a route exists from the start pose and never crosses a blocked cell`, { skip: noPois }, () => {
     const { kit, poses } = loadKit(id);
     const start = { viewer: poses[0].p };
     let found = 0;
@@ -78,7 +80,7 @@ for (const id of scenes) {
     assert.ok(found > 0, "no POI is reachable from the start pose");
   });
 
-  test(`${id}: routes between POIs stay on walkable cells, and the smoothed walk too`, () => {
+  test(`${id}: routes between POIs stay on walkable cells, and the smoothed walk too`, { skip: noPois }, () => {
     const { kit } = loadKit(id);
     const pois = kit.pois.filter((p) => p.standing_point);
     let seed = 7;
@@ -108,7 +110,7 @@ for (const id of scenes) {
     }
   });
 
-  test(`${id}: every POI is found by its own name`, () => {
+  test(`${id}: every POI is found by its own name`, { skip: noPois }, () => {
     const { kit } = loadKit(id);
     for (const poi of kit.pois) {
       const hits = kit.search(poi.label, 5);
@@ -116,7 +118,7 @@ for (const id of scenes) {
     }
   });
 
-  test(`${id}: renaming and adding a place makes them searchable and routable`, () => {
+  test(`${id}: renaming and adding a place makes them searchable and routable`, { skip: noPois }, () => {
     const { kit, options } = loadKit(id);
     const poi = kit.pois.find((p) => p.standing_point);
     const edits = emptyEdits();
