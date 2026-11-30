@@ -1,0 +1,63 @@
+# Build, test and deploy the site to Cloudflare Pages on every push.
+#
+#   push to main     -> production (gausswalk.pages.dev)
+#   push to a branch -> a preview at <branch>.gausswalk.pages.dev
+#
+# The Pages project is a Direct Upload project (it was created with `wrangler pages deploy`), so
+# Cloudflare's own Git integration cannot be switched on for it; this workflow deploys with
+# wrangler instead. Scene assets are in R2, not in the deployment: see assets.yml.
+#
+# Needs, in the repository's Settings > Secrets and variables > Actions:
+#   secret   CLOUDFLARE_API_TOKEN   an API token with Account > Cloudflare Pages > Edit
+#   variable CLOUDFLARE_ACCOUNT_ID  the Cloudflare account ID
+
+name: Deploy
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+# A newer push to the same branch replaces a deploy still in progress.
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+      # The suites that need nothing outside this repository (no pipeline outputs, no browser).
+      - name: Test
+        run: npm run test:ci
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          BRANCH: ${{ github.ref_name }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          # First line of the commit message only (passed through env, never into the script).
+          npx wrangler pages deploy dist \
+            --project-name gausswalk \
+            --branch "$BRANCH" \
+            --commit-hash "$GITHUB_SHA" \
+            --commit-message "${COMMIT_MESSAGE%%$'\n'*}"

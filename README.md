@@ -302,7 +302,26 @@ npx wrangler r2 bucket create gausswalk-scenes
 npx wrangler pages project create gausswalk --production-branch main
 ```
 
-Then, and again whenever the assets change:
+### Automatic (GitHub Actions)
+
+Every push deploys: `main` to production (`gausswalk.pages.dev`), any other branch to a preview
+at `<branch>.gausswalk.pages.dev` (`.github/workflows/deploy.yml`: `npm ci`, type-check and build,
+`npm run test:ci`, then `wrangler pages deploy`). A push to `main` that changes `build/assets/`
+also uploads the changed scenes to R2 (`.github/workflows/assets.yml`); its "Run workflow" button
+uploads every scene. Previews share production's R2 bucket, so only `main` uploads assets.
+
+Both need, under the repository's **Settings → Secrets and variables → Actions**:
+
+- secret `CLOUDFLARE_API_TOKEN`: an API token (Cloudflare dashboard → My Profile → API Tokens →
+  Create custom token) with **Account → Cloudflare Pages → Edit** and **Account → Workers R2
+  Storage → Edit**, for this account;
+- variable `CLOUDFLARE_ACCOUNT_ID`: the account ID (`npx wrangler whoami`).
+
+`npm run test:ci` runs the suites that need nothing outside this repository. `test:nav` and
+`test:scenepois` are left out: they read pipeline outputs on the build machine, and `test:nav`
+has two failing height checks on the current scenes.
+
+### By hand
 
 ```sh
 npm run assets:upload                # or: npm run assets:upload -- hostel-1
@@ -316,9 +335,9 @@ check **Pages → gausswalk → Settings → Bindings** for `SCENES`. To make th
 private, add a Cloudflare Access application on the `*.pages.dev` hostname with an email
 one-time-PIN policy.
 
-The site is then at `https://gausswalk.pages.dev`. Connecting the GitHub repo
-in Pages instead of `wrangler pages deploy` also works: use build command
-`npm run build` and output directory `dist`.
+The site is then at `https://gausswalk.pages.dev`. Cloudflare's own Git integration cannot be
+switched on for this project: it was created by direct upload (`wrangler pages deploy`), and
+Cloudflare does not convert such projects, hence the GitHub Actions workflow above.
 
 ## Notes
 
