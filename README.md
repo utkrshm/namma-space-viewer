@@ -19,6 +19,11 @@ in this site's own colours. The capture video is not shown.
   3 s after the scene is ready and comes back while the pointer is at the very top edge of the
   window (a 6 px strip) or on the header. Both side columns move down with it (`src/ui/header.ts`).
 - **Left column:** the Rooms and Walk to cards (folded to their title; click to open).
+- **Leaving the map:** if free fly carries the camera off the scanned floor (no walkable cell
+  within 1.2 m, e.g. past an open end of the corridor), the camera falls for about a second while
+  the view fades to black, then stands up in the middle of the map (the walkable cell nearest
+  the centre of the walkable floor) and the splat rebuilds around it with the opening wave
+  (`src/fall.ts`).
 - **First-visit hint:** once the first scene is ready, a pill above the bottom bar says "Click to
   look around · W A S D or arrows to move · ? all controls". It fades on the first move (or after
   15 s) and is not shown again in that browser (`src/ui/hint.ts`).

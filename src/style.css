@@ -259,6 +259,23 @@ body.header-open .topbar {
   cursor: grabbing;
 }
 
+/* Falling off the map (src/fall.ts): the view fades to black, then back as the splat rebuilds. */
+.fall-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: var(--bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 500ms var(--ease);
+}
+
+.fall-veil.shown {
+  opacity: 1;
+  transition-duration: 900ms;
+  transition-timing-function: ease-in;
+}
+
 /* The three.js overlay (labels, outlines, route) waits for the opening wave (src/meshview/intro.ts). */
 .viewport > canvas {
   transition: opacity 500ms var(--ease);

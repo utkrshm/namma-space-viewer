@@ -8,6 +8,7 @@ import { ASSET_BASE, loadIndex, loadNavBundle, loadScene, sceneUrl, type SceneMe
 import { CaptureTrack } from "./capture-track";
 import { SplatIntro } from "./meshview/intro";
 import { FlyControls } from "./controls";
+import { OutOfMapFall } from "./fall";
 import { Minimap } from "./minimap";
 import { PoiLayer } from "./poi";
 import { NavDirector } from "./nav/director";
@@ -84,6 +85,15 @@ const director = new NavDirector(viewer, controls, minimap, ui.columnCards, {
 });
 
 poi.onKitChange = (kit) => director.useKit(kit);
+// Leaving the scanned floor: the camera falls and comes back in the middle of the map (src/fall.ts).
+const fall = new OutOfMapFall({
+  viewer,
+  controls,
+  intro,
+  kit: () => poi.baseKit,
+  bounds: () => state.meta?.bounds ?? null,
+  canFall: () => controls.enabled && !player.active && !director.isWalking && !poi.flying && !intro.active,
+});
 const controlsCard = new ControlsCard(ui.controlsButton);
 const search = new SearchOverlay({
   rows: (query) => poi.searchRows(query),
@@ -237,6 +247,7 @@ async function openScene(id: string): Promise<void> {
   addHud.hide();
   controls.area = walkableBoundary = meshBoundary = null;
   intro.stop();
+  fall.cancel();
   state.track = null;
   player.setTrack(null, [], 0);
 
@@ -444,6 +455,7 @@ viewer.onFrame((deltaTime) => {
     director.update(deltaTime);
     controls.update(deltaTime);
   }
+  fall.update(deltaTime);
   if (Math.abs(camera.fov - FREE_FOV) > 0.01) {
     camera.fov += (FREE_FOV - camera.fov) * (1 - Math.exp(-FOV_RESPONSE * deltaTime));
     camera.updateProjectionMatrix();
@@ -478,6 +490,6 @@ async function start(): Promise<void> {
 }
 
 // Handle for the browser checks in tests/browser (they read the camera and call `pick`).
-(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, THREE };
+(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, fall, THREE };
 
 void start();
