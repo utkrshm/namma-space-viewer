@@ -177,11 +177,11 @@ if (meshAvailable) {
   for (const t of [0.3, 0.8, 1.5]) {
     await page.evaluate((p) => window.gausswalk.poi.meshReveal.hold(p), t / 1.5);
     await sleep(25000);
-    const r = await page.evaluate(() => ({ radius: window.gausswalk.poi.meshReveal.radius, splat: window.gausswalk.viewer.splat?.visible }));
+    const r = await page.evaluate(() => ({ radius: window.gausswalk.poi.meshReveal.radius, splat: window.gausswalk.viewer.aholo.visible }));
     console.log(`t=${t}s radius=${r.radius.toFixed(3)} splat visible=${r.splat}`);
     await shot(`7-wave-${String(t).replace(".", "p")}s`);
   }
-  check("after 1.5 s the splat is no longer drawn (only the mesh remains)", (await page.evaluate(() => window.gausswalk.viewer.splat?.visible)) === false);
+  check("after 1.5 s the splat is no longer drawn (only the mesh remains)", (await page.evaluate(() => window.gausswalk.viewer.aholo.visible)) === false);
   await page.evaluate(() => window.gausswalk.poi.meshReveal.setOn(false));
   await sleep(500);
   check("switching off starts the wave contracting", await page.evaluate(() => window.gausswalk.poi.meshReveal.wave.active));
@@ -190,7 +190,7 @@ if (meshAvailable) {
   await shot("8-wave-contracting");
   await page.evaluate(() => window.gausswalk.poi.meshReveal.hold(0));
   await sleep(20000);
-  check("fully off: splat visible again", (await page.evaluate(() => window.gausswalk.viewer.splat?.visible)) === true);
+  check("fully off: splat visible again", (await page.evaluate(() => window.gausswalk.viewer.aholo.visible)) === true);
 }
 console.log("console messages:", log.filter((l) => /error|pageerror/.test(l)).slice(0, 10));
 await browser.close();

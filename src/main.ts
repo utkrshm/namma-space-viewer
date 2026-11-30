@@ -23,7 +23,7 @@ import { Joystick } from "./ui/joystick";
 import { ControlsCard } from "./ui/keymap";
 import { Loader } from "./ui/loader";
 import { SearchOverlay } from "./ui/search";
-import { rendererFromUrl, Viewer } from "./viewer";
+import { Viewer } from "./viewer";
 import type { BundleRoom } from "./rooms/model";
 import { WalkableArea, type Boundary } from "./walkable";
 
@@ -47,8 +47,8 @@ const ui = {
   controlsButton: $<HTMLButtonElement>("controls-button"),
 };
 
-// Aholo draws the splat unless the URL says `?renderer=spark` (src/viewer.ts).
-const viewer = new Viewer(ui.viewport, rendererFromUrl());
+// Aholo draws the splat under a transparent three.js overlay (src/viewer.ts).
+const viewer = new Viewer(ui.viewport);
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const intro = new SplatIntro(viewer);
 const minimap = new Minimap(ui.minimap);

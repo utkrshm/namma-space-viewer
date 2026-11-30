@@ -116,18 +116,18 @@ Tests: `npm run test:poi`, `test:route`, `test:wave`, `test:poimenu`, `test:room
 real capture paths, keymap content, easing). Browser check of this interface (real GPU):
 `node tests/browser/gausswalk-check.mjs <scene> <out dir>`.
 
-### Splat renderer: Aholo (default) or Spark (`?renderer=spark`)
+### Splat renderer: Aholo
 
-The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT) by default;
-`http://localhost:4178/?renderer=spark#house` uses Spark instead. Aholo's canvas lies under a
+The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT); Spark was removed from the site
+(its old comparison is in `outputs/spacegen/r2/site_aholo/REPORT.md`). Aholo's canvas lies under a
 transparent three.js canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
 controls, keys, follow-path, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
 `src/viewer.ts`). Settings: Compressed layout, SH 3, high-precision packing, source textures freed
 after packing and no sorted repack (same pixels as Aholo's Quality First, 522 MiB of GPU memory
 instead of 742 on New Home). For measurements the URL can change them: `taa=1`, `pack=super|sog`,
-`sh=0..3`, `hp=0`, `repack=1`, `autofree=0`. Differences: `+` places the point on the scene mesh, not the splat (Aholo has no
-public splat ray cast). Comparison: `tests/browser/aholo-compare.mjs`, `tools/side_by_side.py`,
-`tools/photo_score.py`; results in `outputs/spacegen/r2/site_aholo/REPORT.md`.
+`sh=0..3`, `hp=0`, `repack=1`, `autofree=0`. `+` places the point on the scene mesh, not the splat (Aholo has no
+public splat ray cast). Comparing settings: `tests/browser/aholo-compare.mjs`, `tools/side_by_side.py`,
+`tools/photo_score.py`.
 
 ### Corridor (a live run)
 
@@ -204,8 +204,8 @@ pruned PLY from `results/coorg_bnb/scene_ply_parts` (with view-dependent colour)
 
 ## Stack
 
-- [Spark](https://sparkjs.dev) 2.3 (World Labs) on three.js. It uses WebGL2, which works
-  in every current browser. WebGPU is not required.
+- [Aholo](https://www.npmjs.com/package/@manycore/aholo-viewer) 1.16 draws the splat, under a
+  three.js canvas for the overlays. WebGPU is not required.
 - Splats are stored as PlayCanvas **SOG**, which keeps every spherical-harmonic band
   (view-dependent colour) at about 1/18 of the PLY size.
 - Vite + TypeScript, with no UI framework.
@@ -224,7 +224,7 @@ functions/        Cloudflare Pages Function serving R2 at /assets/*
 src/
   main.ts         page wiring: picker, loading, modes, video, HUD
   limitations/    optional limitations / future-scope panel (content.ts holds the text)
-  viewer.ts       three.js + Spark, one splat loaded at a time
+  viewer.ts       Aholo splat under a three.js overlay, one splat loaded at a time
   controls.ts     WASDQE + arrow-key turning + mouse-look fly controls (pointer lock; drag on touch)
   walkable.ts     keeps free fly inside the building's outer walls
   capture-track.ts  video time → interpolated capture camera
@@ -257,7 +257,7 @@ that flies the camera to the match ("bed", "sofa in bedroom"; synonyms and room 
 
 Manual tagging:
 
-- **Add (`+`):** click the scene where it goes (Spark's splat raycast), type a name, Enter. It is
+- **Add (`+`):** click the scene where it goes (a ray cast against the scene's mesh), type a name, Enter. It is
   saved to the scene's `pois.json` through the local server (see "Where added places are
   saved"); on a static host it stays in the browser.
 - **Rename / Move / Delete** on the card work for pipeline POIs too. They are saved as patches

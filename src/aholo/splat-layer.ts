@@ -1,16 +1,15 @@
-// Aholo (@manycore/aholo-viewer) as the splat renderer, under the three.js overlay canvas.
+// Aholo (@manycore/aholo-viewer), the splat renderer, under the three.js overlay canvas.
 //
-// Gausswalk keeps its three.js scene, camera and controls. With `?renderer=aholo` the splat is
-// drawn by Aholo into its own canvas, which sits under the three.js canvas; the three.js canvas
-// is transparent and draws only the overlays (POI labels, room outlines, the route, the mesh).
+// Gausswalk keeps its three.js scene, camera and controls. The splat is drawn by Aholo into its
+// own canvas, which sits under the three.js canvas; the three.js canvas is transparent and draws
+// only the overlays (POI labels, room outlines, the route, the mesh).
 // Every frame the three.js camera is copied into Aholo's camera, so both canvases use the same
 // pose and projection. Only public exports of the package are used.
 //
 // Frames: the splat file is in SfM world; it is placed in viewer space (three.js, y up, floor
-// y = 0, camera heights) with `viewer_from_world` (row-major 4x4, a similarity), as in Spark.
+// y = 0, camera heights) with `viewer_from_world` (row-major 4x4, a similarity).
 //
-// Depth: the overlays are drawn on top of the splat. In the Spark path every overlay except the
-// mesh is drawn without a depth test too, so labels, outlines and the route look the same. The
+// Depth: the overlays are drawn on top of the splat, without a depth test against it. The
 // mesh view hides the splat inside its wave (see `setFade`), so it is not occluded either way.
 // When a scene opens, `setIntro` does the opposite: the splat shows only inside a growing sphere
 // around the camera, with a glowing edge (src/meshview/intro.ts).
@@ -44,7 +43,7 @@ export interface AholoOptions {
   repack: boolean;
   /** Free the GPU source textures after packing (a CPU copy re-uploads them for a repack). */
   autoFree: boolean;
-  /** Clear colour (same as the Spark path). */
+  /** Clear colour (the page background). */
   background: number;
 }
 
@@ -228,6 +227,11 @@ export class AholoSplatLayer {
     this.placement = { worldFromViewer: matrix.clone().invert(), unitsPerViewerUnit: 1 / Math.abs(scale.x) };
     this.splat = splat;
     this.viewer.getScene().add(splat);
+  }
+
+  /** False while the whole splat is hidden (the mesh view covers the scene). */
+  get visible(): boolean {
+    return this.splat?.visible ?? false;
   }
 
   /** Show or hide the whole splat. */

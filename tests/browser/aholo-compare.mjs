@@ -1,16 +1,17 @@
-// Spark vs Aholo on the same scene, in real Chrome on the real GPU (ANGLE / Vulkan, headless).
+// Aholo settings compared on the same scene, in real Chrome on the real GPU (ANGLE / Vulkan,
+// headless). Spark was compared here too until it was removed from the site.
 //
 //   npm run build && npx vite preview --port 4190 &
 //   PORT=4190 node tests/browser/aholo-compare.mjs <scene-id> <out dir> [extra query, e.g. "&taa=1"]
 //
-// For each renderer (`?renderer=spark` the Spark path, `?renderer=aholo` the Aholo path, also the default page):
+// For each variant (a name with its own URL query, e.g. "free=autofree=1"; plain "aholo" is the default page):
 //   - load time: navigation to the loader's "done", and the bytes downloaded (CDP, all requests);
 //   - the same camera poses (POIs' standing points looking at the POI, and fixed floor-frame
 //     spots), same 1440 x 900 window: screenshots with the places hidden (image quality) and,
 //     at two poses, with places, a planned route and the mesh on (overlays);
 //   - frame rate with vsync and the frame limit off: still, and while the camera turns.
 // Writes <out>/<renderer>/<pose>.png and <out>/compare.json. Camera poses are set through the
-// page's test handle (window.gausswalk), so both renderers see exactly the same pose.
+// page's test handle (window.gausswalk), so every variant sees exactly the same pose.
 // Needs puppeteer-core: PUPPETEER_CORE=<path to its folder>.
 
 import { execSync } from "node:child_process";
@@ -23,12 +24,12 @@ const OUT = resolve(process.argv[3] ?? "outputs/site_aholo");
 const EXTRA = process.argv[4] ?? "";
 const PORT = process.env.PORT ?? "4190";
 // RENDERERS: comma-separated names; a name may carry its own URL query as name=query, e.g.
-// "aholo-free=renderer=aholo&autofree=1" (then EXTRA is not added).
-const RENDERERS = (process.env.RENDERERS ?? "spark,aholo").split(",");
+// "aholo-free=autofree=1" (then EXTRA is not added).
+const RENDERERS = (process.env.RENDERERS ?? "aholo").split(",");
 const queryOf = (renderer) => {
   const at = renderer.indexOf("=");
   if (at > 0) return `?${renderer.slice(at + 1)}`;
-  return renderer === "spark" ? "?renderer=spark" : `?renderer=${renderer}${EXTRA}`;
+  return EXTRA ? `?${EXTRA.replace(/^&/, "")}` : "";
 };
 const nameOf = (renderer) => (renderer.includes("=") ? renderer.slice(0, renderer.indexOf("=")) : renderer);
 const puppeteer = createRequire(import.meta.url)(process.env.PUPPETEER_CORE ?? "/home/utkarsh/r2-wt/viewer-app/node_modules/puppeteer-core");
@@ -188,7 +189,7 @@ for (const renderer of RENDERERS) {
     entry.load_ms = loadMs;
     entry.download_bytes = bytes();
     entry.splat_bytes = splatBytes();
-    entry.backend = await page.evaluate(() => window.gausswalk.viewer.aholo?.backend ?? "three.js WebGL2 (Spark)");
+    entry.backend = await page.evaluate(() => window.gausswalk.viewer.aholo.backend");
     await page.evaluate(() => {
       const c = window.gausswalk.viewer.camera;
       window.__start = { p: c.position.toArray(), q: c.quaternion.toArray() };

@@ -8,10 +8,10 @@
 // that point, r the wave radius and w the edge half-width:
 //   mesh share m = 1 - smoothstep(r - w, r + w, d);  splat opacity x (1 - m);  mesh alpha = m
 //   glow E = exp(-(d - r)^2 / (2 sigma^2)), added to the mesh colour as a thin bright edge.
-// The splat part is a per-splat opacity rule (Spark world modifier, by the splat centre).
+// The splat part is a per-splat opacity rule (an Aholo splat modifier, by the splat centre;
+// src/aholo/splat-layer.ts `setFade`).
 
 import * as THREE from "three";
-import { dyno, type SplatMesh } from "@sparkjsdev/spark";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { Viewer } from "../viewer";
 import { coveringRadius, EDGE_WIDTH_M, GLOW_SIGMA_M, Wave } from "./wave.ts";
@@ -37,9 +37,8 @@ export class MeshReveal {
   private loading: Promise<void> | null = null;
   private token = 0;
   private wanted = false;
-  private splat: SplatMesh | null = null;
-  /** The fade rule is on the Aholo splat (?renderer=aholo) instead of a Spark splat. */
-  private aholoAttached = false;
+  /** The fade rule is on the splat. */
+  private attached = false;
   private unitsPerMetre = 1;
   readonly centre = new THREE.Vector3();
   private readonly uniforms = {
@@ -48,9 +47,6 @@ export class MeshReveal {
     edge: { value: 0.3 },
     sigma: { value: 0.15 },
   };
-  private readonly splatCentre = dyno.dynoVec3(this.centre);
-  private readonly splatRadius = dyno.dynoFloat(0);
-  private readonly splatEdge = dyno.dynoFloat(0.3);
 
   constructor(private readonly viewer: Viewer) {
     this.object.name = "mesh-reveal";
@@ -156,7 +152,6 @@ export class MeshReveal {
     this.unitsPerMetre = Math.hypot(m0, m4, m8);
     this.uniforms.edge.value = EDGE_WIDTH_M * this.unitsPerMetre;
     this.uniforms.sigma.value = GLOW_SIGMA_M * this.unitsPerMetre;
-    this.splatEdge.value = this.uniforms.edge.value;
 
     // Size the wave from the camera position at the time of the switch, with the mesh and scene bounds.
     group.updateMatrixWorld(true);
@@ -219,61 +214,25 @@ gl_FragColor.a = max(revealM, clamp(revealG * 2.0, 0.0, 1.0));
     if (!wave) return;
     const radius = wave.radius;
     this.uniforms.radius.value = radius;
-    this.splatRadius.value = radius;
     this.object.visible = !wave.empty;
+    if (!this.attached) return;
 
-    // Aholo path (?renderer=aholo): the same rule as a SplatModifier (src/aholo/splat-layer.ts).
     const aholo = this.viewer.aholo;
-    if (aholo && this.aholoAttached) {
-      aholo.setVisible(!wave.covered);
-      // A covered splat is not drawn, so the rule (which repacks the splat) need not change.
-      if (!wave.covered) aholo.setFade({ centre: this.centre, radius, edge: this.splatEdge.value });
-      if (wave.empty && !this.wanted) this.restoreSplat();
-      return;
-    }
-
-    const splat = this.splat;
-    if (!splat) return;
-    // Fully covered: nothing of the splat shows, so it is not drawn at all. Fully off: no rule needed.
-    splat.visible = !wave.covered;
-    splat.updateVersion();
+    // Fully covered: nothing of the splat shows, so it is not drawn at all (and the rule, which
+    // repacks the splat, need not change). Fully off: no rule needed.
+    aholo.setVisible(!wave.covered);
+    if (!wave.covered) aholo.setFade({ centre: this.centre, radius, edge: this.uniforms.edge.value });
     if (wave.empty && !this.wanted) this.restoreSplat();
   }
 
   private attachSplat(): void {
-    if (this.viewer.aholo?.loaded) {
-      this.aholoAttached = true;
-      return;
-    }
-    const splat = this.viewer.splat;
-    if (!splat || this.splat === splat) return;
-    this.restoreSplat();
-    this.splat = splat;
-    const { Gsplat, dynoBlock, splitGsplat, combineGsplat, smoothstep, sub, mul, add, distance } = dyno;
-    const centre = this.splatCentre;
-    const radius = this.splatRadius;
-    const edge = this.splatEdge;
-    splat.worldModifier = dynoBlock({ gsplat: Gsplat }, { gsplat: Gsplat }, ({ gsplat }) => {
-      if (!gsplat) throw new Error("No gsplat input");
-      const parts = splitGsplat(gsplat).outputs;
-      const d = distance(parts.center, centre);
-      // splat opacity x (1 - m) = x smoothstep(r - w, r + w, d)
-      const keep = smoothstep(sub(radius, edge), add(radius, edge), d);
-      return { gsplat: combineGsplat({ gsplat, opacity: mul(parts.opacity, keep) }) };
-    });
-    splat.updateGenerator();
+    if (this.viewer.aholo.loaded) this.attached = true;
   }
 
   private restoreSplat(): void {
-    if (this.aholoAttached) {
-      this.aholoAttached = false;
-      this.viewer.aholo?.setFade(null);
-      this.viewer.aholo?.setVisible(true);
-    }
-    if (!this.splat) return;
-    this.splat.visible = true;
-    this.splat.worldModifier = undefined;
-    this.splat.updateGenerator();
-    this.splat = null;
+    if (!this.attached) return;
+    this.attached = false;
+    this.viewer.aholo.setFade(null);
+    this.viewer.aholo.setVisible(true);
   }
 }

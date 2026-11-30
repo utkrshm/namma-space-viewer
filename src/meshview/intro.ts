@@ -3,8 +3,7 @@
 // It is the mesh view's wave (wave.ts) run the other way: inside the sphere the splat is shown,
 // outside it is not drawn yet.
 //
-// Space: viewer space (three.js, y up, lengths in camera heights). Aholo renderer only; with
-// `?renderer=spark` the splat simply appears.
+// Space: viewer space (three.js, y up, lengths in camera heights).
 
 import * as THREE from "three";
 import type { Viewer } from "../viewer";
@@ -31,8 +30,7 @@ export class SplatIntro {
 
   /** Hide the splat and start the wave at `centre` (the camera); `bounds` size it. */
   start(centre: THREE.Vector3, bounds: { min: number[]; max: number[] }): void {
-    const aholo = this.viewer.aholo;
-    if (!aholo?.loaded) return;
+    if (!this.viewer.aholo.loaded) return;
     this.centre.copy(centre);
     this.maxRadius = coveringRadius(centre.toArray(), bounds.min, bounds.max, 2 * EDGE);
     this.time = 0;
@@ -53,7 +51,7 @@ export class SplatIntro {
     if (!this.running) return;
     this.running = false;
     this.overlay(false);
-    this.viewer.aholo?.setIntro(null);
+    this.viewer.aholo.setIntro(null);
   }
 
   /** Labels, outlines and the route wait until the splat is there (CSS fades them back in). */
@@ -76,6 +74,6 @@ export class SplatIntro {
   }
 
   private apply(progress: number): void {
-    this.viewer.aholo?.setIntro({ centre: this.centre, radius: progress * this.maxRadius, edge: EDGE, sigma: SIGMA, glow: GLOW });
+    this.viewer.aholo.setIntro({ centre: this.centre, radius: progress * this.maxRadius, edge: EDGE, sigma: SIGMA, glow: GLOW });
   }
 }
