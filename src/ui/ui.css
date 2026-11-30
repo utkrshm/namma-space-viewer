@@ -389,22 +389,13 @@
   color: var(--text);
   font-size: 13px;
   font-weight: 500;
-  transition:
-    border-color 180ms var(--ease),
-    transform 180ms var(--ease),
-    box-shadow 180ms var(--ease);
+  transition: border-color 160ms var(--ease);
 }
 
-/* Only a border, which lifts on hover. */
+/* Only a border, which brightens on hover (no lift: it is a working control, not decoration). */
 .controls-button:hover,
 .controls-button[aria-expanded="true"] {
   border-color: rgba(255, 255, 255, 0.34);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
-}
-
-.controls-button:active {
-  transform: translateY(0);
 }
 
 .controls-button kbd {
