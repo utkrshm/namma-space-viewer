@@ -63,7 +63,7 @@ const hint = new FirstHint();
 const header = new HeaderReveal(ui.topbar, $("header-hotzone"), () => !ui.sceneList.hidden);
 
 // Free fly is bounded by the scene's mesh when it has one, else by the building outline.
-let walkableBoundary: Boundary | null = null;
+let walkableBoundary: WalkableArea | null = null;
 let meshBoundary: Boundary | null = null;
 const poi = new PoiLayer({
   viewport: ui.viewport,
@@ -92,7 +92,9 @@ const fall = new OutOfMapFall({
   intro,
   kit: () => poi.baseKit,
   bounds: () => state.meta?.bounds ?? null,
-  canFall: () => controls.enabled && !player.active && !director.isWalking && !poi.flying && !intro.active,
+  outline: () => walkableBoundary,
+  // Not while the path, a walk or a fly-to moves the camera (a paused path the user left counts as free fly).
+  canFall: () => controls.enabled && !(player.active && player.isAttached) && !director.isWalking && !poi.flying && !intro.active,
 });
 const controlsCard = new ControlsCard(ui.controlsButton);
 const search = new SearchOverlay({
@@ -296,10 +298,14 @@ async function openScene(id: string): Promise<void> {
     else loader.progress(null);
   });
   if (token !== state.loadToken) return;
-  // The splat appears from the camera outwards while the loading screen fades.
-  intro.start(viewer.camera.position, meta.bounds, poi.baseKit?.viewerUnitsPerMetre);
-  loader.done();
+  // The splat stays hidden while the loading screen fades; once the page is fully shown, it
+  // appears from the camera outwards.
+  intro.start(viewer.camera.position, meta.bounds, poi.baseKit?.viewerUnitsPerMetre, { wait: true });
   header.sceneReady();
+  await loader.done();
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  if (token !== state.loadToken) return;
+  intro.release();
   hint.show();
 }
 

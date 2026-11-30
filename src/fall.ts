@@ -3,8 +3,9 @@
 // comes back standing in the middle of the map while the splat rebuilds around it with the
 // opening wave (src/meshview/intro.ts). After captures.studio.
 //
-// "Off the map": no walkable grid cell within OUT_M of the camera's floor point (the nav kit's
-// grid), or, for a scene without a kit, outside the splat's bounds in x and z.
+// "Off the map": outside the building outline (walkable.png, inside the outer walls), or no
+// walkable grid cell within OUT_M of the camera's floor point (the nav kit's grid), or, for a
+// scene with neither, outside the splat's bounds in x and z.
 // Space: viewer space (three.js, y up, lengths in camera heights; the kit gives units per metre).
 
 import * as THREE from "three";
@@ -31,6 +32,8 @@ export interface FallHost {
   intro: SplatIntro;
   /** The scene's nav kit (walkable grid), or null. */
   kit(): NavKit | null;
+  /** The building outline (inside the outer walls), or null when the scene has none. */
+  outline(): { contains(x: number, z: number): boolean } | null;
   /** The splat's viewer-space bounds, or null before a scene is loaded. */
   bounds(): { min: number[]; max: number[] } | null;
   /** False while something else moves the camera (the path, a walk, a fly-to, the wave). */
@@ -42,7 +45,7 @@ export class OutOfMapFall {
   private outside = 0;
   private falling: { time: number; speed: number; eye: number; pitch: number } | null = null;
 
-  constructor(private readonly host: FallHost) {
+  constructor(readonly host: FallHost) {
     this.veil.className = "fall-veil";
     this.veil.setAttribute("aria-hidden", "true");
     host.viewer.canvas.after(this.veil);
@@ -117,6 +120,8 @@ export class OutOfMapFall {
   }
 
   private offMap(position: THREE.Vector3): boolean {
+    const outline = this.host.outline();
+    if (outline && !outline.contains(position.x, position.z)) return true;
     const kit = this.host.kit();
     if (kit) return !kit.nearestWalkable(kit.floorFromViewerPoint([position.x, position.y, position.z]), OUT_M);
     const bounds = this.host.bounds();

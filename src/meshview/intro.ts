@@ -11,7 +11,7 @@ import type { Viewer } from "../viewer";
 import { coveringRadius, EDGE_WIDTH_M, GLOW_SIGMA_M } from "./wave.ts";
 
 /** Seconds for the sphere to cover the scene. */
-const DURATION_S = 2.2;
+const DURATION_S = 3.2;
 /** Viewer units per metre when the scene's kit is not loaded yet (one camera height is about 1.5 m). */
 const DEFAULT_UNITS_PER_METRE = 1 / 1.5;
 /** The mesh transition's glow colour (src/meshview/reveal.ts). */
@@ -24,6 +24,8 @@ export class SplatIntro {
   private sigma = GLOW_SIGMA_M * DEFAULT_UNITS_PER_METRE;
   private time = 0;
   private running = false;
+  /** Started but held at radius 0 until `release` (the loading screen is still fading). */
+  waiting = false;
 
   constructor(private readonly viewer: Viewer) {}
 
@@ -32,7 +34,7 @@ export class SplatIntro {
   }
 
   /** Hide the splat and start the wave at `centre` (the camera); `bounds` size it. */
-  start(centre: THREE.Vector3, bounds: { min: number[]; max: number[] }, unitsPerMetre = DEFAULT_UNITS_PER_METRE): void {
+  start(centre: THREE.Vector3, bounds: { min: number[]; max: number[] }, unitsPerMetre = DEFAULT_UNITS_PER_METRE, options: { wait?: boolean } = {}): void {
     if (!this.viewer.aholo.loaded) return;
     this.centre.copy(centre);
     this.edge = EDGE_WIDTH_M * unitsPerMetre;
@@ -40,8 +42,14 @@ export class SplatIntro {
     this.maxRadius = coveringRadius(centre.toArray(), bounds.min, bounds.max, this.edge + 3 * this.sigma);
     this.time = 0;
     this.running = true;
+    this.waiting = options.wait ?? false;
     this.overlay(true);
     this.apply(0);
+  }
+
+  /** Let a wave started with `wait` grow. */
+  release(): void {
+    this.waiting = false;
   }
 
   /** Hold the wave at a progress in 0..1 (for the browser checks). */
@@ -66,7 +74,7 @@ export class SplatIntro {
 
   /** Once per frame, `deltaTime` in seconds. */
   update(deltaTime: number): void {
-    if (!this.running) return;
+    if (!this.running || this.waiting) return;
     // A long frame (the first after loading, a busy GPU) must not skip the wave.
     this.time += Math.min(deltaTime, 1 / 10);
     const t = Math.min(1, this.time / DURATION_S);

@@ -58,11 +58,15 @@ export class Loader {
     this.ui.status.textContent = text ?? (share === null ? "Preparing scene…" : `${(share * 100).toFixed(1)} %`);
   }
 
-  done(): void {
+  /** Fade the loading screen out; resolves when it is gone (700 ms, ui.css). */
+  done(): Promise<void> {
     this.root.classList.add("done");
-    window.setTimeout(() => {
-      if (this.root.classList.contains("done")) cancelAnimationFrame(this.frame);
-    }, 700);
+    return new Promise((resolve) =>
+      window.setTimeout(() => {
+        if (this.root.classList.contains("done")) cancelAnimationFrame(this.frame);
+        resolve();
+      }, 700),
+    );
   }
 
   private start(): void {
