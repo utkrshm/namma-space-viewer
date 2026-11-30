@@ -178,7 +178,7 @@ async function openScene(id: string): Promise<void> {
   // Fetch only the video header until the splat has loaded, so the two downloads do not
   // compete for bandwidth.
   ui.video.preload = "metadata";
-  ui.video.src = sceneUrl(meta.id, meta.video.url);
+  // The capture video is not shown on the site; the card stays hidden and no video is loaded.
   ui.video.currentTime = meta.start_t;
   state.frameTime = meta.start_t;
   ui.scrub.max = String(meta.video.duration_s);
