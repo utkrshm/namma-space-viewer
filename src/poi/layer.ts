@@ -110,6 +110,8 @@ export class PoiLayer {
   private selected: string | null = null;
   private mode: PoiMode = "browse";
   private press: { x: number; y: number } | null = null;
+  /** The last click on the view opened a label's menu or closed it (so it is not a mouse-look click). */
+  private clickUsed = false;
   private visible = true;
   /** A POI placed with + that waits for its name: floor point and picture. */
   private pending: { floor: [number, number, number]; thumbnail: string | null } | null = null;
@@ -140,7 +142,11 @@ export class PoiLayer {
     });
 
     const canvas = host.viewer.canvas;
-    canvas.addEventListener("pointerdown", (event) => (this.press = { x: event.clientX, y: event.clientY }));
+    canvas.addEventListener("pointerdown", (event) => {
+      this.press = { x: event.clientX, y: event.clientY };
+      // The document listener below closes an open menu after this; that click is used up.
+      this.clickUsed = this.menu.isOpen;
+    });
     canvas.addEventListener("pointerup", (event) => void this.onCanvasClick(event));
     window.addEventListener("keydown", (event) => {
       if (event.code === "Escape" && this.mode !== "browse") this.cancelPlacing();
@@ -150,6 +156,13 @@ export class PoiLayer {
     document.addEventListener("pointerdown", (event) => {
       if (this.menu.isOpen && !this.menu.root.contains(event.target as Node)) this.menu.close(false);
     });
+  }
+
+  /** True when the last click on the view went to a label or its menu; reading it clears it. */
+  takeClick(): boolean {
+    const used = this.clickUsed;
+    this.clickUsed = false;
+    return used;
   }
 
   /** Number of POI labels in the 3D view (for the browser checks). */
@@ -408,7 +421,12 @@ export class PoiLayer {
       pois: this.kit.pois,
       camera: viewer.camera,
       domElement: viewer.canvas,
-      onClick: (poi) => this.mode === "browse" && this.visible && this.openMenu(poi.id),
+      onClick: (poi) => {
+        if (this.mode !== "browse" || !this.visible) return;
+        this.clickUsed = true;
+        if (document.pointerLockElement) document.exitPointerLock();
+        this.openMenu(poi.id);
+      },
       anchor: "centre",
       makeLabelTexture: (text, selected, poi) => labelTexture(text, selected, poi),
     });

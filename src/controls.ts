@@ -4,20 +4,18 @@
 //   - Drag (mouse, touch or pen) to look around: the view turns the way the pointer moves
 //     (drag right = look right, drag down = look down). A drag across the full height of the
 //     view turns the camera by one full turn (2π · pixels / view height), as camera-controls does.
-//     No pointer lock: the cursor stays visible.
+//   - Click (a press that does not drag) to look with the mouse: the pointer is locked and every
+//     mouse move turns the view, no button held. Click again to get the pointer back. A click
+//     that something else uses (a label, the + mode, closing a menu) does not start it.
 //   - W / S move forward / back, A / D sideways, Q / E straight up / down; Shift moves 2.5×
 //     faster. Unlike captures.studio, forward / back stay level whatever the view's pitch (the
 //     user's request): only Q / E change the height, so looking down and pressing W does not
 //     dive into the floor or furniture. The wheel steps level too.
-//     ↑ / ↓ also move forward / back, as in captures.studio's walk mode.
+//     The arrow keys move like W A S D: ↑ / ↓ forward / back, ← / → sideways.
 //   - The mouse wheel steps a fixed distance forward / back per wheel event, whatever its size.
 //   - Every move and turn eases in and out: the camera follows its goal with a critically damped
 //     spring (smooth time 0.1 s, 0.05 s while dragging), so it settles about 0.2 s after input stops.
 //   - The on-screen joystick (src/ui/joystick.ts) gives forward / sideways input like W A S D.
-//
-// Kept from our own viewer (the user's request): the left / right arrow keys turn the camera
-// (90° per second). While the capture path plays, the path player takes them instead
-// (previous / next stop, as captures.studio does during playback), see `arrowsTaken`.
 //
 // Units: viewer space (y up). Speeds are in camera heights per second (one camera height is
 // about 1.5 m). Collision: every step of the goal and of the camera is passed through `area`.
@@ -29,7 +27,8 @@ import type { Boundary } from "./walkable";
 const MOVE_SPEED = 1.3;
 const FAST_MULTIPLIER = 2.5;
 const DRAG_TURN = 2 * Math.PI; // radians per view height of drag
-const KEY_TURN_SPEED = THREE.MathUtils.degToRad(90); // radians per second while an arrow is held
+/** Radians per view height of mouse movement while the pointer is locked (gentler than a drag). */
+const LOOK_TURN = Math.PI;
 const WHEEL_STEP = 0.06; // camera heights per wheel event
 const SMOOTH_TIME = 0.1;
 const DRAG_SMOOTH_TIME = 0.05;
@@ -44,14 +43,10 @@ const MOVE_KEYS: Record<string, [number, number, number]> = {
   ArrowDown: [0, 0, -1],
   KeyA: [-1, 0, 0],
   KeyD: [1, 0, 0],
+  ArrowLeft: [-1, 0, 0],
+  ArrowRight: [1, 0, 0],
   KeyQ: [0, 1, 0],
   KeyE: [0, -1, 0],
-};
-
-// Turn right per key, scaled by KEY_TURN_SPEED.
-const TURN_KEYS: Record<string, number> = {
-  ArrowLeft: -1,
-  ArrowRight: 1,
 };
 
 export class FlyControls {
@@ -61,10 +56,10 @@ export class FlyControls {
   onInput: () => void = () => {};
   /** Keeps free fly out of walls (mesh) or inside the building (outline); null = unconstrained. */
   area: Boundary | null = null;
-  /** When it returns true the left / right arrows are left to someone else (the path player). */
-  arrowsTaken: () => boolean = () => false;
   /** When it returns true a press on the view does not turn the camera (an edit mode wants clicks). */
   blockDrag: () => boolean = () => false;
+  /** Asked just after a click on the view: true when the click was used (a label, closing a menu). */
+  clickTaken: () => boolean = () => false;
 
   private yaw = 0;
   private pitch = 0;
@@ -89,6 +84,20 @@ export class FlyControls {
     window.addEventListener("keydown", this.keyDown);
     window.addEventListener("keyup", this.keyUp);
     window.addEventListener("blur", () => this.held.clear());
+    document.addEventListener("mousemove", this.lookMove);
+    document.addEventListener("pointerlockchange", () => document.body.classList.toggle("looking", this.looking));
+  }
+
+  /** True while the pointer is locked and the mouse turns the view. */
+  get looking(): boolean {
+    return document.pointerLockElement === this.element;
+  }
+
+  /** Lock the pointer so the mouse turns the view, or give it back. */
+  setLooking(on: boolean): void {
+    if (on === this.looking) return;
+    if (on) void Promise.resolve(this.element.requestPointerLock()).catch(() => {});
+    else document.exitPointerLock();
   }
 
   /**
@@ -124,15 +133,6 @@ export class FlyControls {
 
   update(deltaTime: number): void {
     if (!this.enabled || deltaTime <= 0) return;
-
-    // Arrow keys turn (our own mechanic), unless the path player has them.
-    let turn = 0;
-    for (const code of this.held) if (code in TURN_KEYS && !this.arrowsTaken()) turn += TURN_KEYS[code];
-    if (turn !== 0) {
-      this.goalYaw -= turn * KEY_TURN_SPEED * deltaTime;
-      // Key turns are applied directly (no lag), as in our viewer before.
-      this.yaw = this.goalYaw;
-    }
 
     // Moving: the goal moves at a constant speed; the camera eases toward it.
     const input = new THREE.Vector3(this.stick.right, 0, this.stick.forward);
@@ -181,9 +181,7 @@ export class FlyControls {
   private readonly keyDown = (event: KeyboardEvent): void => {
     if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return;
     this.fast = event.shiftKey;
-    const arrowTaken = (event.code === "ArrowLeft" || event.code === "ArrowRight") && this.arrowsTaken();
-    if (!(event.code in MOVE_KEYS) && !(event.code in TURN_KEYS)) return;
-    if (arrowTaken) return;
+    if (!(event.code in MOVE_KEYS)) return;
 
     event.preventDefault();
     if (!this.held.has(event.code)) this.onInput();
@@ -232,8 +230,27 @@ export class FlyControls {
 
   private readonly pointerUp = (event: PointerEvent): void => {
     if (!this.dragging || event.pointerId !== this.dragging.id) return;
+    const click = !this.dragging.started && event.pointerType === "mouse";
     this.dragging = null;
     this.element.classList.remove("dragging");
+    // Decide after the other click handlers on the view (labels, the + mode) have run.
+    if (click) window.setTimeout(() => this.toggleLooking(), 0);
+  };
+
+  private toggleLooking(): void {
+    if (this.looking) this.setLooking(false);
+    else if (!this.clickTaken() && !this.blockDrag()) this.setLooking(true);
+  }
+
+  /** Mouse movement while the pointer is locked: turn the view, no button needed. */
+  private readonly lookMove = (event: MouseEvent): void => {
+    if (!this.looking || (event.movementX === 0 && event.movementY === 0)) return;
+    this.onInput();
+    if (!this.enabled) return;
+    if (!this.isDragging && Math.abs(this.velocity.yaw.v) + Math.abs(this.velocity.pitch.v) < 1e-4) this.syncGoalToCamera();
+    const height = Math.max(this.element.clientHeight, 1);
+    this.goalYaw -= (LOOK_TURN * event.movementX) / height;
+    this.goalPitch = THREE.MathUtils.clamp(this.goalPitch - (LOOK_TURN * event.movementY) / height, -MAX_PITCH, MAX_PITCH);
   };
 
   private readonly wheel = (event: WheelEvent): void => {

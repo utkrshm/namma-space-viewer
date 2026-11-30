@@ -339,8 +339,8 @@ controls.onInput = () => {
     controls.syncFromCamera();
   }
 };
-// While the path plays, ← / → go to the previous / next stop (captures.studio); otherwise they turn.
-controls.arrowsTaken = () => player.active && player.playing;
+// A click on a label, or one that closes the label menu, does not start mouse look.
+controls.clickTaken = () => poi.takeClick();
 player.onChange = () => pathBar.update();
 
 minimap.onTeleport = (x, z) => {
@@ -356,6 +356,7 @@ minimap.onTeleport = (x, z) => {
 // ── Adding a place (+) ─────────────────────────────────────────────────
 
 function startAdd(): void {
+  controls.setLooking(false);
   search.close();
   controlsCard.toggle(false);
   poi.startAdd();
@@ -402,11 +403,13 @@ window.addEventListener("keydown", (event) => {
 
   if (event.key === "?") {
     event.preventDefault();
+    controls.setLooking(false);
     controlsCard.toggle();
   } else if (search.isOpen || controlsCard.isOpen) {
     return;
   } else if (event.code === "KeyF") {
     event.preventDefault();
+    controls.setLooking(false);
     search.show();
   } else if (event.key === "+" || event.code === "NumpadAdd") {
     event.preventDefault();
@@ -418,10 +421,6 @@ window.addEventListener("keydown", (event) => {
   } else if (event.code === "Space") {
     event.preventDefault();
     playPause();
-  } else if ((event.code === "ArrowLeft" || event.code === "ArrowRight") && player.active && player.playing) {
-    event.preventDefault();
-    if (event.code === "ArrowLeft") player.previous();
-    else player.next();
   }
 });
 

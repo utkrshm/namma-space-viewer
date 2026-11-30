@@ -59,17 +59,17 @@ in this site's own colours. The capture video is not shown.
 
 | Keys | Free roam | While the path plays |
 |---|---|---|
+| Click | mouse look: the pointer is locked and moving the mouse turns the view; click again to get the pointer back (a click on a label opens its menu instead) | pauses the path, then looks around |
 | Drag | look around: drag right = look right, down = look down; a drag over the full view height turns 360° | pauses the path, then looks around |
 | `W` / `↑`, `S` / `↓` | move forward / back, level (the view's pitch is ignored; only `Q` / `E` change the height) | pauses the path, then moves |
-| `A` / `D` | move left / right | same |
+| `A` / `←`, `D` / `→` | move left / right | same |
 | `Q` / `E` | move up / down | same |
 | `Shift` | 2.5× faster | same |
 | Wheel | a fixed small level step forward / back per wheel event | same |
-| `←` / `→` | **turn** left / right at 90°/s (our viewer's turning) | **previous / next stop** with an eased camera move (captures.studio's previous / next view) |
 | `C` / `Space` | follow the capture path / play | leave the path / pause |
 | `F` / `+` / `P` / `?` / `Esc` | search / add a place / show-hide places / controls / close | same |
 
-`↑` / `↓` move like `W` / `S`, as in captures.studio's walk mode. `C` (capture path) was a free
+The arrow keys move like `W` `A` `S` `D` (they no longer turn the view). `C` (capture path) was a free
 key on both sites; `F` is the search. Moves and turns ease in and out with a critically damped spring (0.1 s, 0.05 s
 while dragging), as camera-controls does on captures.studio. Free fly stops at the scene's mesh
 walls (or inside the building outline when a scene has no mesh); see "Rooms, doorways and wall

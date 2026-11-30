@@ -17,14 +17,15 @@ export const KEYMAP: KeyGroup[] = [
   {
     title: "Movement",
     rows: [
+      { keys: ["Click"], action: "Look around with the mouse", note: "Click again to get the pointer back" },
       { keys: ["Drag"], action: "Look around", note: "Drag right to look right, down to look down" },
       { keys: ["W", "↑"], action: "Move forward", note: "Level: only Q / E change the height" },
       { keys: ["S", "↓"], action: "Move back" },
-      { keys: ["A", "D"], action: "Move left / right" },
+      { keys: ["A", "←"], action: "Move left" },
+      { keys: ["D", "→"], action: "Move right" },
       { keys: ["Q", "E"], action: "Move up / down" },
       { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
       { keys: ["Wheel"], action: "Step forward / back" },
-      { keys: ["←", "→"], action: "Turn left / right", note: "While the path plays: previous / next stop" },
       { keys: ["Joystick"], action: "Move by dragging the wheel", note: "Bottom right, above the bar" },
     ],
   },
@@ -33,7 +34,6 @@ export const KEYMAP: KeyGroup[] = [
     rows: [
       { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
       { keys: ["Space"], action: "Play / pause the path" },
-      { keys: ["←", "→"], action: "Previous / next stop", note: "While the path plays" },
       { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; Space goes back to the path" },
     ],
   },
