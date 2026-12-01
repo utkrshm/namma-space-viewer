@@ -574,9 +574,10 @@ body:not(.loading) .joystick {
   font-size: 11.5px;
 }
 
-/* The space bar: a wider cap. */
-.controls-group kbd.wide {
-  min-width: 4.2em;
+/* The space bar: a cap the size of the others, its ␣ stretched sideways to read as a bar. */
+.controls-group kbd.wide span {
+  display: inline-block;
+  transform: translateY(-0.2em) scaleX(2.4);
 }
 
 .chip {
