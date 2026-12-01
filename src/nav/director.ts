@@ -28,6 +28,7 @@ import { RoutePanel, isPoi } from "./route-panel";
 import { searchPlaces } from "../poi/search";
 import { ClearPlanner, clearPlannerFor, meshClearanceOfKit } from "./clear-planner";
 import { RouteView } from "./route-view";
+import type { MeshCollider } from "../rooms/collision.ts";
 import { ROUTE_COLOUR } from "./route-colour";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
 import { RELAXED, VIEW_RULES, ViewGoal, type ViewTarget } from "./view-goal.ts";
@@ -155,12 +156,14 @@ export class NavDirector {
 
   /**
    * The scene's mesh (viewer-space triangles, 9 numbers each) arrived or went: routes then keep
-   * the body's clearance from it. Null plans on spacegen's grid alone.
+   * the body's clearance from it. Null plans on spacegen's grid alone. The collider built from it
+   * keeps the route ribbon's edges off walls and furniture.
    */
-  setMesh(triangles: Float32Array | null): void {
+  setMesh(triangles: Float32Array | null, collider: MeshCollider | null = null): void {
     this.meshTriangles = triangles;
     this.meshClear = null;
     this.routeView.setOccluder(triangles);
+    this.routeView.setCollider(collider);
     if (this.kit) this.planner = this.makePlanner(this.kit);
   }
 

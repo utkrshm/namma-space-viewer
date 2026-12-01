@@ -167,7 +167,7 @@ body:not(.loading) .joystick {
   height: 3px !important;
   width: 12px !important;
   border-radius: 2px;
-  background: var(--route, #ff9e66);
+  background: var(--route, #f08a4c);
 }
 
 /* The column scrolls as a whole; its cards keep their own height (the plan never shrinks). */
@@ -383,14 +383,14 @@ body:not(.loading) .joystick {
 }
 
 .plan-menu-walk {
-  background: var(--route, #ff9e66);
+  background: var(--route, #f08a4c);
   color: #07080a;
   font-weight: 600;
 }
 
 .plan-menu-walk:hover,
 .plan-menu-walk.active {
-  background: var(--route, #ff9e66);
+  background: var(--route, #f08a4c);
   filter: brightness(1.08);
 }
 

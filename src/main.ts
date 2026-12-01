@@ -27,6 +27,7 @@ import { PlanMenu } from "./ui/plan-menu";
 import { SearchOverlay } from "./ui/search";
 import { Viewer } from "./viewer";
 import type { BundleRoom } from "./rooms/model";
+import { MeshCollider } from "./rooms/collision";
 import { WalkableArea, type Boundary } from "./walkable";
 
 // Scene opened when the URL has no #<scene-id>.
@@ -83,7 +84,7 @@ const poi = new PoiLayer({
   setBoundary: (boundary) => {
     meshBoundary = boundary;
     const mesh = boundary as { triangles?: Float32Array; allTriangles?: Float32Array } | null;
-    director.setMesh(mesh?.triangles ?? null);
+    director.setMesh(mesh?.triangles ?? null, boundary instanceof MeshCollider ? boundary : null);
     poi.setOccluder(mesh?.allTriangles ?? mesh?.triangles ?? null);
     viewer.setPickTriangles(mesh?.allTriangles ?? mesh?.triangles ?? null);
     controls.area = meshBoundary ?? walkableBoundary;

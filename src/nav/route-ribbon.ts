@@ -2,12 +2,17 @@
 // chevrons that travel along it towards the destination. The part already walked turns grey and
 // loses its arrows.
 //
-// The ribbon is one strip mesh. Each vertex carries how far along the route it is (`aS`, metres)
-// and which side it is on (`aV`, -1 to 1); the fragment shader draws the edges, the walked part
-// and the moving arrows from those, so walking along only changes a uniform.
+// The ribbon is one strip mesh. Each vertex carries how far along the route it is (`aS`, metres),
+// which side it is on (`aV`, -1 to 1) and the ribbon's half-width there (`aHalf`, metres); the
+// fragment shader draws the edges, the walked part and the moving arrows from those, so walking
+// along only changes a uniform.
+//
+// Collision aware: given the scene's clearance (`RouteRibbonOptions.clearance`), each edge stops
+// `edgeGapM` short of the nearest wall or piece of furniture instead of running into it, so the
+// ribbon narrows (on that side only) where the way is tight.
 
 import * as THREE from "three";
-import { reducedMotion } from "../motion";
+import { reducedMotion } from "../motion.ts";
 import type { NavKit } from "./kit/navkit.js";
 
 export interface RouteRibbonOptions {
@@ -16,6 +21,13 @@ export interface RouteRibbonOptions {
   color: number;
   walkedColor: number;
   arrowColor: number;
+  /**
+   * Distance (metres) from the floor point (x, y) in the floor frame to the nearest wall or piece
+   * of furniture; Infinity when none is near. Without it the ribbon keeps its full width.
+   */
+  clearance?: (x: number, y: number) => number;
+  /** Gap each edge keeps from walls and furniture, metres. */
+  edgeGapM?: number;
 }
 
 export interface RouteRibbon {
@@ -35,16 +47,23 @@ const ARROW_SPEED_M_S = 0.6;
 const LIFT = 0.01;
 /** At sharp corners the ribbon edge is pushed out at most this many half-widths. */
 const MITER_LIMIT = 2;
+/** The route is resampled at this spacing, metres, so the width can follow walls closely. */
+const SAMPLE_M = 0.1;
+/** Narrowest a side of the ribbon gets next to a wall, metres, so the route never vanishes. */
+const MIN_SIDE_M = 0.04;
 const RENDER_ORDER = 900;
 
 const vertexShader = /* glsl */ `
   attribute float aS;
   attribute float aV;
+  attribute float aHalf;
   varying float vS;
   varying float vV;
+  varying float vHalf;
   void main() {
     vS = aS;
     vV = aV;
+    vHalf = aHalf;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
@@ -57,9 +76,9 @@ const fragmentShader = /* glsl */ `
   uniform float uLength;
   uniform float uOffset;
   uniform float uSpacing;
-  uniform float uHalfWidth;
   varying float vS;
   varying float vV;
+  varying float vHalf;
 
   // 1 inside [a, b] along x, with edges softened over 'soft'.
   float band(float x, float a, float b, float soft) {
@@ -81,7 +100,7 @@ const fragmentShader = /* glsl */ `
 
     // Chevrons pointing along the route: the tip is on the centre line and the wings trail
     // behind it, so at the same 'd' the sides sit further back than the middle.
-    float d = vS + side * uHalfWidth * 0.7 - uOffset;
+    float d = vS + side * vHalf * 0.7 - uOffset;
     float f = fract(d / uSpacing) * uSpacing; // metres behind the front of the current arrow
     float aa = max(fwidth(d), 0.004);
     float stroke = band(f, 0.0, 0.09, aa);
@@ -103,22 +122,32 @@ const fragmentShader = /* glsl */ `
 /** Build the ribbon for a route polyline in the floor frame (metres). */
 export function createRouteRibbon(kit: NavKit, polyline: readonly (readonly number[])[], options: RouteRibbonOptions): RouteRibbon {
   const half = options.widthM / 2;
+  const gap = options.edgeGapM ?? 0;
+  const points = resample(polyline, SAMPLE_M);
   const positions: number[] = [];
   const along: number[] = [];
   const across: number[] = [];
+  const halves: number[] = [];
   const indices: number[] = [];
 
   let s = 0;
-  for (let i = 0; i < polyline.length; i++) {
-    if (i > 0) s += Math.hypot(polyline[i][0] - polyline[i - 1][0], polyline[i][1] - polyline[i - 1][1]);
-    const [nx, ny, stretch] = edgeNormal(polyline, i);
-    for (const sideSign of [1, -1]) {
-      const reach = half * stretch * sideSign;
-      const p = kit.floorToViewer([polyline[i][0] + nx * reach, polyline[i][1] + ny * reach, 0]);
+  for (let i = 0; i < points.length; i++) {
+    if (i > 0) s += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    const [nx, ny, stretch] = edgeNormal(points, i);
+    const reaches = [1, -1].map((sideSign) => {
+      const wanted = half * stretch;
+      if (!options.clearance) return wanted;
+      return Math.max(Math.min(wanted, MIN_SIDE_M), freeReach(points[i], [nx * sideSign, ny * sideSign], wanted, gap, options.clearance));
+    });
+    const mean = (reaches[0] + reaches[1]) / 2;
+    reaches.forEach((reach, k) => {
+      const sideSign = k === 0 ? 1 : -1;
+      const p = kit.floorToViewer([points[i][0] + nx * reach * sideSign, points[i][1] + ny * reach * sideSign, 0]);
       positions.push(p[0], p[1] + LIFT, p[2]);
       along.push(s);
       across.push(sideSign);
-    }
+      halves.push(mean);
+    });
     if (i > 0) {
       const k = 2 * i;
       indices.push(k - 2, k - 1, k, k - 1, k + 1, k);
@@ -129,6 +158,7 @@ export function createRouteRibbon(kit: NavKit, polyline: readonly (readonly numb
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("aS", new THREE.Float32BufferAttribute(along, 1));
   geometry.setAttribute("aV", new THREE.Float32BufferAttribute(across, 1));
+  geometry.setAttribute("aHalf", new THREE.Float32BufferAttribute(halves, 1));
   geometry.setIndex(indices);
 
   const uniforms = {
@@ -139,7 +169,6 @@ export function createRouteRibbon(kit: NavKit, polyline: readonly (readonly numb
     uLength: { value: s },
     uOffset: { value: 0 },
     uSpacing: { value: ARROW_SPACING_M },
-    uHalfWidth: { value: half },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -194,4 +223,34 @@ function edgeNormal(polyline: readonly (readonly number[])[], i: number): [numbe
   my /= m;
   const cos = mx * a[0] + my * a[1];
   return [mx, my, Math.min(1 / Math.max(cos, 1e-6), MITER_LIMIT)];
+}
+
+/**
+ * How far (metres, at most `wanted`) the ribbon's edge may reach from `point` along the unit
+ * direction `dir` and stay `gap` clear of walls and furniture. Sphere tracing: the clearance at a
+ * point is a distance no obstacle is nearer than, so the edge can safely step that far (less the
+ * gap) before looking again.
+ */
+function freeReach(point: readonly number[], dir: readonly number[], wanted: number, gap: number, clearance: (x: number, y: number) => number): number {
+  let reach = 0;
+  for (let step = 0; step < 32 && reach < wanted; step++) {
+    const free = clearance(point[0] + dir[0] * reach, point[1] + dir[1] * reach);
+    if (free === Infinity) return wanted; // nothing near, also within the rest of the ribbon's width
+    const ahead = free - gap;
+    if (ahead < 0.002) break;
+    reach = Math.min(wanted, reach + ahead);
+  }
+  return reach;
+}
+
+/** The polyline with extra points so no two neighbours are more than `spacing` apart. Its corners are kept. */
+function resample(polyline: readonly (readonly number[])[], spacing: number): number[][] {
+  if (polyline.length === 0) return [];
+  const out: number[][] = [[polyline[0][0], polyline[0][1]]];
+  for (let i = 1; i < polyline.length; i++) {
+    const [ax, ay] = polyline[i - 1], [bx, by] = polyline[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / spacing));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  return out;
 }

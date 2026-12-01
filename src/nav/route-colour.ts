@@ -2,7 +2,7 @@
 // overlay, minimap-layer.ts). Change it here and both follow.
 
 /** CSS colour of the route. */
-export const ROUTE_COLOUR = "#ff9e66";
+export const ROUTE_COLOUR = "#f08a4c";
 
 /** The same colour as a number, for three.js materials. */
 export const ROUTE_COLOUR_HEX = Number.parseInt(ROUTE_COLOUR.slice(1), 16);

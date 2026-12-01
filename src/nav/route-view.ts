@@ -7,6 +7,7 @@
 // visible behind furniture and walls.
 
 import { ROUTE_COLOUR_HEX } from "./route-colour.ts";
+import type { MeshCollider } from "../rooms/collision.ts";
 import * as THREE from "three";
 import { createRouteRibbon, type RouteRibbon } from "./route-ribbon";
 import { createWaypoint, type Waypoint } from "./waypoint";
@@ -17,10 +18,14 @@ const ROUTE_COLOR = ROUTE_COLOUR_HEX; // shared with the plan: src/nav/route-col
 const WALKED_COLOR = 0x6b5a52;
 const ARROW_COLOR = 0xffe08a;
 /**
- * Full width of the ribbon, metres: 0.25 m either side of the route. Wider than the walker's
+ * Full width of the ribbon, metres: 0.225 m either side of the route. Wider than the walker's
  * 0.2 m body radius (src/body.ts) on purpose; the edges are feathered, so it still reads soft.
  */
-const ROUTE_WIDTH_M = 0.5;
+const ROUTE_WIDTH_M = 0.45;
+/** Each edge of the ribbon stops this far short of walls and furniture, metres. */
+const ROUTE_EDGE_GAP_M = 0.005;
+/** Obstacles count for the ribbon from the floor up to about head height, metres. */
+const OBSTACLE_TOP_M = 1.6;
 /** Mesh triangles lying entirely below this height (m) are floor: they never hide the route. */
 const OCCLUDER_FLOOR_CUT_M = 0.15;
 
@@ -32,6 +37,7 @@ export class RouteView {
   private clock = 0;
   private occluderTriangles: Float32Array | null = null;
   private occluder: { kit: NavKit; mesh: THREE.Mesh } | null = null;
+  private collider: MeshCollider | null = null;
 
   constructor(scene: THREE.Scene) {
     this.group.name = "route-view";
@@ -44,7 +50,14 @@ export class RouteView {
     if (!plan) return;
 
     this.kit = kit;
-    this.line = createRouteRibbon(kit, plan.polyline, { widthM: ROUTE_WIDTH_M, color: ROUTE_COLOR, walkedColor: WALKED_COLOR, arrowColor: ARROW_COLOR });
+    this.line = createRouteRibbon(kit, plan.polyline, {
+      widthM: ROUTE_WIDTH_M,
+      color: ROUTE_COLOR,
+      walkedColor: WALKED_COLOR,
+      arrowColor: ARROW_COLOR,
+      clearance: this.clearanceFor(kit) ?? undefined,
+      edgeGapM: ROUTE_EDGE_GAP_M,
+    });
     this.waypoint = createWaypoint(kit.viewerUnitsPerMetre);
 
     // The splat is drawn in its own canvas and leaves no depth here, so without help the ribbon
@@ -98,6 +111,27 @@ export class RouteView {
       (this.occluder.mesh.material as THREE.Material).dispose();
       this.occluder = null;
     }
+  }
+
+  /** The scene's collider (null when it has no mesh): the ribbon's edges keep clear of what it holds. */
+  setCollider(collider: MeshCollider | null): void {
+    this.collider = collider;
+  }
+
+  /**
+   * Metres from a floor-frame point to the nearest wall or piece of furniture between the floor
+   * and head height, capped at the collider's body radius (it looks no further), or null without
+   * a collider.
+   */
+  private clearanceFor(kit: NavKit): ((x: number, y: number) => number) | null {
+    const collider = this.collider;
+    if (!collider) return null;
+    const unit = kit.viewerUnitsPerMetre;
+    const top = collider.floorY + OBSTACLE_TOP_M * unit;
+    return (x, y) => {
+      const p = kit.floorToViewer([x, y, 0]);
+      return Math.min(collider.clearance({ x: p[0], y: top, z: p[2] }), collider.radius) / unit;
+    };
   }
 
   /** Depth-only mesh of the occluder triangles minus the floor, built once per kit. */

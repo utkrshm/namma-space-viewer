@@ -7,7 +7,7 @@
 // ribbon's end.
 
 import * as THREE from "three";
-import { reducedMotion } from "../motion";
+import { reducedMotion } from "../motion.ts";
 
 /** Radius of the disc, metres. */
 const DISC_RADIUS_M = 0.3;
