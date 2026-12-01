@@ -40,6 +40,11 @@ const WHEEL_STEP = 0.06; // camera heights per wheel event
 const SMOOTH_TIME = 0.1;
 const DRAG_SMOOTH_TIME = 0.05;
 const MAX_PITCH = THREE.MathUtils.degToRad(88);
+/**
+ * Looking down stops this far below level, so there is always a little floor ahead of the feet
+ * that the view cannot tip past (looking straight down at the floor is disorienting).
+ */
+const MIN_PITCH = -THREE.MathUtils.degToRad(70);
 const CLICK_SLOP = 4; // pixels a press may move and still count as a click (no turn yet)
 
 // Jumping, in metres and seconds (converted with the collider's units per metre).
@@ -147,7 +152,7 @@ export class FlyControls {
     if (this.area) this.area.move(this.camera.position, this.camera.position.clone());
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, "YXZ");
     this.yaw = this.goalYaw = euler.y;
-    this.pitch = this.goalPitch = THREE.MathUtils.clamp(euler.x, -MAX_PITCH, MAX_PITCH);
+    this.pitch = this.goalPitch = THREE.MathUtils.clamp(euler.x, MIN_PITCH, MAX_PITCH);
     this.goal.copy(this.camera.position);
     for (const v of Object.values(this.velocity)) v.v = 0;
     this.applyOrientation();
@@ -383,7 +388,7 @@ export class FlyControls {
     if (!this.enabled) return;
     const height = Math.max(this.element.clientHeight, 1);
     this.goalYaw -= (DRAG_TURN * dx) / height;
-    this.goalPitch = THREE.MathUtils.clamp(this.goalPitch - (DRAG_TURN * dy) / height, -MAX_PITCH, MAX_PITCH);
+    this.goalPitch = THREE.MathUtils.clamp(this.goalPitch - (DRAG_TURN * dy) / height, MIN_PITCH, MAX_PITCH);
   };
 
   private readonly pointerUp = (event: PointerEvent): void => {
@@ -408,7 +413,7 @@ export class FlyControls {
     if (!this.isDragging && Math.abs(this.velocity.yaw.v) + Math.abs(this.velocity.pitch.v) < 1e-4) this.syncGoalToCamera();
     const height = Math.max(this.element.clientHeight, 1);
     this.goalYaw -= (LOOK_TURN * event.movementX) / height;
-    this.goalPitch = THREE.MathUtils.clamp(this.goalPitch - (LOOK_TURN * event.movementY) / height, -MAX_PITCH, MAX_PITCH);
+    this.goalPitch = THREE.MathUtils.clamp(this.goalPitch - (LOOK_TURN * event.movementY) / height, MIN_PITCH, MAX_PITCH);
   };
 
   private readonly wheel = (event: WheelEvent): void => {
