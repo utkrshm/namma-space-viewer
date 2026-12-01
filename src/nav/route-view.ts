@@ -1,5 +1,5 @@
 // The planned route in the 3D view: a ribbon on the floor (the part already walked greys out)
-// and a pulsing marker at the destination.
+// and a breathing waypoint marker at the destination (waypoint.ts).
 //
 // Frames: the plan is in the floor frame (metres); `NavKit` converts it to viewer space (y up,
 // units = camera heights). Drawing is on top of the splat (no depth test), so the route stays
@@ -7,19 +7,19 @@
 
 import { ROUTE_COLOUR_HEX } from "./route-colour.ts";
 import * as THREE from "three";
-import { createBeacon, createRouteLine, type Beacon, type RouteLine } from "./kit/navkit-three.js";
+import { createRouteLine, type RouteLine } from "./kit/navkit-three.js";
+import { createWaypoint, type Waypoint } from "./waypoint";
 import type { NavKit, NavRouteFound, Vec3 } from "./kit/navkit.js";
 import type { PlanFound } from "./planner";
 
 const ROUTE_COLOR = ROUTE_COLOUR_HEX; // shared with the plan: src/nav/route-colour.ts
 const WALKED_COLOR = 0x6b5a52;
-const BEACON_COLOR = 0xffc857;
 /** Mesh triangles lying entirely below this height (m) are floor: they never hide the route. */
 const OCCLUDER_FLOOR_CUT_M = 0.15;
 
 export class RouteView {
   private line: RouteLine | null = null;
-  private beacon: Beacon | null = null;
+  private waypoint: Waypoint | null = null;
   private kit: NavKit | null = null;
   private readonly group = new THREE.Group();
   private clock = 0;
@@ -38,7 +38,7 @@ export class RouteView {
 
     this.kit = kit;
     this.line = createRouteLine(THREE, kit, asKitRoute(kit, plan), { widthM: 0.3, color: ROUTE_COLOR, walkedColor: WALKED_COLOR });
-    this.beacon = createBeacon(THREE, { color: BEACON_COLOR, radius: 0.18, height: 0.9 });
+    this.waypoint = createWaypoint(kit.viewerUnitsPerMetre);
 
     // The splat is drawn in its own canvas and leaves no depth here, so without help the ribbon
     // shows through walls and furniture. An invisible copy of the scene mesh (floor left out)
@@ -46,7 +46,7 @@ export class RouteView {
     // the parts behind a wall, a door or a cabinet are hidden.
     const occluder = this.occluderFor(kit);
     if (occluder) {
-      for (const part of [this.line.object, this.beacon.object]) part.traverse((object) => {
+      for (const part of [this.line.object, this.waypoint.object]) part.traverse((object) => {
         const material = (object as THREE.Mesh).material as THREE.Material | undefined;
         if (material) material.depthTest = true;
       });
@@ -54,8 +54,8 @@ export class RouteView {
     }
 
     const end = plan.polyline[plan.polyline.length - 1];
-    this.beacon.setPosition(kit.frames.floorToViewer([end[0], end[1], 0]) as Vec3);
-    this.group.add(this.line.object, this.beacon.object);
+    this.waypoint.setPosition(kit.frames.floorToViewer([end[0], end[1], 0]) as Vec3);
+    this.group.add(this.line.object, this.waypoint.object);
   }
 
   /** Grey the first `distanceM` metres. */
@@ -66,15 +66,15 @@ export class RouteView {
   /** Once per frame; animates the destination marker. */
   update(deltaTime: number): void {
     this.clock += deltaTime;
-    this.beacon?.update(this.clock);
+    this.waypoint?.update(this.clock);
   }
 
   clear(): void {
     this.line?.dispose();
-    this.beacon?.dispose();
+    this.waypoint?.dispose();
     this.group.clear();
     this.line = null;
-    this.beacon = null;
+    this.waypoint = null;
     this.kit = null;
   }
 
