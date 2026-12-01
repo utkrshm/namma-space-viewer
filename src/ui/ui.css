@@ -519,6 +519,19 @@ body:not(.loading) .joystick {
   gap: 14px 28px;
 }
 
+/* Movement alone on the left, centred against the taller stack (capture path, navigation,
+   general) on the right. */
+.controls-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
+}
+
+.controls-column.left {
+  justify-content: center;
+}
+
 .controls-group h3 {
   margin: 0 0 8px;
   color: var(--muted);

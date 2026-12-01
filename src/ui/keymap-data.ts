@@ -11,6 +11,8 @@ export interface KeyRow {
 
 export interface KeyGroup {
   title: string;
+  /** Column of the card: Movement alone on the left, the rest stacked on the right. */
+  column: "left" | "right";
   rows: KeyRow[];
 }
 
@@ -19,6 +21,7 @@ export function keymap(editing: boolean): KeyGroup[] {
   return [
     {
       title: "Movement",
+      column: "left",
       rows: [
         { keys: ["Click"], action: "Look around with the mouse", note: "Click again to get the pointer back" },
         { keys: ["Drag"], action: "Look around", note: "Drag right to look right, down to look down" },
@@ -34,6 +37,7 @@ export function keymap(editing: boolean): KeyGroup[] {
     },
     {
       title: "Capture path",
+      column: "right",
       rows: [
         { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
         { keys: ["Space"], action: "Play / pause the path" },
@@ -42,6 +46,7 @@ export function keymap(editing: boolean): KeyGroup[] {
     },
     {
       title: "Navigation",
+      column: "right",
       rows: [
         { keys: ["F"], action: "Search places" },
         ...(editing ? [{ keys: ["+"], action: "Add a place at the next click" }] : []),
@@ -54,6 +59,7 @@ export function keymap(editing: boolean): KeyGroup[] {
     },
     {
       title: "General",
+      column: "right",
       rows: [
         { keys: ["?"], action: "Show these controls" },
         { keys: ["Esc"], action: "Close or cancel" },

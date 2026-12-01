@@ -52,7 +52,8 @@ export class ControlsCard {
 
   /** The rows, built on each opening: edit mode (known only after the server answers) changes them. */
   private renderGroups(): void {
-    this.groups.replaceChildren();
+    const columns = { left: el("div", "controls-column left"), right: el("div", "controls-column right") };
+    this.groups.replaceChildren(columns.left, columns.right);
     for (const group of keymap(editMode())) {
       const section = el("section", "controls-group");
       section.append(el("h3", "", group.title));
@@ -66,7 +67,7 @@ export class ControlsCard {
         list.append(keys, action);
       }
       section.append(list);
-      this.groups.append(section);
+      columns[group.column].append(section);
     }
   }
 
