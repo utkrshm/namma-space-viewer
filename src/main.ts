@@ -527,6 +527,9 @@ let hudClock = 0;
 
 viewer.onFrame((deltaTime) => {
   const camera = viewer.camera;
+  // Free roam (not following the capture path): the path bar waits below the screen and comes
+  // up with the header (ui.css, body.free-roam).
+  document.body.classList.toggle("free-roam", !(player.active && player.isAttached));
 
   if (!player.update(deltaTime)) {
     director.update(deltaTime);
