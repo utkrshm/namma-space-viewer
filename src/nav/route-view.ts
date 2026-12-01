@@ -1,5 +1,6 @@
-// The planned route in the 3D view: a ribbon on the floor (the part already walked greys out)
-// and a breathing waypoint marker at the destination (waypoint.ts).
+// The planned route in the 3D view: a soft ribbon on the floor with arrows moving towards the
+// destination (route-ribbon.ts; the part already walked greys out) and a breathing waypoint
+// marker at the destination (waypoint.ts).
 //
 // Frames: the plan is in the floor frame (metres); `NavKit` converts it to viewer space (y up,
 // units = camera heights). Drawing is on top of the splat (no depth test), so the route stays
@@ -7,18 +8,24 @@
 
 import { ROUTE_COLOUR_HEX } from "./route-colour.ts";
 import * as THREE from "three";
-import { createRouteLine, type RouteLine } from "./kit/navkit-three.js";
+import { createRouteRibbon, type RouteRibbon } from "./route-ribbon";
 import { createWaypoint, type Waypoint } from "./waypoint";
-import type { NavKit, NavRouteFound, Vec3 } from "./kit/navkit.js";
+import type { NavKit, Vec3 } from "./kit/navkit.js";
 import type { PlanFound } from "./planner";
 
 const ROUTE_COLOR = ROUTE_COLOUR_HEX; // shared with the plan: src/nav/route-colour.ts
 const WALKED_COLOR = 0x6b5a52;
+const ARROW_COLOR = 0xffe08a;
+/**
+ * Full width of the ribbon, metres: 0.25 m either side of the route. Wider than the walker's
+ * 0.2 m body radius (src/body.ts) on purpose; the edges are feathered, so it still reads soft.
+ */
+const ROUTE_WIDTH_M = 0.5;
 /** Mesh triangles lying entirely below this height (m) are floor: they never hide the route. */
 const OCCLUDER_FLOOR_CUT_M = 0.15;
 
 export class RouteView {
-  private line: RouteLine | null = null;
+  private line: RouteRibbon | null = null;
   private waypoint: Waypoint | null = null;
   private kit: NavKit | null = null;
   private readonly group = new THREE.Group();
@@ -37,7 +44,7 @@ export class RouteView {
     if (!plan) return;
 
     this.kit = kit;
-    this.line = createRouteLine(THREE, kit, asKitRoute(kit, plan), { widthM: 0.3, color: ROUTE_COLOR, walkedColor: WALKED_COLOR });
+    this.line = createRouteRibbon(kit, plan.polyline, { widthM: ROUTE_WIDTH_M, color: ROUTE_COLOR, walkedColor: WALKED_COLOR, arrowColor: ARROW_COLOR });
     this.waypoint = createWaypoint(kit.viewerUnitsPerMetre);
 
     // The splat is drawn in its own canvas and leaves no depth here, so without help the ribbon
@@ -63,9 +70,10 @@ export class RouteView {
     this.line?.setProgress(distanceM);
   }
 
-  /** Once per frame; animates the destination marker. */
+  /** Once per frame; moves the route's arrows and animates the destination marker. */
   update(deltaTime: number): void {
     this.clock += deltaTime;
+    this.line?.update(this.clock);
     this.waypoint?.update(this.clock);
   }
 
@@ -119,15 +127,4 @@ export class RouteView {
   get visible(): boolean {
     return this.kit !== null;
   }
-}
-
-/** The kit's route type for a plan: the same polyline, plus its viewer-space copy. */
-function asKitRoute(kit: NavKit, plan: PlanFound): NavRouteFound {
-  return {
-    ...plan,
-    polylineViewer: plan.polyline.map(([x, y]) => kit.frames.floorToViewer([x, y, 0]) as Vec3),
-    length_viewer: plan.length_m * kit.viewerUnitsPerMetre,
-    start_cell: [0, 0],
-    goal_cell: [0, 0],
-  };
 }
