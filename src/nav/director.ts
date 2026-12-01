@@ -28,6 +28,7 @@ import { RoutePanel, isPoi } from "./route-panel";
 import { searchPlaces } from "../poi/search";
 import { ClearPlanner, clearPlannerFor, meshClearanceOfKit } from "./clear-planner";
 import { RouteView } from "./route-view";
+import { ROUTE_COLOUR } from "./route-colour";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
 import { RELAXED, VIEW_RULES, ViewGoal, type ViewTarget } from "./view-goal.ts";
 
@@ -82,7 +83,7 @@ export class NavDirector {
     this.panel = new RoutePanel(panelHost, {
       onChoose: (id) => this.preview(id),
       onShowPlan: () => this.minimap.element.closest(".card")?.animate(
-        [{ boxShadow: "0 0 0 0 rgba(255,122,69,0)" }, { boxShadow: "0 0 0 3px rgba(255,122,69,0.75)" }, { boxShadow: "0 0 0 0 rgba(255,122,69,0)" }],
+        [{ boxShadow: `0 0 0 0 ${ROUTE_COLOUR}00` }, { boxShadow: `0 0 0 3px ${ROUTE_COLOUR}bf` }, { boxShadow: `0 0 0 0 ${ROUTE_COLOUR}00` }],
         { duration: 700, iterations: 2, easing: "ease-in-out" },
       ),
       onWalk: () => this.startWalk(),

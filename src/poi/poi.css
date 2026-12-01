@@ -46,14 +46,14 @@
 }
 
 .poi-menu-primary {
-  background: var(--route, #ff7a45);
+  background: var(--route, #ff9e66);
   color: #07080a;
   font-weight: 600;
 }
 
 .poi-menu-primary:hover,
 .poi-menu-primary:focus-visible {
-  background: var(--route, #ff7a45);
+  background: var(--route, #ff9e66);
   filter: brightness(1.08);
 }
 
