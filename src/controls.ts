@@ -12,7 +12,9 @@
 //     user's request): only Q / E change the height, so looking down and pressing W does not
 //     dive into the floor or furniture. The wheel steps level too.
 //     The arrow keys move like W A S D: ↑ / ↓ forward / back, ← / → sideways.
-//   - The mouse wheel steps a fixed distance forward / back per wheel event, whatever its size.
+//   - The mouse wheel steps forward / back in proportion to how far it is turned: one notch of an
+//     ordinary wheel (100 px) is WHEEL_STEP, and a single event never moves more than that, so
+//     touchpads and smooth wheels that send many small events do not rush the camera along.
 //   - Every move and turn eases in and out: the camera follows its goal with a critically damped
 //     spring (smooth time 0.1 s, 0.05 s while dragging), so it settles about 0.2 s after input stops.
 //   - The on-screen joystick (src/ui/joystick.ts) turns the view: left / right turns, up / down
@@ -38,7 +40,8 @@ const FAST_MULTIPLIER = 2.5;
 const DRAG_TURN = 2 * Math.PI; // radians per view height of drag
 /** Radians per view height of mouse movement while the pointer is locked (gentler than a drag). */
 const LOOK_TURN = Math.PI;
-const WHEEL_STEP = 0.06; // camera heights per wheel event
+const WHEEL_STEP = 0.04; // camera heights per wheel notch (100 px of scroll), also the most per event
+const WHEEL_NOTCH_PX = 100;
 /** Turn speeds of the joystick at full push, radians per second. */
 const STICK_YAW_SPEED = THREE.MathUtils.degToRad(120);
 const STICK_PITCH_SPEED = THREE.MathUtils.degToRad(80);
@@ -437,7 +440,9 @@ export class FlyControls {
     this.onInput();
     if (!this.enabled) return;
     this.syncGoalToCamera();
-    const step = event.deltaY < 0 ? WHEEL_STEP : -WHEEL_STEP;
+    // Lines and pages (deltaMode 1 and 2) are turned into pixels first.
+    const pixels = event.deltaY * (event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 800 : 1);
+    const step = -Math.sign(pixels) * Math.min(WHEEL_STEP, (Math.abs(pixels) / WHEEL_NOTCH_PX) * WHEEL_STEP);
     this.moveGoal(this.direction(new THREE.Vector3(0, 0, 1)).multiplyScalar(step));
   };
 }
