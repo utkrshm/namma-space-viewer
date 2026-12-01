@@ -20,7 +20,8 @@
     "test:scenepois": "node --test tests/scene-pois.test.mjs",
     "test:routeclear": "node --test tests/route-clearance.test.mjs",
     "test:viewface": "node --test tests/view-face.test.mjs",
-    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs"
+    "test:jump": "node --test tests/jump.test.mjs",
+    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs"
   },
   "type": "module",
   "dependencies": {

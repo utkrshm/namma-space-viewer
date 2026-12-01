@@ -66,6 +66,7 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
     floorY,
     bodyBottom: (setup.bodyBottomM ?? 0.1) * unit,
     bodyTop: (setup.bodyTopM ?? 0.3) * unit,
+    unitsPerMetre: unit,
     cellSize: 0.2 * unit,
     floorMargin: (setup.floorMarginM ?? 0.5) * unit,
     ceilingMargin: (setup.ceilingMarginM ?? 0.15) * unit,

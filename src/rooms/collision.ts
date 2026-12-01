@@ -16,6 +16,11 @@
 // move, makes the camera slide along surfaces. The height is not pushed; it is a clamp between the
 // mesh floor and ceiling (`heightLimits`) and between minY and maxY.
 //
+// Standing on things (a jump, src/controls.ts): `move` can be given the height of the feet. The
+// body's lower end then follows the feet (it starts `bodyBottom` above them) instead of the floor,
+// so the table or bed under the feet does not push the body away, and the height is left to the
+// caller apart from the ceiling. `groundBelow` finds the surface the feet stand on.
+//
 // No three.js and no DOM here, so Node tests run it on the real mesh.
 
 export interface Point3 {
@@ -36,6 +41,8 @@ export interface ColliderOptions {
   bodyBottom: number;
   /** The body's upper end is this far above the camera's current height (viewer units). */
   bodyTop: number;
+  /** Viewer units per metre (default 1), for callers that move the body in metres. */
+  unitsPerMetre?: number;
   /** Grid cell size, viewer units (default 2 radii: 0.2 m for the 0.1 m body radius). */
   cellSize?: number;
   /** The camera stays this far above the mesh floor under it (viewer units). */
@@ -70,6 +77,9 @@ export class MeshCollider {
   readonly floorY: number;
   readonly bodyBottom: number;
   readonly bodyTop: number;
+  readonly unitsPerMetre: number;
+  /** Viewer y of the feet during a `move` given them (the body's lower end follows), else null. */
+  private feet: number | null = null;
   /** Triangles the body can reach, 9 numbers each. */
   readonly triangles: Float32Array;
   private readonly cell: number;
@@ -98,6 +108,7 @@ export class MeshCollider {
     this.floorY = options.floorY;
     this.bodyBottom = options.bodyBottom;
     this.bodyTop = options.bodyTop;
+    this.unitsPerMetre = options.unitsPerMetre ?? 1;
     this.floorMargin = options.floorMargin ?? 0;
     this.ceilingMargin = options.ceilingMargin ?? 0;
 
@@ -224,14 +235,42 @@ export class MeshCollider {
     return { low, high, hasFloor, hasCeiling };
   }
 
+  /**
+   * Viewer y of the highest up-facing mesh surface at the plan position (x, z) that is at or
+   * below `y`: what feet at `y` stand on. The floor plane (floorY) where the mesh has none.
+   */
+  groundBelow(x: number, y: number, z: number): number {
+    let ground = this.floorY;
+    const a = this.surfaces;
+    for (const t of this.near(x, z, this.surfaceBuckets)) {
+      if (this.facing[t] <= 0) continue;
+      const o = t * 9;
+      const x0 = a[o], z0 = a[o + 2];
+      const e1x = a[o + 3] - x0, e1z = a[o + 5] - z0, e2x = a[o + 6] - x0, e2z = a[o + 8] - z0;
+      const det = e1x * e2z - e2x * e1z;
+      if (Math.abs(det) < 1e-12) continue;
+      const u = ((x - x0) * e2z - e2x * (z - z0)) / det;
+      const v = (e1x * (z - z0) - (x - x0) * e1z) / det;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const h = a[o + 1] + u * (a[o + 4] - a[o + 1]) + v * (a[o + 7] - a[o + 1]);
+      if (h <= y && h > ground) ground = h;
+    }
+    return ground;
+  }
+
   /** Alias of `triangles`, for callers that still say walls. */
   get walls(): Float32Array {
     return this.triangles;
   }
 
-  /** The body's lower end (viewer y): bodyBottom above the floor. */
+  /**
+   * The body's lower end (viewer y): bodyBottom above the floor, or, while standing on something
+   * (`feet` set), bodyBottom plus a radius above the feet, so the capsule's lowest point is
+   * bodyBottom above them: anything lower (a step, a rug) is stepped over, not pushed against.
+   */
   private get bottomY(): number {
-    return this.floorY + this.bodyBottom;
+    const onFloor = this.floorY + this.bodyBottom;
+    return this.feet === null ? onFloor : Math.max(onFloor, this.feet + this.bodyBottom + this.radius);
   }
 
   /** True when triangle `t`'s box comes within `reach` of the body axis at (x, z), from yLow to yHigh. */
@@ -294,8 +333,21 @@ export class MeshCollider {
   /**
    * Move `position` toward `target` without entering a wall. The height is clamped to the floor
    * and ceiling. A move into a wall keeps the part along the wall (the camera slides).
+   *
+   * With `feetY` (viewer y of the feet), the body stands on whatever is under the feet: its lower
+   * end follows them, and only the ceiling limits the height (the caller keeps the feet on the
+   * ground, see `groundBelow`).
    */
-  move(position: Point3, target: Point3): void {
+  move(position: Point3, target: Point3, feetY?: number): void {
+    this.feet = feetY ?? null;
+    try {
+      this.moveBody(position, target);
+    } finally {
+      this.feet = null;
+    }
+  }
+
+  private moveBody(position: Point3, target: Point3): void {
     const dx = target.x - position.x;
     const dz = target.z - position.z;
     const dy = target.y - position.y;
@@ -313,7 +365,7 @@ export class MeshCollider {
       const limits = this.heightLimits(p.x, p.y, p.z);
       // Rising to a floor limit (the ground under the camera went up, e.g. a raised step) is gradual,
       // one sub-step at a time, so it cannot jump through geometry above. The ceiling limit is immediate.
-      if (p.y < limits.low) p.y = Math.min(limits.low, Math.max(p.y, before) + this.radius * 0.5);
+      if (this.feet === null && p.y < limits.low) p.y = Math.min(limits.low, Math.max(p.y, before) + this.radius * 0.5);
       p.y = Math.min(limits.high, p.y);
       // The body's top follows the camera (bodyTop above it), so a height change can carry it into
       // a beam, a shelf or a lamp the push does not see as a wall. Refuse such a step: first its

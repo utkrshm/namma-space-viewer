@@ -18,6 +18,24 @@ export interface Boundary {
   nearest(x: number, z: number): { x: number; z: number };
 }
 
+/**
+ * A boundary that also knows the surfaces the body can stand on (the scene's mesh): free fly can
+ * then jump, land on furniture and fall off its edges (src/controls.ts).
+ */
+export interface GroundedBoundary extends Boundary {
+  /** Like `move`; with `feetY` the body stands on what is under its feet (see MeshCollider.move). */
+  move(position: THREE.Vector3, target: THREE.Vector3, feetY?: number): void;
+  /** Viewer y of the highest surface under (x, z) at or below `y`; the floor where there is none. */
+  groundBelow(x: number, y: number, z: number): number;
+  /** Viewer y of the floor. */
+  readonly floorY: number;
+  readonly unitsPerMetre: number;
+}
+
+export function isGrounded(boundary: Boundary | null): boundary is GroundedBoundary {
+  return !!boundary && typeof (boundary as Partial<GroundedBoundary>).groundBelow === "function";
+}
+
 const SUBSTEP = 0.5; // longest move tested at once, in cells, so fast moves cannot skip a wall
 
 export class WalkableArea implements Boundary {

@@ -16,13 +16,18 @@
 //   - Every move and turn eases in and out: the camera follows its goal with a critically damped
 //     spring (smooth time 0.1 s, 0.05 s while dragging), so it settles about 0.2 s after input stops.
 //   - The on-screen joystick (src/ui/joystick.ts) gives forward / sideways input like W A S D.
+//   - J jumps (this site's own): up about a metre and a little forward, under gravity. The feet
+//     land on whatever is under them, a table or a bed as well as the floor, and the walker then
+//     stands on it: W A S D walk on it, and stepping past its edge falls to the next surface
+//     below. Back on the floor, free fly carries on as before. While standing on something or in
+//     the air, Q / E do nothing. Needs the scene's mesh (a `GroundedBoundary`).
 //
 // Units: viewer space (y up). Speeds are in camera heights per second (one camera height is
 // about 1.5 m). Collision: every step of the goal and of the camera is passed through `area`.
 
 import * as THREE from "three";
 import { smoothDamp } from "./easing";
-import type { Boundary } from "./walkable";
+import { isGrounded, type Boundary, type GroundedBoundary } from "./walkable";
 
 const MOVE_SPEED = 1.3;
 const FAST_MULTIPLIER = 2.5;
@@ -34,6 +39,18 @@ const SMOOTH_TIME = 0.1;
 const DRAG_SMOOTH_TIME = 0.05;
 const MAX_PITCH = THREE.MathUtils.degToRad(88);
 const CLICK_SLOP = 4; // pixels a press may move and still count as a click (no turn yet)
+
+// Jumping, in metres and seconds (converted with the collider's units per metre).
+const GRAVITY_M = 9.8;
+/** Height of a jump's top above the take-off, metres: enough to land on a table or a counter. */
+const JUMP_HEIGHT_M = 1.0;
+/** Forward speed of a jump, metres per second: a jump carries about 1.4 m on level ground. */
+const JUMP_FORWARD_M_S = 1.6;
+/** Feet step up onto anything this much higher without a jump (a threshold, a rug), metres. */
+const STEP_M = 0.1;
+/** The eye stays this far above the feet while jumping and standing, metres. */
+const EYE_MIN_M = 0.5;
+const EYE_MAX_M = 1.8;
 
 /** Keys and their [right, up, forward] direction in camera terms. */
 const MOVE_KEYS: Record<string, [number, number, number]> = {
@@ -71,6 +88,13 @@ export class FlyControls {
   private fast = false;
   private stick = { forward: 0, right: 0 };
   private dragging: { id: number; x: number; y: number; started: boolean } | null = null;
+  /**
+   * Set from a jump until the feet are back on the floor: `feet` is the viewer y of the feet,
+   * `eye` the camera's height above them (lower only where a ceiling presses the camera down),
+   * `vy` the vertical speed and `drift` the jump's forward speed (both viewer units per second),
+   * `airborne` false while standing on something.
+   */
+  private body: { feet: number; eye: number; vy: number; drift: THREE.Vector3; airborne: boolean } | null = null;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -106,6 +130,7 @@ export class FlyControls {
    * of furniture is pushed out first.
    */
   syncFromCamera(): void {
+    this.body = null; // someone else placed the camera: any jump is over
     if (this.area) this.area.move(this.camera.position, this.camera.position.clone());
     const euler = new THREE.Euler().setFromQuaternion(this.camera.quaternion, "YXZ");
     this.yaw = this.goalYaw = euler.y;
@@ -131,7 +156,35 @@ export class FlyControls {
     this.stick = { forward, right };
   }
 
+  /** True from a jump until the feet are back on the floor (in the air or standing on something). */
+  get offFloor(): boolean {
+    return this.body !== null;
+  }
+
+  /**
+   * Jump: up and a little forward. Only with the scene's mesh and not already in the air; from
+   * a table, the jump starts from the table.
+   */
+  jump(): void {
+    const area = this.area;
+    if (!this.enabled || !isGrounded(area) || this.body?.airborne) return;
+    const unit = area.unitsPerMetre;
+    const position = this.camera.position;
+    if (!this.body) {
+      // The eye height is kept through the jump; a camera flown up high starts from mid-air and falls.
+      const ground = area.groundBelow(position.x, position.y, position.z);
+      const eye = THREE.MathUtils.clamp(position.y - ground, EYE_MIN_M * unit, EYE_MAX_M * unit);
+      this.body = { feet: position.y - eye, eye, vy: 0, drift: new THREE.Vector3(), airborne: false };
+      this.goal.copy(position);
+      this.velocity.y.v = 0;
+    }
+    this.body.airborne = true;
+    this.body.vy = Math.sqrt(2 * GRAVITY_M * JUMP_HEIGHT_M) * unit;
+    this.body.drift.set(-Math.sin(this.goalYaw), 0, -Math.cos(this.goalYaw)).multiplyScalar(JUMP_FORWARD_M_S * unit);
+  }
+
   update(deltaTime: number): void {
+    if (!this.enabled) this.body = null; // something else moves the camera now
     if (!this.enabled || deltaTime <= 0) return;
 
     // Moving: the goal moves at a constant speed; the camera eases toward it.
@@ -140,16 +193,24 @@ export class FlyControls {
       const move = MOVE_KEYS[code];
       if (move) input.add(new THREE.Vector3(...move));
     }
+    if (this.body) input.y = 0; // Q / E do nothing in the air or on top of something
     if (input.lengthSq() > 1) input.normalize();
     if (input.lengthSq() > 0) {
       const speed = MOVE_SPEED * (this.fast ? FAST_MULTIPLIER : 1) * deltaTime;
       this.moveGoal(this.direction(input).multiplyScalar(speed));
     }
+    if (this.body?.airborne) this.moveGoal(this.body.drift.clone().multiplyScalar(deltaTime));
 
     const smooth = this.isDragging ? DRAG_SMOOTH_TIME : SMOOTH_TIME;
     this.yaw = smoothDamp(this.yaw, this.goalYaw, this.velocity.yaw, smooth, deltaTime);
     this.pitch = smoothDamp(this.pitch, this.goalPitch, this.velocity.pitch, smooth, deltaTime);
     this.applyOrientation();
+
+    if (this.body && isGrounded(this.area)) {
+      this.stepBody(this.area, deltaTime);
+      return;
+    }
+    this.body = null;
 
     const next = new THREE.Vector3(
       smoothDamp(this.camera.position.x, this.goal.x, this.velocity.x, SMOOTH_TIME, deltaTime),
@@ -161,6 +222,58 @@ export class FlyControls {
     else this.camera.position.copy(next);
   }
 
+  /**
+   * One frame of a jump or of standing on something: the plan position eases to the goal as
+   * usual, the height follows gravity in the air and the surface under the feet otherwise.
+   */
+  private stepBody(area: GroundedBoundary, deltaTime: number): void {
+    const body = this.body!;
+    const unit = area.unitsPerMetre;
+    const position = this.camera.position;
+    const feetBefore = body.feet;
+
+    if (body.airborne) {
+      body.vy -= GRAVITY_M * unit * deltaTime;
+      body.feet += body.vy * deltaTime;
+    }
+    const next = new THREE.Vector3(
+      smoothDamp(position.x, this.goal.x, this.velocity.x, SMOOTH_TIME, deltaTime),
+      body.feet + body.eye,
+      smoothDamp(position.z, this.goal.z, this.velocity.z, SMOOTH_TIME, deltaTime),
+    );
+    // The higher of the feet before and after: what the feet are about to land on must not push the body away.
+    area.move(position, next, Math.max(feetBefore, body.feet));
+    if (body.airborne && body.vy > 0 && position.y < next.y - 1e-6) {
+      // Head against the ceiling: the rise stops there.
+      body.vy = 0;
+      body.feet = Math.max(feetBefore, Math.min(body.feet, position.y - body.eye));
+    }
+
+    // The surface under the feet; looking down from where the feet were stops a fast fall from
+    // passing through a thin table top in one frame.
+    const step = STEP_M * unit;
+    const ground = area.groundBelow(position.x, Math.max(body.feet, feetBefore) + step, position.z);
+    if (body.airborne) {
+      if (body.vy <= 0 && body.feet <= ground) {
+        body.feet = ground;
+        body.airborne = false;
+        body.vy = 0;
+        body.drift.set(0, 0, 0);
+      }
+    } else if (ground < body.feet - 0.01 * unit) {
+      body.airborne = true; // walked off the edge: fall
+      body.vy = 0;
+    } else {
+      body.feet = ground; // small steps up and down
+    }
+    // The camera at eye height over the feet, or as high as the ceiling there allows.
+    if (Math.abs(position.y - (body.feet + body.eye)) > 1e-6) area.move(position, new THREE.Vector3(position.x, body.feet + body.eye, position.z), body.feet);
+    this.goal.y = position.y;
+    this.velocity.y.v = 0;
+    // Back on the floor: free fly as before.
+    if (!body.airborne && ground <= area.floorY + step) this.body = null;
+  }
+
   /** World offset for an input in camera terms: forward is level (the heading only, no pitch). */
   private direction(input: THREE.Vector3): THREE.Vector3 {
     const forward = new THREE.Vector3(-Math.sin(this.goalYaw), 0, -Math.cos(this.goalYaw));
@@ -170,7 +283,8 @@ export class FlyControls {
 
   private moveGoal(offset: THREE.Vector3): void {
     const target = this.goal.clone().add(offset);
-    if (this.area) this.area.move(this.goal, target);
+    if (this.body && isGrounded(this.area)) this.area.move(this.goal, target, this.body.feet);
+    else if (this.area) this.area.move(this.goal, target);
     else this.goal.copy(target);
   }
 
@@ -181,6 +295,13 @@ export class FlyControls {
   private readonly keyDown = (event: KeyboardEvent): void => {
     if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return;
     this.fast = event.shiftKey;
+    if (event.code === "KeyJ") {
+      event.preventDefault();
+      if (event.repeat) return;
+      this.onInput();
+      this.jump();
+      return;
+    }
     if (!(event.code in MOVE_KEYS)) return;
 
     event.preventDefault();
@@ -196,6 +317,7 @@ export class FlyControls {
 
   /** Someone else may have moved the camera since the last input: start from where it is. */
   private syncGoalToCamera(): void {
+    if (this.body) return; // a jump keeps the goal with the camera itself
     const settled = Math.abs(this.velocity.x.v) + Math.abs(this.velocity.y.v) + Math.abs(this.velocity.z.v) < 1e-4;
     if (settled && this.goal.distanceTo(this.camera.position) > 1e-3) this.syncFromCamera();
   }

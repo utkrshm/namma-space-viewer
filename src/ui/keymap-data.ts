@@ -30,6 +30,7 @@ export function keymap(editing: boolean): KeyGroup[] {
         { keys: ["A", "←"], action: "Move left" },
         { keys: ["D", "→"], action: "Move right" },
         { keys: ["Q", "E"], action: "Move up / down" },
+        { keys: ["J"], action: "Jump", note: "Land on a bed or table; walk off to drop" },
         { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
         { keys: ["Wheel"], action: "Step forward / back" },
         { keys: ["Joystick"], action: "Move by dragging the wheel", note: "Bottom right, above the bar" },
