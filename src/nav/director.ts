@@ -6,6 +6,12 @@
 // walk -> the camera arrives, turns to the object, and `nav:arrived` is dispatched. Any camera
 // input (keys, mouse look, wheel, plan click, mode change) stops the walk where it is.
 //
+// While a route is shown and the visitor moves on their own, it follows them: every
+// REPLAN_INTERVAL_S of movement it is planned again from where the camera now stands, to the
+// same stop (a POI's viewing spot is found once, when the route is first planned; that search is
+// too slow to repeat). Reaching the stop on foot counts as arriving. `clear()` (Esc) drops the
+// route and the destination.
+//
 // Events (on `window`, `detail` in brackets):
 //   nav:go       {id: string}   in: plan a route to the POI or room with this id and walk it
 //   nav:route    {id, plan}     out: a route was planned (plan: PlanFound)
@@ -35,6 +41,12 @@ import { RELAXED, VIEW_RULES, ViewGoal, type ViewTarget } from "./view-goal.ts";
 
 /** How far from walkable floor the camera may stand and still start a walk, metres. */
 const START_SNAP_M = 1.5;
+/** While the visitor moves, the route is planned again this often, seconds. */
+const REPLAN_INTERVAL_S = 0.1;
+/** A move shorter than this (metres) does not re-plan the route. */
+const REPLAN_MOVE_M = 0.02;
+/** Closer than this to the stop (metres, along the route), a visitor walking on their own has arrived. */
+const ARRIVE_ON_FOOT_M = 0.3;
 
 interface Destination {
   /** POI or room id; null for a point picked on the plan. */
@@ -71,6 +83,9 @@ export class NavDirector {
   private destination: Destination | null = null;
   private walking = false;
   private token = 0;
+  /** Where the camera was when the route was last planned (viewer space), and the time since. */
+  private readonly plannedFrom = new THREE.Vector3();
+  private sinceReplan = 0;
 
   constructor(
     private readonly viewer: Viewer,
@@ -211,10 +226,35 @@ export class NavDirector {
     window.dispatchEvent(new CustomEvent("nav:stopped"));
   }
 
+  /** Drop the route and the destination (Esc): nothing is planned or walked after this. */
+  clear(): void {
+    const had = this.plan !== null || this.destination !== null || this.walking;
+    this.finish();
+    this.plan = null;
+    this.destination = null;
+    this.routeView.clear();
+    this.layer.setPlan(null);
+    this.layer.setSelected(null);
+    this.minimap.pin = null;
+    if (!had) return;
+    this.panel.setChoice("");
+    this.panel.clearPlan();
+    this.panel.setState("idle");
+  }
+
+  /** True while a route or a destination is shown. */
+  get hasRoute(): boolean {
+    return this.plan !== null || this.destination !== null;
+  }
+
   /** Once per frame, before the camera is rendered. */
   update(deltaTime: number): void {
     this.routeView.update(deltaTime);
-    if (!this.walking || !this.plan) return;
+    if (!this.walking) {
+      this.followVisitor(deltaTime);
+      return;
+    }
+    if (!this.plan) return;
 
     this.walker.update(deltaTime);
     if (!this.walking) return;
@@ -312,6 +352,8 @@ export class NavDirector {
 
     this.destination = destination;
     this.plan = result;
+    this.plannedFrom.copy(this.viewer.camera.position);
+    this.sinceReplan = 0;
     this.routeView.show(kit, result);
     this.layer.setPlan(result);
     this.layer.setSelected(destination.id);
@@ -342,6 +384,41 @@ export class NavDirector {
       );
     }
     return planner.plan(from, destination.point);
+  }
+
+  /**
+   * The visitor moved on their own while a route is shown: plan again from where they stand to
+   * the same stop, at most every REPLAN_INTERVAL_S. A failed plan keeps the last route.
+   */
+  private followVisitor(deltaTime: number): void {
+    const kit = this.kit;
+    const planner = this.planner;
+    const plan = this.plan;
+    const destination = this.destination;
+    this.sinceReplan += deltaTime;
+    if (!kit || !planner || !plan || !destination) return;
+    if (this.sinceReplan < REPLAN_INTERVAL_S) return;
+    const camera = this.viewer.camera.position;
+    if (camera.distanceTo(this.plannedFrom) < REPLAN_MOVE_M * kit.viewerUnitsPerMetre) return;
+
+    this.sinceReplan = 0;
+    this.plannedFrom.copy(camera);
+    const here = kit.floorFromViewerPoint([camera.x, camera.y, camera.z]);
+    const start = kit.nearestWalkable(here, START_SNAP_M);
+    if (!start) return;
+    const stop = plan.polyline[plan.polyline.length - 1] as Vec2;
+    const result = planner.plan(start.xy, stop);
+    if (!result.found) return;
+    if (plan.view) result.view = plan.view; // the same stop, the same final view of the POI
+
+    if (result.length_m < ARRIVE_ON_FOOT_M) {
+      this.arrive();
+      return;
+    }
+    this.plan = result;
+    this.routeView.show(kit, result);
+    this.layer.setPlan(result);
+    this.panel.showPlan(result, destination.label);
   }
 
   // ── Walking ─────────────────────────────────────────────────────────

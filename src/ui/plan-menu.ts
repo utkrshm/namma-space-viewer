@@ -54,8 +54,11 @@ export class PlanMenu {
     document.addEventListener("pointerdown", (event) => {
       if (this.isOpen && !this.root.contains(event.target as Node)) this.close();
     }, true);
+    // Esc closes the menu and nothing else (it does not also drop the route, src/main.ts).
     window.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && this.isOpen) this.close();
+      if (event.key !== "Escape" || !this.isOpen) return;
+      this.close();
+      event.stopImmediatePropagation();
     });
   }
 

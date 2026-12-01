@@ -239,6 +239,14 @@ export class RoutePanel {
     );
   }
 
+  /** No route any more (Esc): clear the numbers, the steps and any message. */
+  clearPlan(): void {
+    this.summary.textContent = "";
+    this.steps.replaceChildren();
+    this.message.hidden = true;
+    this.arrival.hidden = true;
+  }
+
   /** Show why there is no route. */
   showFailure(text: string): void {
     this.summary.textContent = "";

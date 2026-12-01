@@ -26,6 +26,11 @@ const ROUTE_WIDTH_M = 0.45;
 const ROUTE_EDGE_GAP_M = 0.005;
 /** Obstacles count for the ribbon from the floor up to about head height, metres. */
 const OBSTACLE_TOP_M = 1.6;
+/**
+ * Clearance is measured once per cell of this size (metres) and kept, since the route is drawn
+ * again every time the visitor moves (src/nav/director.ts) and mostly over the same floor.
+ */
+const CLEARANCE_CELL_M = 0.01;
 /** Mesh triangles lying entirely below this height (m) are floor: they never hide the route. */
 const OCCLUDER_FLOOR_CUT_M = 0.15;
 
@@ -38,16 +43,25 @@ export class RouteView {
   private occluderTriangles: Float32Array | null = null;
   private occluder: { kit: NavKit; mesh: THREE.Mesh } | null = null;
   private collider: MeshCollider | null = null;
+  /** Measured clearance (metres) per floor cell, for one kit and collider. */
+  private clearanceCache: { kit: NavKit; collider: MeshCollider; cells: Map<number, number> } | null = null;
 
   constructor(scene: THREE.Scene) {
     this.group.name = "route-view";
     scene.add(this.group);
   }
 
-  /** Draw a plan (null clears it). */
+  /**
+   * Draw a plan (null clears it). Drawing a new plan to the same kit keeps the destination marker
+   * (and its breathing) and only replaces the ribbon.
+   */
   show(kit: NavKit, plan: PlanFound | null): void {
-    this.clear();
+    if (!plan || kit !== this.kit) this.clear();
     if (!plan) return;
+    if (this.line) {
+      this.group.remove(this.line.object);
+      this.line.dispose();
+    }
 
     this.kit = kit;
     this.line = createRouteRibbon(kit, plan.polyline, {
@@ -58,7 +72,9 @@ export class RouteView {
       clearance: this.clearanceFor(kit) ?? undefined,
       edgeGapM: ROUTE_EDGE_GAP_M,
     });
-    this.waypoint = createWaypoint(kit.viewerUnitsPerMetre);
+    this.line.update(this.clock);
+    const freshWaypoint = !this.waypoint;
+    this.waypoint ??= createWaypoint(kit.viewerUnitsPerMetre);
 
     // The splat is drawn in its own canvas and leaves no depth here, so without help the ribbon
     // shows through walls and furniture. An invisible copy of the scene mesh (floor left out)
@@ -70,12 +86,13 @@ export class RouteView {
         const material = (object as THREE.Mesh).material as THREE.Material | undefined;
         if (material) material.depthTest = true;
       });
-      this.group.add(occluder);
+      if (occluder.parent !== this.group) this.group.add(occluder);
     }
 
     const end = plan.polyline[plan.polyline.length - 1];
     this.waypoint.setPosition(kit.frames.floorToViewer([end[0], end[1], 0]) as Vec3);
-    this.group.add(this.line.object, this.waypoint.object);
+    this.group.add(this.line.object);
+    if (freshWaypoint) this.group.add(this.waypoint.object);
   }
 
   /** Grey the first `distanceM` metres. */
@@ -128,9 +145,20 @@ export class RouteView {
     if (!collider) return null;
     const unit = kit.viewerUnitsPerMetre;
     const top = collider.floorY + OBSTACLE_TOP_M * unit;
+    if (this.clearanceCache?.kit !== kit || this.clearanceCache.collider !== collider) this.clearanceCache = { kit, collider, cells: new Map() };
+    const cells = this.clearanceCache.cells;
+    // A point is at most half a cell's diagonal from its cell's centre, where it was measured.
+    const slack = CLEARANCE_CELL_M * Math.SQRT1_2;
     return (x, y) => {
-      const p = kit.floorToViewer([x, y, 0]);
-      return Math.min(collider.clearance({ x: p[0], y: top, z: p[2] }), collider.radius) / unit;
+      const i = Math.round(x / CLEARANCE_CELL_M), j = Math.round(y / CLEARANCE_CELL_M);
+      const key = i * 1_000_003 + j;
+      let free = cells.get(key);
+      if (free === undefined) {
+        const p = kit.floorToViewer([i * CLEARANCE_CELL_M, j * CLEARANCE_CELL_M, 0]);
+        free = Math.min(collider.clearance({ x: p[0], y: top, z: p[2] }), collider.radius) / unit;
+        cells.set(key, free);
+      }
+      return Math.max(0, free - slack);
     };
   }
 

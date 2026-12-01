@@ -477,6 +477,9 @@ window.addEventListener("keydown", (event) => {
     else if (poi.adding) {
       poi.cancelPlacing();
       addHud.hide();
+    } else if (!planMenu.isOpen) {
+      // Nothing else to close: drop the route and the destination.
+      director.clear();
     }
     closePicker();
     return;
