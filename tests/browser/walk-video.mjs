@@ -67,7 +67,7 @@ cdp.on("Page.screencastFrame", async (event) => {
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
 
 const result = { mode: MODE, query: QUERY };
-// Corridor modes: "path" follows the capture path (C, then Space after a while); "wall" walks
+// Corridor modes: "path" follows the capture path (C, then P after a while); "wall" walks
 // straight (W) from the start view, then turns left 90 degrees and walks into the wall.
 if (MODE === "path" || MODE === "wall") {
   result.start = await state();
@@ -75,7 +75,7 @@ if (MODE === "path" || MODE === "wall") {
     await page.keyboard.press("KeyC");
     await sleep(14000);
     result.following = await page.evaluate(() => ({ active: window.gausswalk.player.active, playing: window.gausswalk.player.playing, t: window.gausswalk.player.t }));
-    await page.keyboard.press("Space");
+    await page.keyboard.press("KeyP");
     await sleep(1500);
   } else {
     await page.keyboard.down("KeyW");

@@ -75,7 +75,9 @@ test("the keymap card has the groups and keys asked for", () => {
   assert.ok(titles.includes("Movement"));
   assert.ok(titles.includes("Navigation"));
   const keysOf = (title) => KEYMAP.find((g) => g.title === title).rows.flatMap((r) => r.keys);
-  for (const key of ["F", "P"]) assert.ok(keysOf("Navigation").includes(key), `${key} in Navigation`);
+  for (const key of ["F", "G", "R", "L"]) assert.ok(keysOf("Navigation").includes(key), `${key} in Navigation`);
+  assert.ok(keysOf("Capture path").includes("P"), "P plays / pauses the path");
+  assert.ok(keysOf("Movement").includes("␣"), "Space jumps");
   // Outside edit mode (src/edit-mode.ts; Node has no page URL) there is no + and a label click walks.
   assert.ok(!keysOf("Navigation").includes("+"), "+ only in edit mode");
   for (const key of ["W", "A", "S", "D", "Q", "E", "Shift", "Drag", "←"]) assert.ok(keysOf("Movement").includes(key), `${key} in Movement`);

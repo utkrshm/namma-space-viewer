@@ -97,7 +97,7 @@ export class RoomsLayer {
     return this.labels;
   }
 
-  /** Show or hide the room outline and the doorway labels (the P key). */
+  /** Show or hide the room outline and the doorway labels (the L key). */
   setVisible(visible: boolean): void {
     this.group.visible = visible;
   }

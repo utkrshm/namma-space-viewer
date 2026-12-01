@@ -30,7 +30,7 @@ export function keymap(editing: boolean): KeyGroup[] {
         { keys: ["A", "←"], action: "Move left" },
         { keys: ["D", "→"], action: "Move right" },
         { keys: ["Q", "E"], action: "Move up / down", note: "Off the floor, hover; come down to stand" },
-        { keys: ["J"], action: "Jump", note: "Land on a bed or table; walk off to drop" },
+        { keys: ["␣", "J"], action: "Jump", note: "Land on a bed or table; walk off to drop" },
         { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
         { keys: ["Wheel"], action: "Step forward / back" },
         { keys: ["Joystick"], action: "Look around by dragging the wheel", note: "Bottom right; keys still move" },
@@ -41,8 +41,8 @@ export function keymap(editing: boolean): KeyGroup[] {
       column: "right",
       rows: [
         { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
-        { keys: ["Space"], action: "Play / pause the path" },
-        { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; Space goes back to the path" },
+        { keys: ["P"], action: "Play / pause the path" },
+        { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; P goes back to the path" },
       ],
     },
     {
@@ -53,7 +53,7 @@ export function keymap(editing: boolean): KeyGroup[] {
         { keys: ["G"], action: "Open / close Walk to", note: "Go to a place" },
         { keys: ["R"], action: "Open / close Rooms" },
         ...(editing ? [{ keys: ["+"], action: "Add a place at the next click" }] : []),
-        { keys: ["P"], action: "Show / hide places and rooms" },
+        { keys: ["L"], action: "Show / hide places and rooms", note: "Their labels" },
         editing
           ? { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" }
           : { keys: ["Click"], action: "Walk to a place, or plan the path", note: "Click its label" },

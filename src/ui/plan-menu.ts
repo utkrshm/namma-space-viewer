@@ -112,7 +112,7 @@ export class PlanMenu {
     else if (event.key === "Tab") this.focusItem(current + (event.shiftKey ? -1 : 1));
     else if (event.key === "Enter" || event.key === " ") this.items[Math.max(current, 0)].click();
     else return;
-    // Not a camera move, not the page's own keys (Space plays the path).
+    // Not a camera move, not the page's own keys (Space jumps).
     event.preventDefault();
     event.stopPropagation();
   }

@@ -20,7 +20,7 @@
 //   - The on-screen joystick (src/ui/joystick.ts) turns the view: left / right turns, up / down
 //     looks up / down, faster the further the knob is pushed (a gentle curve near the centre).
 //     The keys move meanwhile, so a mouse on the joystick can steer while the keyboard walks.
-//   - J jumps (this site's own): up about a metre and a little forward, under gravity. The feet
+//   - Space (or J) jumps (this site's own): up about a metre and a little forward, under gravity. The feet
 //     land on whatever is under them, a table or a bed as well as the floor, and the walker then
 //     stands on it: W A S D walk on it, and stepping past its edge falls to the next surface
 //     below. Back on the floor, free fly carries on as before. Q / E off the floor (in the air or
@@ -353,7 +353,9 @@ export class FlyControls {
   private readonly keyDown = (event: KeyboardEvent): void => {
     if (isTyping(event) || event.ctrlKey || event.metaKey || event.altKey) return;
     this.fast = event.shiftKey;
-    if (event.code === "KeyJ") {
+    if (event.code === "Space" || event.code === "KeyJ") {
+      // Space on a focused button or list presses it instead (keyboard use of the page).
+      if (event.code === "Space" && isControl(event)) return;
       event.preventDefault();
       if (event.repeat) return;
       this.onInput();
@@ -445,6 +447,12 @@ export class FlyControls {
     const step = -Math.sign(pixels) * Math.min(WHEEL_STEP, (Math.abs(pixels) / WHEEL_NOTCH_PX) * WHEEL_STEP);
     this.moveGoal(this.direction(new THREE.Vector3(0, 0, 1)).multiplyScalar(step));
   };
+}
+
+/** True when the key went to a button-like element, which Space would press. */
+function isControl(event: KeyboardEvent): boolean {
+  const target = event.target as HTMLElement | null;
+  return !!target?.closest?.("button, a[href], select, summary, [role='button'], [role='option'], [role='slider']");
 }
 
 function isTyping(event: KeyboardEvent): boolean {

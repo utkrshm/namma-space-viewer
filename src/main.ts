@@ -507,7 +507,7 @@ window.addEventListener("keydown", (event) => {
   } else if (event.key === "+" || event.code === "NumpadAdd") {
     event.preventDefault();
     startAdd();
-  } else if (event.code === "KeyP") {
+  } else if (event.code === "KeyL") {
     poi.setPlacesVisible(!poi.placesVisible);
   } else if (event.code === "KeyG") {
     toggleCard(".card-route");
@@ -515,7 +515,7 @@ window.addEventListener("keydown", (event) => {
     toggleCard(".card-rooms");
   } else if (event.code === "KeyC") {
     togglePath();
-  } else if (event.code === "Space") {
+  } else if (event.code === "KeyP") {
     event.preventDefault();
     playPause();
   }

@@ -9,6 +9,8 @@ import { rememberFocus } from "./focus";
 
 /** Words shown as a wide chip instead of a key cap. */
 const CHIPS = new Set(["Drag", "Wheel", "Joystick", "Click", "Plan", "Top edge"]);
+/** Key caps drawn wider than a letter key (the space bar). */
+const WIDE_KEYS = new Set(["␣"]);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -60,7 +62,7 @@ export class ControlsCard {
       const list = el("dl");
       for (const row of group.rows) {
         const keys = el("dt");
-        for (const key of row.keys) keys.append(el(CHIPS.has(key) ? "span" : "kbd", CHIPS.has(key) ? "chip" : "", key));
+        for (const key of row.keys) keys.append(el(CHIPS.has(key) ? "span" : "kbd", CHIPS.has(key) ? "chip" : WIDE_KEYS.has(key) ? "wide" : "", key));
         const action = el("dd");
         action.append(el("span", "", row.action));
         if (row.note) action.append(el("small", "", row.note));
