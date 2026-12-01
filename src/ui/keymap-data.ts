@@ -50,6 +50,8 @@ export function keymap(editing: boolean): KeyGroup[] {
       column: "right",
       rows: [
         { keys: ["F"], action: "Search places" },
+        { keys: ["G"], action: "Open / close Walk to", note: "Go to a place" },
+        { keys: ["R"], action: "Open / close Rooms" },
         ...(editing ? [{ keys: ["+"], action: "Add a place at the next click" }] : []),
         { keys: ["P"], action: "Show / hide places and rooms" },
         editing

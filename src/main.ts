@@ -435,6 +435,14 @@ function openRouteCard(): void {
   ui.columnCards.querySelector(".card-route")?.classList.remove("folded");
 }
 
+/** G and R: open or fold a card of the left column (Walk to, Rooms); opening gives the mouse back. */
+function toggleCard(selector: string): void {
+  const card = ui.columnCards.querySelector<HTMLElement>(selector);
+  if (!card || card.hidden) return;
+  const open = card.classList.toggle("folded") === false;
+  if (open) controls.setLooking(false);
+}
+
 // ── Adding a place (+) ─────────────────────────────────────────────────
 
 function startAdd(): void {
@@ -501,6 +509,10 @@ window.addEventListener("keydown", (event) => {
     startAdd();
   } else if (event.code === "KeyP") {
     poi.setPlacesVisible(!poi.placesVisible);
+  } else if (event.code === "KeyG") {
+    toggleCard(".card-route");
+  } else if (event.code === "KeyR") {
+    toggleCard(".card-rooms");
   } else if (event.code === "KeyC") {
     togglePath();
   } else if (event.code === "Space") {
