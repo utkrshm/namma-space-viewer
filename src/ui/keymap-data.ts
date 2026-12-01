@@ -29,7 +29,7 @@ export function keymap(editing: boolean): KeyGroup[] {
         { keys: ["S", "↓"], action: "Move back" },
         { keys: ["A", "←"], action: "Move left" },
         { keys: ["D", "→"], action: "Move right" },
-        { keys: ["Q", "E"], action: "Move up / down" },
+        { keys: ["Q", "E"], action: "Move up / down", note: "Off the floor, hover; come down to stand" },
         { keys: ["J"], action: "Jump", note: "Land on a bed or table; walk off to drop" },
         { keys: ["Shift"], action: "Move faster", note: "Hold with a move key" },
         { keys: ["Wheel"], action: "Step forward / back" },

@@ -19,8 +19,10 @@
 //   - J jumps (this site's own): up about a metre and a little forward, under gravity. The feet
 //     land on whatever is under them, a table or a bed as well as the floor, and the walker then
 //     stands on it: W A S D walk on it, and stepping past its edge falls to the next surface
-//     below. Back on the floor, free fly carries on as before. While standing on something or in
-//     the air, Q / E do nothing. Needs the scene's mesh (a `GroundedBoundary`).
+//     below. Back on the floor, free fly carries on as before. Q / E off the floor (in the air or
+//     on something) hover: the camera rises or sinks and then holds its height, also past an
+//     edge, until it comes down onto a surface (it then stands there) or hovers out over the
+//     floor (free fly again). Needs the scene's mesh (a `GroundedBoundary`).
 //
 // Units: viewer space (y up). Speeds are in camera heights per second (one camera height is
 // about 1.5 m). Collision: every step of the goal and of the camera is passed through `area`.
@@ -92,9 +94,20 @@ export class FlyControls {
    * Set from a jump until the feet are back on the floor: `feet` is the viewer y of the feet,
    * `eye` the camera's height above them (lower only where a ceiling presses the camera down),
    * `vy` the vertical speed and `drift` the jump's forward speed (both viewer units per second),
-   * `airborne` false while standing on something.
+   * `airborne` false while standing on something, `hover` true after Q / E (no gravity: the
+   * height holds), with `lift` its eased vertical speed (viewer units per second) and
+   * `liftEase` the easing's own state.
    */
-  private body: { feet: number; eye: number; vy: number; drift: THREE.Vector3; airborne: boolean } | null = null;
+  private body: {
+    feet: number;
+    eye: number;
+    vy: number;
+    drift: THREE.Vector3;
+    airborne: boolean;
+    hover: boolean;
+    lift: number;
+    liftEase: { v: number };
+  } | null = null;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -174,11 +187,13 @@ export class FlyControls {
       // The eye height is kept through the jump; a camera flown up high starts from mid-air and falls.
       const ground = area.groundBelow(position.x, position.y, position.z);
       const eye = THREE.MathUtils.clamp(position.y - ground, EYE_MIN_M * unit, EYE_MAX_M * unit);
-      this.body = { feet: position.y - eye, eye, vy: 0, drift: new THREE.Vector3(), airborne: false };
+      this.body = { feet: position.y - eye, eye, vy: 0, drift: new THREE.Vector3(), airborne: false, hover: false, lift: 0, liftEase: { v: 0 } };
       this.goal.copy(position);
       this.velocity.y.v = 0;
     }
     this.body.airborne = true;
+    this.body.hover = false;
+    this.body.lift = 0;
     this.body.vy = Math.sqrt(2 * GRAVITY_M * JUMP_HEIGHT_M) * unit;
     this.body.drift.set(-Math.sin(this.goalYaw), 0, -Math.cos(this.goalYaw)).multiplyScalar(JUMP_FORWARD_M_S * unit);
   }
@@ -193,7 +208,9 @@ export class FlyControls {
       const move = MOVE_KEYS[code];
       if (move) input.add(new THREE.Vector3(...move));
     }
-    if (this.body) input.y = 0; // Q / E do nothing in the air or on top of something
+    // Off the floor, Q / E hover (see stepBody) instead of moving the goal.
+    const lift = this.body ? THREE.MathUtils.clamp(input.y, -1, 1) : 0;
+    if (this.body) input.y = 0;
     if (input.lengthSq() > 1) input.normalize();
     if (input.lengthSq() > 0) {
       const speed = MOVE_SPEED * (this.fast ? FAST_MULTIPLIER : 1) * deltaTime;
@@ -207,7 +224,7 @@ export class FlyControls {
     this.applyOrientation();
 
     if (this.body && isGrounded(this.area)) {
-      this.stepBody(this.area, deltaTime);
+      this.stepBody(this.area, deltaTime, lift * MOVE_SPEED * (this.fast ? FAST_MULTIPLIER : 1));
       return;
     }
     this.body = null;
@@ -226,13 +243,23 @@ export class FlyControls {
    * One frame of a jump or of standing on something: the plan position eases to the goal as
    * usual, the height follows gravity in the air and the surface under the feet otherwise.
    */
-  private stepBody(area: GroundedBoundary, deltaTime: number): void {
+  private stepBody(area: GroundedBoundary, deltaTime: number, liftSpeed: number): void {
     const body = this.body!;
     const unit = area.unitsPerMetre;
     const position = this.camera.position;
     const feetBefore = body.feet;
 
-    if (body.airborne) {
+    if (liftSpeed !== 0 && !body.hover) {
+      // Q / E: stop falling or jumping and hover from here.
+      body.hover = true;
+      body.airborne = false;
+      body.vy = 0;
+      body.drift.set(0, 0, 0);
+    }
+    if (body.hover) {
+      body.lift = smoothDamp(body.lift, liftSpeed, body.liftEase, SMOOTH_TIME, deltaTime);
+      body.feet += body.lift * deltaTime;
+    } else if (body.airborne) {
       body.vy -= GRAVITY_M * unit * deltaTime;
       body.feet += body.vy * deltaTime;
     }
@@ -243,9 +270,11 @@ export class FlyControls {
     );
     // The higher of the feet before and after: what the feet are about to land on must not push the body away.
     area.move(position, next, Math.max(feetBefore, body.feet));
-    if (body.airborne && body.vy > 0 && position.y < next.y - 1e-6) {
+    const rising = (body.airborne && body.vy > 0) || (body.hover && body.lift > 0);
+    if (rising && position.y < next.y - 1e-6) {
       // Head against the ceiling: the rise stops there.
       body.vy = 0;
+      body.lift = 0;
       body.feet = Math.max(feetBefore, Math.min(body.feet, position.y - body.eye));
     }
 
@@ -253,7 +282,13 @@ export class FlyControls {
     // passing through a thin table top in one frame.
     const step = STEP_M * unit;
     const ground = area.groundBelow(position.x, Math.max(body.feet, feetBefore) + step, position.z);
-    if (body.airborne) {
+    if (body.hover) {
+      if (body.feet <= ground) {
+        body.feet = ground; // came down onto something: stand on it
+        body.hover = false;
+        body.lift = 0;
+      }
+    } else if (body.airborne) {
       if (body.vy <= 0 && body.feet <= ground) {
         body.feet = ground;
         body.airborne = false;
@@ -270,7 +305,7 @@ export class FlyControls {
     if (Math.abs(position.y - (body.feet + body.eye)) > 1e-6) area.move(position, new THREE.Vector3(position.x, body.feet + body.eye, position.z), body.feet);
     this.goal.y = position.y;
     this.velocity.y.v = 0;
-    // Back on the floor: free fly as before.
+    // Back on the floor, or hovering over it: free fly as before.
     if (!body.airborne && ground <= area.floorY + step) this.body = null;
   }
 
