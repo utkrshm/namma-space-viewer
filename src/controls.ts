@@ -15,7 +15,9 @@
 //   - The mouse wheel steps a fixed distance forward / back per wheel event, whatever its size.
 //   - Every move and turn eases in and out: the camera follows its goal with a critically damped
 //     spring (smooth time 0.1 s, 0.05 s while dragging), so it settles about 0.2 s after input stops.
-//   - The on-screen joystick (src/ui/joystick.ts) gives forward / sideways input like W A S D.
+//   - The on-screen joystick (src/ui/joystick.ts) turns the view: left / right turns, up / down
+//     looks up / down, faster the further the knob is pushed (a gentle curve near the centre).
+//     The keys move meanwhile, so a mouse on the joystick can steer while the keyboard walks.
 //   - J jumps (this site's own): up about a metre and a little forward, under gravity. The feet
 //     land on whatever is under them, a table or a bed as well as the floor, and the walker then
 //     stands on it: W A S D walk on it, and stepping past its edge falls to the next surface
@@ -37,6 +39,9 @@ const DRAG_TURN = 2 * Math.PI; // radians per view height of drag
 /** Radians per view height of mouse movement while the pointer is locked (gentler than a drag). */
 const LOOK_TURN = Math.PI;
 const WHEEL_STEP = 0.06; // camera heights per wheel event
+/** Turn speeds of the joystick at full push, radians per second. */
+const STICK_YAW_SPEED = THREE.MathUtils.degToRad(120);
+const STICK_PITCH_SPEED = THREE.MathUtils.degToRad(80);
 const SMOOTH_TIME = 0.1;
 const DRAG_SMOOTH_TIME = 0.05;
 const MAX_PITCH = THREE.MathUtils.degToRad(88);
@@ -93,7 +98,7 @@ export class FlyControls {
   private readonly velocity = { yaw: { v: 0 }, pitch: { v: 0 }, x: { v: 0 }, y: { v: 0 }, z: { v: 0 } };
   private readonly held = new Set<string>();
   private fast = false;
-  private stick = { forward: 0, right: 0 };
+  private turnStick = { up: 0, right: 0 };
   private dragging: { id: number; x: number; y: number; started: boolean } | null = null;
   /**
    * Set from a jump until the feet are back on the floor: `feet` is the viewer y of the feet,
@@ -167,13 +172,6 @@ export class FlyControls {
     return this.dragging?.started ?? false;
   }
 
-  /** Joystick input, each in [-1, 1] (forward, right). */
-  setStick(forward: number, right: number): void {
-    const moving = forward !== 0 || right !== 0;
-    if (moving && this.stick.forward === 0 && this.stick.right === 0) this.onInput();
-    this.stick = { forward, right };
-  }
-
   /** True from a jump until the feet are back on the floor (in the air or standing on something). */
   get offFloor(): boolean {
     return this.body !== null;
@@ -203,12 +201,29 @@ export class FlyControls {
     this.body.drift.set(-Math.sin(this.goalYaw), 0, -Math.cos(this.goalYaw)).multiplyScalar(JUMP_FORWARD_M_S * unit);
   }
 
+  /** Joystick turning input, each in [-1, 1]: up (look up) and right (turn right). */
+  setTurnStick(up: number, right: number): void {
+    const turning = up !== 0 || right !== 0;
+    if (turning && this.turnStick.up === 0 && this.turnStick.right === 0) {
+      this.onInput();
+      if (this.enabled && Math.abs(this.velocity.yaw.v) + Math.abs(this.velocity.pitch.v) < 1e-4) this.syncGoalToCamera();
+    }
+    this.turnStick = { up, right };
+  }
+
   update(deltaTime: number): void {
     if (!this.enabled) this.body = null; // something else moves the camera now
     if (!this.enabled || deltaTime <= 0) return;
 
+    // Joystick turning: speed grows with the square of the push, for fine control near the centre.
+    const { up, right } = this.turnStick;
+    if (up !== 0 || right !== 0) {
+      this.goalYaw -= right * Math.abs(right) * STICK_YAW_SPEED * deltaTime;
+      this.goalPitch = THREE.MathUtils.clamp(this.goalPitch + up * Math.abs(up) * STICK_PITCH_SPEED * deltaTime, MIN_PITCH, MAX_PITCH);
+    }
+
     // Moving: the goal moves at a constant speed; the camera eases toward it.
-    const input = new THREE.Vector3(this.stick.right, 0, this.stick.forward);
+    const input = new THREE.Vector3();
     for (const code of this.held) {
       const move = MOVE_KEYS[code];
       if (move) input.add(new THREE.Vector3(...move));

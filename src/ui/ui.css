@@ -129,6 +129,7 @@ body:not(.loading) .column,
 body:not(.loading) .joystick {
   transition:
     top 380ms var(--ease),
+    bottom 380ms var(--ease),
     opacity 500ms var(--ease),
     visibility 500ms;
 }
@@ -1033,8 +1034,8 @@ body.free-roam:not(.header-open) .path-bar {
   /* Above the full-width bottom bar. */
   bottom: 104px;
   z-index: 15;
-  width: 96px;
-  height: 96px;
+  width: 136px;
+  height: 136px;
   touch-action: none;
   cursor: grab;
 }
@@ -1053,13 +1054,18 @@ body.free-roam:not(.header-open) .path-bar {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
   border-radius: 50%;
   background: var(--text);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
   transition: transform 220ms var(--ease);
+}
+
+/* With the path bar away (free roam, header hidden), the joystick drops into its place. */
+body.free-roam:not(.header-open) .joystick {
+  bottom: calc(var(--gutter) + 8px);
 }
 
 .joystick.active {

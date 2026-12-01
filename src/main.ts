@@ -139,7 +139,7 @@ const pathBar = new PathBar($("path-bar"), player, {
     return picture && state.meta ? `${ASSET_BASE}/${state.meta.id}/${picture}` : null;
   },
 });
-new Joystick($("joystick"), (forward, right) => controls.setStick(forward, right));
+new Joystick($("joystick"), (up, right) => controls.setTurnStick(up, right));
 
 // The Rooms and Walk to cards start folded to their title line; click the title to open one.
 // The rest of the card goes in a wrapper whose height eases open and shut (ui.css, .card-fold).

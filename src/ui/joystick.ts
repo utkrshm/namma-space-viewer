@@ -1,8 +1,8 @@
-// The wheel at the bottom right (captures.studio's on-screen control): drag the knob to move.
-// Up / down is forward / back, left / right moves sideways; the push is proportional to how far
-// the knob is from the centre, and it springs back on release.
+// The wheel at the bottom right: drag the knob to turn the view (the keyboard moves, the mouse
+// turns, so the wheel turns too). Left / right turns left / right, up / down looks up / down; the
+// further the knob is from the centre, the faster the turn, and it springs back on release.
 
-const RADIUS = 30; // pixels of knob travel for full speed
+const RADIUS = 44; // pixels of knob travel for full speed
 
 export class Joystick {
   private readonly knob: HTMLElement;
@@ -11,10 +11,11 @@ export class Joystick {
 
   constructor(
     root: HTMLElement,
-    private readonly onMove: (forward: number, right: number) => void,
+    /** Knob position, each in [-1, 1]: right (turn right) and up (look up). */
+    private readonly onMove: (up: number, right: number) => void,
   ) {
     root.setAttribute("role", "application");
-    root.setAttribute("aria-label", "Joystick: drag to move");
+    root.setAttribute("aria-label", "Joystick: drag to look around");
     root.innerHTML = `<div class="joystick-ring"></div><div class="joystick-knob"></div>`;
     this.knob = root.querySelector(".joystick-knob")!;
 
