@@ -14,7 +14,7 @@
 //
 // Events (on `window`, `detail` in brackets):
 //   nav:go       {id: string}   in: plan a route to the POI or room with this id and walk it
-//   nav:route    {id, plan}     out: a route was planned (plan: PlanFound)
+//   nav:route    {id, label, plan} out: a route was planned (plan: PlanFound)
 //   nav:arrived  {id, kind}     out: the walk reached the destination (kind: "poi" | "room" | "point")
 //   nav:stopped  {}             out: the walk was stopped before the end
 //
@@ -359,7 +359,7 @@ export class NavDirector {
     this.layer.setSelected(destination.id);
     this.panel.showPlan(result, destination.label);
     this.panel.setState("planned");
-    window.dispatchEvent(new CustomEvent("nav:route", { detail: { id: destination.id, plan: result } }));
+    window.dispatchEvent(new CustomEvent("nav:route", { detail: { id: destination.id, label: destination.label, plan: result } }));
     return true;
   }
 

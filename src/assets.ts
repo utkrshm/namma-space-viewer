@@ -27,6 +27,8 @@ export interface SceneMeta {
   video: { url: string; bytes: number; width: number; height: number; fps: number; duration_s: number };
   poster: string;
   poses: { url: string; count: number };
+  /** Chunk LOD bundle (lod-meta.json and block files), streamed by the app; see tools/build_lod.sh. */
+  lod?: { url: string; blocks: number; levels: number; bytes: number };
   /** Navigation bundle (POIs, rooms, walkable grid); added by tools/add_nav_bundle.sh. */
   nav?: { url: string };
   /** Optional mesh of the room (GLB, floor frame: metres, z up), placed with the bundle's viewer_from_floor. */

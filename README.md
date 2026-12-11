@@ -7,6 +7,21 @@ movement mechanics and the on-screen joystick follow the
 [captures.studio showcase viewer](https://www.captures.studio/showcase/CoQICzAJ2MCmAoVxa91t),
 in this site's own colours. The capture video is not shown.
 
+- **Phone app (`?app=1`):** the page the Round 3 Android app opens in its WebView. It uses the same
+  viewer and cards in a portrait layout (`src/app/app.css`). There is no header, scene picker, plan,
+  capture-path bar or keymap, and the "use a desktop" screen is off.
+  - **Start:** the walkable cell nearest the centre of the walkable floor (`fall.middle()`), level, at
+    eye height.
+  - **Streaming:** the splat streams as Aholo chunk LOD when the scene's `meta.json` has `lod`
+    (`tools/build_lod.sh <scene>`: blocks that are never split vertically, 5 levels, the coarsest two
+    always loaded). `?budget=` caps the splats drawn at once (default 1.2 M); blocks outside the view
+    stay loaded within it (`?cull=1` unloads them).
+  - **AR hand-off:** after a route is planned, "Navigate in AR" calls the app's `NammaAR.start(json)`
+    with the route's end (floor frame, metres; `src/app/bridge.ts`).
+  - **Fonts:** Geist is served from `public/fonts`, because the phone may not reach Google Fonts.
+  - **Build and check:** `npx vite build --outDir build/app-dist` builds it for the laptop server
+    (`spacegen.arnav.server --web build/app-dist --assets build/assets`). `node tools/app_check.mjs
+    <scene> <out>` checks it at phone size. `?lod=1` streams the LOD on the desktop page too.
 - **Loading:** a dark field of faint, twinkling dots, then a blurred dot mosaic of the scene's
   poster fading in, a thin progress bar and the percentage. No spinner and no spherical reveal;
   the screen fades out when the splat is ready (`src/ui/loader.ts`). As it fades, the splat

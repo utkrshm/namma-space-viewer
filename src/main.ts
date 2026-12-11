@@ -30,6 +30,23 @@ import type { BundleRoom } from "./rooms/model";
 import { MeshCollider } from "./rooms/collision";
 import { WalkableArea, type Boundary } from "./walkable";
 
+// The phone app (`?app=1`, opened by the Android app's WebView): the same viewer in a phone
+// layout (src/app/app.css). No header, scene picker, plan, capture-path bar or keymap; the scene
+// streams as chunk LOD when it has a bundle; the visitor starts in the middle of the map; a
+// planned route can be handed to the AR screen (src/app/bridge.ts).
+const APP = new URLSearchParams(location.search).has("app");
+document.body.classList.toggle("app", APP);
+/** Chunk LOD settings: `?budget=` splats drawn at once (default 1.2 M in the app). Blocks outside
+ * the view stay loaded within the budget, so turning around does not reload them (`?cull=1`
+ * unloads them instead; on the emulator that left black gaps for seconds: 12 % of frames against
+ * 4 %, outputs/arnav/demo). */
+const LOD_PARAMS = new URLSearchParams(location.search);
+const LOD = {
+  maxBudget: Number(LOD_PARAMS.get("budget") ?? 1_200_000),
+  movingMinLevel: 2,
+  frustumCulling: LOD_PARAMS.get("cull") === "1",
+};
+
 // Scene opened when the URL has no #<scene-id>.
 const DEFAULT_SCENE = "house";
 const FREE_FOV = 62;
@@ -185,6 +202,11 @@ ui.columnCards.querySelectorAll<HTMLElement>(".card").forEach(foldable);
 document.documentElement.style.setProperty("--route", ROUTE_COLOUR);
 
 function scaleUi(): void {
+  // On the phone CSS pixels are already device-independent: no scaling.
+  if (APP) {
+    document.documentElement.style.setProperty("--ui", "1");
+    return;
+  }
   const scale = Math.min(Math.max(Math.min(innerWidth / 1440, innerHeight / 900), 0.7), 1.25);
   document.documentElement.style.setProperty("--ui", scale.toFixed(3));
 }
@@ -288,7 +310,7 @@ async function openScene(id: string): Promise<void> {
   state.track = track;
   player.setTrack(track, pathStops(poses.map((p) => p.t), poses.map(() => null)), meta.start_t);
 
-  void loadNavBundle(meta).then(
+  const navReady = loadNavBundle(meta).then(
     async (bundle) => {
       if (token !== state.loadToken) return;
       await poi.setScene(meta.id, `${ASSET_BASE}/${meta.id}/`, meta.viewer_from_world, bundle, { meshUrl: meta.mesh?.url, bounds: meta.bounds });
@@ -313,18 +335,33 @@ async function openScene(id: string): Promise<void> {
   );
 
   // Start free-roaming from the capture camera at start_t, so the first view is a good one.
+  // The app starts in the middle of the map instead (the walkable cell nearest the centre of
+  // the walkable floor), level, at eye height, once the navigation data is in.
   const start = track.sample(meta.start_t);
   viewer.camera.position.copy(start.position);
   viewer.camera.quaternion.copy(start.quaternion);
+  if (APP) {
+    await navReady;
+    if (token !== state.loadToken) return;
+    const middle = fall.middle();
+    viewer.camera.position.set(middle.x, 1, middle.z);
+    const yaw = new THREE.Euler().setFromQuaternion(start.quaternion, "YXZ").y;
+    viewer.camera.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0, "YXZ"));
+  }
   viewer.camera.fov = FREE_FOV;
   viewer.camera.updateProjectionMatrix();
   controls.enabled = true;
   controls.syncFromCamera();
 
-  await viewer.load(sceneUrl(meta.id, meta.splat.url), meta.viewer_from_world, (progress) => {
+  const onProgress = (progress: { phase: string; loaded: number; total: number }) => {
     if (progress.phase === "download" && progress.total > 0) loader.progress(progress.loaded / progress.total);
     else loader.progress(null);
-  });
+  };
+  // The app streams the scene by block and level when the scene has a LOD bundle (`?lod=1` does
+  // the same on the site, for checks).
+  const lod = (APP || new URLSearchParams(location.search).has("lod")) && meta.lod;
+  if (lod) await viewer.loadLod(sceneUrl(meta.id, lod.url), meta.viewer_from_world, LOD, onProgress);
+  else await viewer.load(sceneUrl(meta.id, meta.splat.url), meta.viewer_from_world, onProgress);
   if (token !== state.loadToken) return;
   // The splat stays hidden while the loading screen fades; once the page is fully shown, it
   // appears from the camera outwards.
@@ -570,6 +607,8 @@ async function start(): Promise<void> {
   window.addEventListener("hashchange", routeFromHash);
   routeFromHash();
 }
+
+if (APP) void import("./app/bridge").then(({ mountAppBridge }) => mountAppBridge());
 
 // Handle for the browser checks in tests/browser (they read the camera and call `pick`).
 (window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, fall, THREE };

@@ -13,7 +13,10 @@ export class FirstHint {
   constructor() {
     this.root.className = "first-hint ui-scaled";
     this.root.setAttribute("role", "status");
-    this.root.innerHTML = `
+    // The phone app (body.app) is driven by touch: drag to look, the joystick to move.
+    this.root.innerHTML = document.body.classList.contains("app")
+      ? `<span><b>Drag</b> to look around</span><i aria-hidden="true"></i><span><b>Joystick</b> to move</span>`
+      : `
       <span><b>Click</b> to look around</span>
       <i aria-hidden="true"></i>
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows to move</span>

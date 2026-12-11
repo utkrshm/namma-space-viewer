@@ -139,7 +139,7 @@ export class OutOfMapFall {
    * The middle of the map (x and z, viewer space): the walkable cell nearest the centre of all
    * walkable cells. Without a kit, the allowed point nearest the centre of the splat's bounds.
    */
-  private middle(): { x: number; z: number } {
+  middle(): { x: number; z: number } {
     const kit = this.host.kit();
     if (!kit) {
       const bounds = this.host.bounds();

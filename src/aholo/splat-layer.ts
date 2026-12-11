@@ -24,6 +24,7 @@ import {
   SplatUtils,
   Vector3,
   createViewer,
+  createViewerContext,
   setViewerConfig,
   type Splat,
   type Viewer as AholoViewer,
@@ -83,6 +84,31 @@ const DEFAULTS: Omit<AholoOptions, "background"> = {
   autoFree: true,
 };
 
+/**
+ * Chunk LOD (`loadLod`): the scene split into blocks, each at several levels, written by
+ * `splat-transform lod:auto-chunk` (tools/build_lod.sh). Aholo keeps the coarse levels loaded
+ * and streams finer blocks by their size on screen, within `maxBudget` splats; blocks outside
+ * the view are culled and idle ones freed.
+ */
+export interface LodOptions {
+  /** Most splats drawn at once (the phone's budget). */
+  maxBudget: number;
+  /** Finest level used while the camera moves (0 = finest); finer blocks load when it stops. */
+  movingMinLevel: number;
+  /** Unload blocks outside the view (saves memory; turning around reloads them). */
+  frustumCulling: boolean;
+}
+
+/** One streamed block file, for the page's log and tests (`gausswalk.viewer.aholo.lodLog`). */
+export interface LodLoad {
+  url: string;
+  bytes: number;
+  ms: number;
+}
+
+type LodSplat = InstanceType<typeof SplatUtils.LodSplat>;
+type LodMeta = ConstructorParameters<typeof SplatUtils.LodSplat>[0];
+
 /** The splat's own uniform scale and the inverse of its placement, for the fade rule. */
 interface Placement {
   worldFromViewer: THREE.Matrix4;
@@ -94,6 +120,9 @@ export class AholoSplatLayer {
   private readonly viewer: AholoViewer;
   private readonly camera = new PerspectiveCamera(70, 1, 0.02, 400);
   private splat: Splat | null = null;
+  private lod: LodSplat | null = null;
+  /** Block files streamed so far (chunk LOD only). */
+  readonly lodLog: LodLoad[] = [];
   private placement: Placement | null = null;
   private loadToken = 0;
   private readonly fade = new SplatModifier(
@@ -176,7 +205,70 @@ export class AholoSplatLayer {
   }
 
   get loaded(): boolean {
-    return this.splat !== null;
+    return this.splat !== null || this.lod !== null;
+  }
+
+  /**
+   * Stream a chunk LOD bundle (`lod-meta.json` and its block files), placed with
+   * `viewerFromWorld` (row-major 4x4). Resolves when the first always-loaded coarse file is in,
+   * so the whole scene shows at once; finer blocks keep streaming as the camera moves.
+   */
+  async loadLod(metaUrl: string, viewerFromWorld: number[], options: LodOptions, onProgress: (p: LoadProgress) => void): Promise<void> {
+    const token = ++this.loadToken;
+    this.unload();
+
+    const response = await fetch(metaUrl);
+    if (!response.ok) throw new Error(`LOD metadata download failed: ${response.status} ${metaUrl}`);
+    const meta = (await response.json()) as LodMeta;
+    if (token !== this.loadToken) return;
+    const base = new URL(metaUrl, location.href);
+    meta.files = meta.files.map((file) => new URL(file, base).href);
+
+    // Each block file is fetched and parsed here, so the page can count and log what streams.
+    const permanent = new Set(meta.permanentFiles.map((index) => meta.files[index]));
+    let firstBlocks!: () => void;
+    const coarseReady = new Promise<void>((resolve) => (firstBlocks = resolve));
+    const { SplatFileType, SplatPackType } = SplatLoader;
+    const loadResource = async (url: string, signal?: AbortSignal) => {
+      const started = performance.now();
+      const file = await fetch(url, { signal });
+      if (!file.ok || !file.body) throw new Error(`block download failed: ${file.status} ${url}`);
+      const bytes = Number(file.headers.get("Content-Length") ?? 0);
+      const data = await SplatLoader.parseSplatData(SplatFileType.ESZ, { stream: file.body, contentLength: bytes }, SplatPackType.Compressed, {
+        maxShDegree: this.options.shDegree,
+        stream: false,
+      });
+      this.lodLog.push({ url, bytes, ms: Math.round(performance.now() - started) });
+      // The coarsest level covers the whole scene in one file: the scene can show once one of
+      // the always-loaded files is in (Aholo asks for the next one when it needs it).
+      if (permanent.has(url)) {
+        onProgress({ phase: "download", loaded: 1, total: 1 });
+        firstBlocks();
+      }
+      return data;
+    };
+
+    const lod = new SplatUtils.LodSplat(
+      meta,
+      { maxBudget: options.maxBudget, movingMinLevel: options.movingMinLevel, frustumCullingEnabled: options.frustumCulling },
+      createViewerContext(this.viewer),
+      loadResource,
+    );
+    const matrix = new THREE.Matrix4().fromArray(viewerFromWorld).transpose();
+    const position = new THREE.Vector3();
+    const quaternion = new THREE.Quaternion();
+    const scale = new THREE.Vector3();
+    matrix.decompose(position, quaternion, scale);
+    lod.container.position.set(position.x, position.y, position.z);
+    lod.container.quaternion.set(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
+    lod.container.scale.set(scale.x, scale.y, scale.z);
+    lod.container.updateMatrixWorld(true);
+
+    this.placement = { worldFromViewer: matrix.clone().invert(), unitsPerViewerUnit: 1 / Math.abs(scale.x) };
+    this.lod = lod;
+    this.viewer.getScene().add(lod.container);
+    lod.start();
+    await coarseReady;
   }
 
   /**
@@ -232,11 +324,12 @@ export class AholoSplatLayer {
 
   /** False while the whole splat is hidden (the mesh view covers the scene). */
   get visible(): boolean {
-    return this.splat?.visible ?? false;
+    return this.lod ? this.lod.container.visible : (this.splat?.visible ?? false);
   }
 
   /** Show or hide the whole splat. */
   setVisible(visible: boolean): void {
+    if (this.lod) this.lod.container.visible = visible;
     if (this.splat) this.splat.visible = visible;
   }
 
@@ -245,6 +338,7 @@ export class AholoSplatLayer {
    * to remove the rule. Each change repacks the splat on the GPU.
    */
   setFade(fade: { centre: THREE.Vector3; radius: number; edge: number } | null): void {
+    // Single-file splats only (the mesh view, a site check); see setIntro for chunk LOD.
     const splat = this.splat;
     if (!splat || !this.placement) return;
     if (!fade) {
@@ -260,7 +354,7 @@ export class AholoSplatLayer {
       this.fadeOn = true;
       this.applyModifiers();
     }
-    splat.updateVersion();
+    this.splat?.updateVersion();
   }
 
   /**
@@ -268,6 +362,8 @@ export class AholoSplatLayer {
    * glowing edge of width `sigma`. Pass null to remove the rule once the wave covers the scene.
    */
   setIntro(intro: { centre: THREE.Vector3; radius: number; edge: number; sigma: number; glow: THREE.Color } | null): void {
+    // Not with chunk LOD: blocks that stream in later keep the wave's radius from when they were
+    // made, so far blocks stayed hidden behind it. The coarse scene simply appears instead.
     const splat = this.splat;
     if (!splat || !this.placement) return;
     if (!intro) {
@@ -290,11 +386,13 @@ export class AholoSplatLayer {
       this.introOn = true;
       this.applyModifiers();
     }
-    splat.updateVersion();
+    this.splat?.updateVersion();
   }
 
   private applyModifiers(): void {
-    this.splat?.setModifiers([...(this.introOn ? [this.intro] : []), ...(this.fadeOn ? [this.fade] : [])]);
+    const modifiers = [...(this.introOn ? [this.intro] : []), ...(this.fadeOn ? [this.fade] : [])];
+    this.splat?.setModifiers(modifiers);
+    this.lod?.setModifiers(modifiers);
   }
 
   /** Size of the drawing area, CSS pixels. */
@@ -315,6 +413,8 @@ export class AholoSplatLayer {
       c.updateProjectionMatrix();
     }
     c.updateMatrixWorld(true);
+    // Chunk LOD: publish the view, so the blocks it needs are chosen and streamed.
+    this.lod?.tick(c);
     this.viewer.render();
   }
 
@@ -324,6 +424,16 @@ export class AholoSplatLayer {
   }
 
   private unload(): void {
+    const lod = this.lod;
+    if (lod) {
+      this.viewer.getScene().remove(lod.container);
+      lod.destroy();
+      this.lod = null;
+      this.lodLog.length = 0;
+      this.placement = null;
+      this.fadeOn = false;
+      this.introOn = false;
+    }
     const splat = this.splat;
     if (!splat) return;
     this.viewer.getScene().remove(splat);

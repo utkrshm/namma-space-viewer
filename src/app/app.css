@@ -1,0 +1,112 @@
+/* The phone app (body.app, `?app=1`; opened by the Android app's WebView). The same viewer and
+   cards as the site, laid out for a portrait phone: no header, plan, capture-path bar or keymap;
+   the Rooms and Walk to cards across the top; the joystick bottom right; "Navigate in AR" bottom
+   left once a route is planned. Colours and type are the site's (style.css). */
+
+/* The site's type, served with the page (public/fonts, Geist under the SIL Open Font License):
+   at the venue the phone is on the laptop's network and may not reach Google Fonts. */
+@font-face {
+  font-family: "Geist";
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/fonts/geist-latin.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  font-weight: 400 500;
+  font-display: swap;
+  src: url("/fonts/geist-mono-latin.woff2") format("woff2");
+}
+
+body.app {
+  --gutter: 12px;
+  --header-shift: 0px;
+}
+
+body.app .topbar,
+body.app .header-hotzone,
+body.app .column-right,
+body.app .path-bar,
+body.app .controls-button,
+body.app .desktop-only {
+  display: none !important;
+}
+
+/* The Walk to card's "or click a spot on the plan": there is no plan in the app. */
+body.app .route-plan-hint {
+  display: none;
+}
+
+body.app .column {
+  top: calc(env(safe-area-inset-top, 0px) + var(--gutter));
+  left: var(--gutter);
+  right: var(--gutter);
+  width: auto;
+  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 230px);
+}
+
+body.app .joystick {
+  right: 18px;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 22px);
+  width: 118px;
+  height: 118px;
+}
+
+body.app .joystick-knob {
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+}
+
+body.app .first-hint {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 158px);
+  max-width: calc(100vw - 2 * var(--gutter));
+  font-size: 12.5px;
+}
+
+/* "Navigate in AR": the site's primary button, as a pill. */
+.ar-button {
+  position: fixed;
+  left: var(--gutter);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 50px);
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: calc(100vw - 2 * var(--gutter) - 150px);
+  height: 46px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--you);
+  border-radius: 999px;
+  background: var(--you);
+  color: #07080a;
+  font: 500 14px/1 var(--sans);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  transition: transform 220ms var(--ease), opacity 220ms var(--ease);
+}
+
+.ar-button[hidden] {
+  display: none;
+}
+
+.ar-button:active {
+  transform: scale(0.97);
+}
+
+.ar-button svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ar-button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

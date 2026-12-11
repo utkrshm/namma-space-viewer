@@ -1147,14 +1147,14 @@ body.searching .joystick {
   filter: blur(2px);
 }
 
-/* ── Below 800 × 600: a "use a desktop" screen instead of the viewer ─────── */
+/* ── Below 800 × 600: a "use a desktop" screen instead of the viewer (not in the phone app) ── */
 
 .desktop-only {
   display: none;
 }
 
 @media (max-width: 799px), (max-height: 599px) {
-  .desktop-only {
+  body:not(.app) .desktop-only {
     position: fixed;
     inset: 0;
     z-index: 2147483000;
@@ -1189,12 +1189,12 @@ body.searching .joystick {
     color: var(--muted);
   }
 
-  .topbar,
-  .column,
-  .path-bar,
-  .joystick,
-  .add-hud,
-  .header-hotzone {
+  body:not(.app) .topbar,
+  body:not(.app) .column,
+  body:not(.app) .path-bar,
+  body:not(.app) .joystick,
+  body:not(.app) .add-hud,
+  body:not(.app) .header-hotzone {
     display: none !important;
   }
 }

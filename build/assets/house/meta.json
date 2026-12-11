@@ -98,5 +98,11 @@
  },
  "nav_frame_check": {
   "max_abs_difference": 4.6158166178145166e-10
+ },
+ "lod": {
+  "url": "lod/lod-meta.json",
+  "blocks": 17,
+  "levels": 5,
+  "bytes": 56867449
  }
 }

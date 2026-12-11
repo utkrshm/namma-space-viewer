@@ -3,7 +3,7 @@
 // (labels, outlines, route, mesh) with the same camera.
 
 import * as THREE from "three";
-import { AholoSplatLayer, aholoOptionsFromUrl } from "./aholo/splat-layer";
+import { AholoSplatLayer, aholoOptionsFromUrl, type LodOptions } from "./aholo/splat-layer";
 
 export interface LoadProgress {
   phase: "download" | "decode";
@@ -59,6 +59,12 @@ export class Viewer {
     // The Aholo layer frees the previous splat itself when it loads the next one.
     const token = ++this.loadToken;
     await this.aholo.load(url, viewerFromWorld, (progress) => token === this.loadToken && onProgress(progress));
+  }
+
+  /** Stream a chunk LOD bundle instead of one file (the app; see AholoSplatLayer.loadLod). */
+  async loadLod(metaUrl: string, viewerFromWorld: number[], options: LodOptions, onProgress: (p: LoadProgress) => void): Promise<void> {
+    const token = ++this.loadToken;
+    await this.aholo.loadLod(metaUrl, viewerFromWorld, options, (progress) => token === this.loadToken && onProgress(progress));
   }
 
   /**
