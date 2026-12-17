@@ -164,6 +164,11 @@ export class ClearPlanner {
     return this.tiers[0].isWalkable(xy);
   }
 
+  /** True when a floor point is on any tier's cells (the grid as built, bridges on a scene with levels). */
+  onAnyTier(xy: Vec2): boolean {
+    return this.tiers.some((tier) => tier.isWalkable(xy));
+  }
+
   /** For checks: the view searches the last view plan ran (one per tier tried) and the states they visited. */
   lastViewWork = { searches: 0, expanded: 0 };
 

@@ -280,6 +280,24 @@ export function crossesLedge(grid: Grid, trueFloor: Float32Array, polyline: Vec2
 }
 
 /**
+ * The largest jump of the true floor (m) along a polyline between samples at most half a metre
+ * apart (as `crossesLedge` reads it): the height of the drop a route across a ledge takes.
+ */
+export function largestStep(grid: Grid, trueFloor: Float32Array, polyline: Vec2[]): number {
+  let last = NaN;
+  let lastS = -Infinity;
+  let worst = 0;
+  for (const { xy, s } of samples(polyline, grid.cell / 2)) {
+    const z = floorOfCell(grid, trueFloor, xy);
+    if (Number.isNaN(z)) continue;
+    if (!Number.isNaN(last) && s - lastS <= 0.5) worst = Math.max(worst, Math.abs(z - last));
+    last = z;
+    lastS = s;
+  }
+  return worst;
+}
+
+/**
  * One place where a route goes up or down a level. Read by the "Walk to" card's steps
  * (src/nav/route-panel.ts) and the direction HUD. Distances are along the plan's polyline.
  */

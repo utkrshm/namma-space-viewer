@@ -29,11 +29,16 @@
 // A blocked step is not a failure. The movement boundary (outline and collider) can stop the
 // walk on cells the grid calls walkable; the walk then learns those cells (blocked-cells.ts),
 // plans again from where the camera stands with them taken out of every planner tier, and goes
-// on along the new route without a stop (walk-splice.ts, `FloorWalker.splice`). It says there is
-// no way only after the whole chain failed with the learned cells applied: the route's stop, then
-// the destination afresh (every tier, every view-rule level, the standing point), from the snapped
-// start and from a wider snap. A contact that teaches nothing new ends the retries, so they cannot
-// spin. The walk is also planned again every WALK_REPLAN_M walked and whenever the camera strays
+// on along the new route without a stop (walk-splice.ts, `FloorWalker.splice`). A walk that
+// starts or goes on where the body does not fit (against or inside the mesh, or pushed off the
+// floor) gets out first: its lead-in passes through (walk-guard.ts) instead of learning cells
+// round a spot the route does not use. It says there is no way only after the whole chain failed
+// with the learned cells applied (route-search.ts: the route's stop, then the destination afresh
+// on every tier, every view-rule level and the standing point, from the snapped start and from a
+// wider snap), and then once more with the learned cells forgotten, from where the camera stands;
+// the message then says why in the scan's terms (RouteSearch.explainNoWay). A contact that
+// teaches nothing new goes straight to those last steps, so the retries cannot spin. The walk is
+// also planned again every WALK_REPLAN_M walked and whenever the camera strays
 // from its path, and takes the new route when it differs. Following a visitor never shows an
 // error while they move: a failed plan keeps the last route, the HUD says "Finding a way…", the
 // whole chain runs as soon as they stand still (it can take a second, so never while they move or
@@ -67,25 +72,23 @@ import { RouteView } from "./route-view";
 import type { MeshCollider } from "../rooms/collision.ts";
 import { ROUTE_COLOUR } from "./route-colour";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
-import { RELAXED, VIEW_RULES, ViewGoal, type ViewTarget } from "./view-goal.ts";
+import { VIEW_RULES, type ViewTarget } from "./view-goal.ts";
 import { BODY_RADIUS_M } from "../body.ts";
-import { BlockedCells, NO_WAY, replanAfterContact, type Contact } from "./blocked-cells.ts";
+import { BlockedCells, NO_WAY, replanAfterContact } from "./blocked-cells.ts";
+import { RouteSearch } from "./route-search.ts";
+import { WalkGuard } from "./walk-guard.ts";
 import { DirectionsHud } from "./directions-hud";
 import { formatDistance, guide, instructionText, locateOnPolyline, polylineLengthM } from "./guidance.ts";
 import { WALK_SHAPE } from "./clear-planner";
 import { WALKING_SPEED_MPS, formatDuration } from "./planner";
 import { continueWalk, takesReplan } from "./walk-splice.ts";
 
-/** How far from walkable floor the camera may stand and still start a walk, metres. */
-const START_SNAP_M = 1.5;
 /** While the visitor moves, the route is planned again this often, seconds. */
 const REPLAN_INTERVAL_S = 0.1;
 /** A move shorter than this (metres) does not re-plan the route. */
 const REPLAN_MOVE_M = 0.02;
 /** Closer than this to the stop (metres, along the route), a visitor walking on their own has arrived. */
 const ARRIVE_ON_FOOT_M = 0.3;
-/** Off the floor by more than START_SNAP_M (against furniture, say), the whole chain also starts from the nearest free cell this near, metres. */
-const WIDE_SNAP_M = 3;
 /** A guided walk is planned again after this many metres walked... */
 const WALK_REPLAN_M = 0.25;
 /** ...and whenever the camera is this far off the walk's path, metres. */
@@ -151,14 +154,14 @@ export class NavDirector {
   private readonly hud: DirectionsHud;
   /** Directions mode (see the file comment); stays true during a walk started from it. */
   private guiding = false;
-  /** Cells the movement boundary closed on the way to this destination (blocked-cells.ts). */
-  private blocked: BlockedCells | null = null;
+  /** The search for a way (route-search.ts): the planner, the sight index and the cells learned for this destination. */
+  private search: RouteSearch | null = null;
   /** Contacts learned for this destination (at most MAX_CONTACTS). */
   private contacts = 0;
-  /** The planner without the learned cells, for one base planner and one version of the cells. */
-  private detour: { base: ClearPlanner; version: number; planner: ClearPlanner } | null = null;
-  /** The last contact of the walk with the movement boundary (floor frame), kept by `walker.move`. */
-  private contact: Contact | null = null;
+  /** Each step of the walk through the movement boundary, and the lead-in from a stuck spot (walk-guard.ts). */
+  private readonly guard: WalkGuard;
+  /** The mesh collider (for whether the body fits where the camera stands), when the scene has one. */
+  private collider: MeshCollider | null = null;
   /** The walk under way (floor frame), and how far along it the route was last planned again, metres. */
   private currentWalk: GridWalk | null = null;
   private replannedAtM = 0;
@@ -204,15 +207,17 @@ export class NavDirector {
     });
 
     this.walker.onDone = () => this.arrive();
-    this.walker.move = (position, target) => {
-      const area = this.controls.area;
-      if (!area) position.copy(target);
-      else area.move(position, target);
-      // Allow small collision corrections, but don't advance a walk through a blocked wall.
-      const free = Math.hypot(position.x - target.x, position.z - target.z) <= 0.02 * (this.kit?.viewerUnitsPerMetre ?? 1);
-      if (!free && this.kit) this.contact = { at: viewerToFloorXY(this.kit, position), target: viewerToFloorXY(this.kit, target) };
-      return free;
-    };
+    this.guard = new WalkGuard({
+      move: () => {
+        const area = this.controls.area;
+        return area ? (position, target) => area.move(position as THREE.Vector3, target as THREE.Vector3) : null;
+      },
+      free: (position) => this.bodyFits(position as THREE.Vector3),
+      toFloor: (position) => viewerToFloorXY(this.kit!, position as THREE.Vector3),
+      unitsPerMetre: () => this.kit?.viewerUnitsPerMetre ?? 1,
+    });
+    // Small collision corrections pass; a step the boundary stops is a contact (walk-guard.ts).
+    this.walker.move = (position, target) => this.guard.step(position, target);
     // A blocked step learns the cells there and goes on along a route around them.
     this.walker.onBlocked = () => this.onContact();
     // The plan shows the route (orange, src/nav/route-colour.ts) and the viewer's own pointer.
@@ -252,8 +257,10 @@ export class NavDirector {
 
     this.kit = kit;
     this.planner = this.makePlanner(kit);
+    this.syncSearch();
     this.sight = await this.loadSight(meta, token);
     if (token !== this.token) return;
+    this.syncSearch();
     this.layer.setKit(kit);
     this.showPlaces(kit);
     // The POI layer's kit (POIs from pois.json, with the user's edits) replaces the bundle's.
@@ -269,8 +276,35 @@ export class NavDirector {
     if (!this.kit) return;
     this.kit = kit;
     this.planner = this.makePlanner(kit);
+    this.syncSearch();
     this.layer.setKit(kit);
     this.showPlaces(kit);
+  }
+
+  /** The search follows the kit, the planner and the sight index; the learned cells stay. */
+  private syncSearch(): void {
+    const { kit, planner } = this;
+    if (!kit || !planner) {
+      this.search = null;
+      return;
+    }
+    // The POI layer's kit shares the bundle's grid layout: the learned cells stay valid across it.
+    if (!this.search || !sameGrid(this.search.kit.grid, kit.grid)) {
+      this.search = new RouteSearch(kit, planner, this.sight, new BlockedCells(kit.grid, BODY_RADIUS_M));
+    }
+    this.search.kit = kit;
+    this.search.base = planner;
+    this.search.sight = this.sight;
+  }
+
+  /** True when the body fits at a viewer position: no overlap with the mesh, and on the planner's floor. */
+  private bodyFits(position: THREE.Vector3): boolean {
+    const kit = this.kit;
+    const planner = this.planner;
+    if (!kit || !planner) return true;
+    const collider = this.collider;
+    if (collider && collider.clearance(position) < collider.radius - 0.01 * kit.viewerUnitsPerMetre) return false;
+    return planner.onAnyTier(viewerToFloorXY(kit, position));
   }
 
   /**
@@ -303,9 +337,11 @@ export class NavDirector {
     this.meshTriangles = triangles;
     this.meshSurfaces = triangles ? ((collider as (MeshCollider & { allTriangles?: Float32Array }) | null)?.allTriangles ?? null) : null;
     this.meshClear = null;
+    this.collider = triangles ? collider : null;
     this.routeView.setOccluder(triangles);
     this.routeView.setCollider(collider);
     if (this.kit) this.planner = this.makePlanner(this.kit);
+    this.syncSearch();
   }
 
   /** For checks: the tier of the last plan (0 = keeps the body's clearance from the mesh). */
@@ -471,74 +507,64 @@ export class NavDirector {
 
   /** The planner with the learned cells taken out (the base planner while none are learned). */
   private routePlanner(): ClearPlanner | null {
-    const base = this.planner;
-    const blocked = this.blocked;
-    if (!base || !blocked || blocked.size === 0) return base;
-    if (this.detour?.base !== base || this.detour.version !== blocked.version) this.detour = { base, version: blocked.version, planner: base.without(blocked) };
-    return this.detour.planner;
+    return this.search?.planner() ?? this.planner;
   }
 
   /** A new destination, or none: no cells are known to be blocked. */
   private forgetBlocked(): void {
-    this.blocked = this.kit ? new BlockedCells(this.kit.grid, BODY_RADIUS_M) : null;
-    this.detour = null;
+    this.search?.forget();
     this.contacts = 0;
   }
 
-  /** A route from the camera to the stop of `plan` (the same final view), with the learned cells taken out. */
-  private planToStop(plan: PlanFound, from: Vec2 | null): Plan {
-    const planner = this.routePlanner();
-    if (!planner || !from) return { ...NO_WAY, code: "start_unwalkable", message: "You are not on a walkable spot. Move to the open floor and try again." };
-    const result = planner.plan(from, plan.polyline[plan.polyline.length - 1] as Vec2);
-    if (result.found && plan.view) result.view = plan.view;
-    return result;
+  /** The camera's floor point and heading (floor frame). */
+  private cameraOnFloor(): { here: Vec2; heading: number } {
+    const kit = this.kit!;
+    const camera = this.viewer.camera;
+    return { here: viewerToFloorXY(kit, camera.position), heading: kit.headingFromYaw(new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ").y) };
+  }
+
+  /** A route from the camera to the stop of `plan` (the same final view), with the learned cells taken out (route-search.ts). */
+  planToStop(plan: PlanFound, from: Vec2 | null): Plan {
+    return this.search ? this.search.planToStop(plan, from) : { ...NO_WAY, code: "start_unwalkable" };
+  }
+
+  /** Every way to the destination from where the camera stands, with the learned cells taken out (RouteSearch.planExhaustive). */
+  planExhaustive(destination: Destination, previous: PlanFound | null): Plan {
+    if (!this.search) return NO_WAY;
+    const { here, heading } = this.cameraOnFloor();
+    return this.search.planExhaustive(destination, previous, here, heading);
+  }
+
+  /** The whole chain, then once with the learned cells forgotten; a failure says why (RouteSearch.planOrExplain). */
+  private planOrExplain(destination: Destination, previous: PlanFound | null): Plan {
+    if (!this.search) return NO_WAY;
+    const { here, heading } = this.cameraOnFloor();
+    return this.search.planOrExplain(destination, previous, here, heading, this.contacts);
   }
 
   /**
-   * Every way to the destination from where the camera stands, with the learned cells taken out:
-   * the stop of `previous` (when given), then the destination afresh (every tier, every view-rule
-   * level, the standing point); from the nearest walkable floor and, when that is missing or
-   * different, from the nearest free cell within WIDE_SNAP_M. The first route found, else the
-   * last failure.
+   * The walk was stopped by the movement boundary: on a lead-in from a stuck spot it passes
+   * through (walk-guard.ts); otherwise learn the cells, plan around them, go on. A contact that
+   * teaches nothing new, or a chain that finds nothing with what was learned, goes to the last
+   * try (planOrExplain); only its failure stops the walk.
    */
-  private planExhaustive(destination: Destination, previous: PlanFound | null): Plan {
-    const kit = this.kit!;
-    const here = viewerToFloorXY(kit, this.viewer.camera.position);
-    const near = this.startOf(here);
-    const wide = this.blocked?.nearestFree(kit.grid, here, WIDE_SNAP_M) ?? null;
-    // An unwalkable start fails with the "not on a walkable spot" message.
-    const starts: Vec2[] = [near ?? here];
-    if (wide && (!near || Math.hypot(wide[0] - near[0], wide[1] - near[1]) > 1e-6)) starts.push(wide);
-    let last: Plan = NO_WAY;
-    for (const from of starts) {
-      if (previous) {
-        const toStop = this.planToStop(previous, from);
-        if (toStop.found) return toStop;
-        last = toStop;
-      }
-      const fresh = this.planFrom(destination, from);
-      if (fresh.found) return fresh;
-      last = fresh;
-    }
-    return last;
-  }
-
-  /** The walk was stopped by the movement boundary (`this.contact`): learn, plan around, go on. */
   private onContact(): void {
-    const contact = this.contact;
+    const contact = this.guard.takeContact();
+    if (contact === "pass") return;
     const destination = this.destination;
     const plan = this.plan;
-    const blocked = this.blocked;
-    this.contact = null;
-    if (!contact || !destination || !plan || !blocked || ++this.contacts > MAX_CONTACTS) {
-      this.giveUp(NO_WAY.message);
+    const search = this.search;
+    if (!destination || !plan || !search) return;
+    if (!contact || ++this.contacts > MAX_CONTACTS) {
+      this.giveUp(this.planOrExplain(destination, null));
       return;
     }
     const started = performance.now();
-    const result = replanAfterContact(blocked, contact, () => this.planExhaustive(destination, plan));
+    let result = replanAfterContact(search.blocked, contact, () => this.planExhaustive(destination, plan));
+    if (!result || !result.found) result = this.planOrExplain(destination, plan);
     this.lastReplanMs = performance.now() - started;
-    if (!result || !result.found) {
-      this.giveUp(result ? result.message : NO_WAY.message);
+    if (!result.found) {
+      this.giveUp(result);
       return;
     }
     if (result.length_m < ARRIVE_ON_FOOT_M) {
@@ -595,6 +621,7 @@ export class NavDirector {
       startHeading: heading,
     });
     this.walker.splice(walk);
+    this.guard.begin(camera.position);
     this.currentWalk = walk;
     this.replannedAtM = 0;
     this.plan = plan;
@@ -605,7 +632,8 @@ export class NavDirector {
   }
 
   /** No way is left after the whole chain: stop, drop the route and say why (in the HUD too when guiding). */
-  private giveUp(message: string): void {
+  private giveUp(failure: Plan): void {
+    const message = failure.found ? NO_WAY.message : failure.message;
     const guided = this.guiding;
     this.clear();
     this.panel.showFailure(message);
@@ -688,7 +716,7 @@ export class NavDirector {
     this.hud.hide();
     if (!sameDestination(destination, this.destination)) this.forgetBlocked();
 
-    const result = this.planExhaustive(destination, null);
+    const result = this.planOrExplain(destination, null);
     if (!result.found) {
       this.plan = null;
       this.destination = null;
@@ -713,37 +741,9 @@ export class NavDirector {
     return true;
   }
 
-  /**
-   * Plan from `from` (where the camera stands, snapped to walkable floor: planExhaustive), with
-   * the learned cells taken out. A POI with a view target ends at the first spot from which it is
-   * in view; anything else ends at the point.
-   */
-  private planFrom(destination: Destination, from: Vec2): Plan {
-    const kit = this.kit!;
-    const planner = this.routePlanner()!;
-    if (destination.view && this.sight) {
-      const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
-      return planner.planToView(
-        from,
-        RELAXED.map((level) => new ViewGoal(this.sight!, destination.view!, level.rules, (xy) => planner.walkable(xy))),
-        kit.headingFromYaw(yaw),
-        destination.point,
-        RELAXED.map((level) => level.relaxed),
-      );
-    }
-    return planner.plan(from, destination.point);
-  }
-
-  /**
-   * Where a route from floor point `here` starts: the nearest walkable floor within START_SNAP_M,
-   * or null. On a scene with levels a spot on the planner's own cells (the stairs between two
-   * levels, which spacegen's grid leaves out) is used as it is, so the route does not start on
-   * the level above or below.
-   */
+  /** Where a route from floor point `here` starts (RouteSearch.startOf). */
   private startOf(here: Vec2): Vec2 | null {
-    const planner = this.routePlanner();
-    if (planner?.levels && planner.walkable(here)) return here;
-    return this.kit!.nearestWalkable(here, START_SNAP_M)?.xy ?? null;
+    return this.search?.startOf(here) ?? null;
   }
 
   /**
@@ -798,7 +798,7 @@ export class NavDirector {
   /** The whole chain for a visitor whose route is lost; its failure is shown (in the HUD) only now. */
   private searchWhileLost(lost: NonNullable<NavDirector["lost"]>, destination: Destination, plan: PlanFound): void {
     const started = performance.now();
-    const result = this.planExhaustive(destination, plan);
+    const result = this.planOrExplain(destination, plan);
     this.lastReplanMs = performance.now() - started;
     if (result.found) {
       this.plannedFrom.copy(this.viewer.camera.position);
@@ -855,6 +855,7 @@ export class NavDirector {
         : null;
     // The final view never looks down more steeply than the view rule allows (25 deg).
     this.walker.begin(kit, walk, look ? { yaw: look.yaw, pitch: Math.max(look.pitch, -VIEW_RULES.maxDownPitchRad) } : null);
+    this.guard.begin(this.viewer.camera.position);
     this.currentWalk = walk;
     this.replannedAtM = 0;
     this.walking = true;
@@ -880,7 +881,7 @@ export class NavDirector {
   /** "Walk me there": the route from where the camera stands, keeping directions on. False (and the HUD says why) when there is none. */
   private planForWalkFromGuide(destination: Destination): boolean {
     const kit = this.kit!;
-    const result = this.planExhaustive(destination, this.plan);
+    const result = this.planOrExplain(destination, this.plan);
     if (!result.found) {
       this.hud.problem(result.message);
       return false;
@@ -926,7 +927,7 @@ export class NavDirector {
     this.walking = false;
     this.walker.stop();
     this.currentWalk = null;
-    this.contact = null;
+    this.guard.end();
     this.hud.setWalking(false);
     if (wasWalking) {
       this.controls.enabled = true;
@@ -951,6 +952,7 @@ export class NavDirector {
     this.endGuide();
     this.hud.hide();
     this.forgetBlocked();
+    this.search = null;
   }
 }
 

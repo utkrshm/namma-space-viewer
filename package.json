@@ -29,7 +29,8 @@
     "test:viewsearch": "node --test tests/view-search.test.mjs",
     "test:gridroute": "node --test tests/grid-route.test.mjs",
     "test:placekind": "node --test tests/place-kind.test.mjs",
-    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs tests/scene-boundary.test.mjs tests/levels.test.mjs tests/guidance.test.mjs tests/replan.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs tests/place-kind.test.mjs"
+    "test:fcnav": "node --test tests/fcnav.test.mjs",
+    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs tests/scene-boundary.test.mjs tests/levels.test.mjs tests/guidance.test.mjs tests/replan.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs tests/place-kind.test.mjs tests/fcnav.test.mjs"
   },
   "type": "module",
   "dependencies": {
