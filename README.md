@@ -71,7 +71,11 @@ in this site's own colours. The capture video is not shown.
 - **Search (`F`):** a search bar at the top; the view and the plan blur behind it. Each result
   has a 64 px picture (the pipeline's crop of a capture frame, or the splat render for places
   added here), the name and the room; 7 to 8 results show at once on a 16-inch laptop screen.
-  ↑ / ↓ and Enter fly to a place (`src/ui/search.ts`).
+  ↑ / ↓ and Enter fly to a place (`src/ui/search.ts`). It forgives typos ("kichen",
+  "projecter"), takes the word being typed as a prefix from its first letter, ignores missing
+  or extra spaces ("tablelamp"), and knows everyday synonyms ("couch", "loo", "way out", "lift";
+  the list is `src/poi/synonyms.ts`). When a result matched through a word that is not in its
+  name (an alias, say), the caption names it (`matched "couch"`). Walk to uses the same search.
 - **Walk to:** a search field with the same kind of results, smaller (38 px pictures, 46 px
   rows): picture, name, room. Choosing one plans the route (orange on the plan and in 3D);
   "Walk there" walks it and ends where the place is in clear view (`src/nav/route-panel.ts`,
@@ -296,9 +300,10 @@ Manual tagging:
   `<scene>-pois.json` (including the places in `pois.json`), **Import** reads it back.
 
 The code is in `src/poi/`: `model.ts` (data model and edit operations, no DOM), `io.ts`
-(export, import, storage), `search.ts` (ranking), `fly.ts` (camera move), `panel.ts` (DOM),
+(export, import, storage), `search.ts` (ranking), `fuzzy.ts` (typo scores), `synonyms.ts` (synonym
+table), `fly.ts` (camera move), `panel.ts` (DOM),
 `layer.ts` (wiring to the viewer), `persist.ts` (the scene's pois.json). Tests: `npm run test:poi` (real bundles, see the header of
-`tests/poi.test.mjs`); `tests/browser/poi-check.mjs` drives real Chrome end to end.
+`tests/poi.test.mjs`), `npm run test:search` (typos, synonyms, ranking); `tests/browser/poi-check.mjs` drives real Chrome end to end.
 
 ## Source files
 

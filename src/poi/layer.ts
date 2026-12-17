@@ -75,6 +75,8 @@ export interface PlaceRow {
   thumbnailUrl: string | null;
   /** Words of the query that matched nothing. */
   unmatched: string[];
+  /** Words of the place, not in its name, that the query was taken to mean ("couch" for "couhc"). */
+  matched: string[];
 }
 
 /** What happened to a POI added with the + key. */
@@ -313,18 +315,19 @@ export class PoiLayer {
     const kit = this.kit;
     if (!kit) return [];
     const rooms = kit.rooms as BundleRoom[];
-    const rowOfPoi = (poi: Poi, unmatched: string[] = []): PlaceRow => ({
+    const rowOfPoi = (poi: Poi, unmatched: string[] = [], matched: string[] = []): PlaceRow => ({
       id: poi.id,
       type: "poi",
       label: poi.label,
       caption: roomName(kit.rooms, poi) ?? "No room",
       thumbnailUrl: kit.thumbnailUrl(poi),
       unmatched,
+      matched,
     });
-    const rowOfRoom = (room: BundleRoom, unmatched: string[] = []): PlaceRow => {
+    const rowOfRoom = (room: BundleRoom, unmatched: string[] = [], matched: string[] = []): PlaceRow => {
       const picture = room.room_images?.[0]?.thumbnail;
       const count = kit.pois.filter((p) => p.room === room.id).length;
-      return { id: room.id, type: "room", label: room.label, caption: `${count} place${count === 1 ? "" : "s"}`, thumbnailUrl: picture ? this.assetBase + picture : null, unmatched };
+      return { id: room.id, type: "room", label: room.label, caption: `${count} place${count === 1 ? "" : "s"}`, thumbnailUrl: picture ? this.assetBase + picture : null, unmatched, matched };
     };
 
     if (!query.trim()) {
@@ -335,8 +338,8 @@ export class PoiLayer {
     for (const hit of searchPlaces(kit, query, limit)) {
       const poi = hit.type === "poi" ? kit.pois.find((p) => p.id === hit.id) : null;
       const room = hit.type === "room" ? rooms.find((r) => r.id === hit.id) : null;
-      if (poi) rows.push(rowOfPoi(poi, hit.unmatched));
-      else if (room) rows.push(rowOfRoom(room, hit.unmatched));
+      if (poi) rows.push(rowOfPoi(poi, hit.unmatched, hit.matched));
+      else if (room) rows.push(rowOfRoom(room, hit.unmatched, hit.matched));
     }
     return rows;
   }

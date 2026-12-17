@@ -22,7 +22,8 @@
     "test:viewface": "node --test tests/view-face.test.mjs",
     "test:jump": "node --test tests/jump.test.mjs",
     "test:localfloor": "node --test tests/local-floor.test.mjs",
-    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs"
+    "test:search": "node --test tests/search-fuzzy.test.mjs",
+    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs"
   },
   "type": "module",
   "dependencies": {

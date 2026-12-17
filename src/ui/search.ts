@@ -21,6 +21,17 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
   return node;
 }
 
+/**
+ * A result's caption: its room (or place count), then why it matched when that is not plain from
+ * its name (`matched "couch"` for "couhc"), then the words that matched nothing.
+ */
+function captionOf(row: PlaceRow): string {
+  const parts = [row.caption];
+  if (row.matched.length) parts.push(`matched ${row.matched.map((word) => `"${word}"`).join(", ")}`);
+  if (row.unmatched.length) parts.push(`no match for ${row.unmatched.join(", ")}`);
+  return parts.join(" · ");
+}
+
 export class SearchOverlay {
   readonly root = el("div", "search-layer");
   private readonly input = el("input", "search-input");
@@ -121,8 +132,7 @@ export class SearchOverlay {
 
         const text = el("span", "search-text");
         text.append(el("span", "search-label", row.label));
-        const caption = row.unmatched.length ? `${row.caption} · no match for ${row.unmatched.join(", ")}` : row.caption;
-        text.append(el("span", "search-caption", caption));
+        text.append(el("span", "search-caption", captionOf(row)));
         const kind = el("span", `search-kind ${row.type}`, row.type === "room" ? "Room" : "");
 
         button.append(picture, text, kind);
