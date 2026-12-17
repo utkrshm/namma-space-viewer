@@ -166,6 +166,13 @@ export class NavDirector {
   private lost: { waitS: number; retryS: number; searched: boolean; from: THREE.Vector3 } | null = null;
   /** For checks: how long the last re-plan took, milliseconds. */
   lastReplanMs = 0;
+  /**
+   * The route `planTo` found and what it was found from: the camera's pose and the planner (with
+   * the learned cells). A walk asked for while all of these still hold walks it without planning
+   * it again: "Walk to" on a label plans and walks in one go, and "Walk there" in the card follows
+   * the route it shows.
+   */
+  private planned: { plan: PlanFound; position: THREE.Vector3; quaternion: THREE.Quaternion; planner: ClearPlanner | null } | null = null;
 
   constructor(
     private readonly viewer: Viewer,
@@ -689,7 +696,9 @@ export class NavDirector {
 
     this.destination = destination;
     this.plan = result;
-    this.plannedFrom.copy(this.viewer.camera.position);
+    const camera = this.viewer.camera;
+    this.planned = { plan: result, position: camera.position.clone(), quaternion: camera.quaternion.clone(), planner: this.routePlanner() };
+    this.plannedFrom.copy(camera.position);
     this.sinceReplan = 0;
     this.routeView.show(kit, result);
     this.layer.setPlan(result);
@@ -811,11 +820,12 @@ export class NavDirector {
     const destination = this.destination;
     if (!kit || !this.planner || !destination) return;
 
-    // Re-plan from the camera's current spot: it may have moved since the route was shown. From
+    // Re-plan from the camera's current spot: it may have moved since the route was shown (the
+    // route planTo just found from this very pose is kept: planning is deterministic). From
     // directions, the route they follow is kept (it was planned from here a moment ago).
     if (this.guiding) {
       if (!this.planForWalkFromGuide(destination)) return;
-    } else if (!this.planTo(destination)) return;
+    } else if (!this.plannedFromHere() && !this.planTo(destination)) return;
     const plan = this.plan!;
     const planner = this.routePlanner()!;
 
@@ -838,6 +848,20 @@ export class NavDirector {
     this.controls.enabled = false;
     this.panel.setState("walking");
     if (this.guiding) this.hud.setWalking(true);
+  }
+
+  /** True when the shown route is the one planTo found from the camera's pose as it is now, with the same planner and learned cells. */
+  private plannedFromHere(): boolean {
+    const planned = this.planned;
+    const camera = this.viewer.camera;
+    return (
+      !!planned &&
+      !this.walking &&
+      planned.plan === this.plan &&
+      planned.planner === this.routePlanner() &&
+      planned.position.equals(camera.position) &&
+      planned.quaternion.equals(camera.quaternion)
+    );
   }
 
   /** "Walk me there": the route from where the camera stands, keeping directions on. False (and the HUD says why) when there is none. */
@@ -906,6 +930,7 @@ export class NavDirector {
     this.planner = null;
     this.sight = null;
     this.plan = null;
+    this.planned = null;
     this.destination = null;
     this.routeView.clear();
     this.layer.setKit(null);
