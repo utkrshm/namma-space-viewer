@@ -12,11 +12,11 @@
 // (`PlanFound.crossesDrop`). Every plan on such a scene carries its level changes
 // (`PlanFound.levelChanges`). Scenes without local floors have the old two tiers only.
 
-import { BODY_RADIUS_M, TURN_RADIUS_M } from "../body.ts";
+import { BODY_RADIUS_M, SEATING_BODY_RADIUS_M, TURN_RADIUS_M } from "../body.ts";
 import { FloorHeights, LOCAL_FLOOR_STEP_M } from "../floor-height.ts";
 import type { BlockedCells } from "./blocked-cells.ts";
 import type { Grid, GridWalk, NavKit, Vec2, WalkOptions } from "./kit/navkit.js";
-import { bridgeCandidates, crossesLedge, floorOfCell, levelChanges, levelGrid, levelMap, trueFloorOfCells, type LevelMap } from "./levels.ts";
+import { bridgeCandidates, crossesLedge, floorOfCell, levelChanges, levelGrid, levelMap, trueFloorOfCells, walkingFloor, type LevelMap } from "./levels.ts";
 import { gridWithClearance, meshClearanceFromTriangles } from "./mesh-grid.ts";
 import { RoutePlanner, type Plan, type PlanFound } from "./planner.ts";
 import type { ViewGoal } from "./view-goal.ts";
@@ -52,16 +52,70 @@ export function trianglesInFloorFrame(kit: NavKit, triangles: Float32Array): Flo
   return floor;
 }
 
+/** The walker's radius on a scene (src/body.ts): SEATING_BODY_RADIUS_M with local floors, else BODY_RADIUS_M. */
+export function bodyRadiusOfKit(kit: NavKit): number {
+  return FloorHeights.ofKit(kit) ? SEATING_BODY_RADIUS_M : BODY_RADIUS_M;
+}
+
+/** The floors of a scene with local floors, read from its mesh (`floorSurveyOfKit`). */
+export interface FloorSurvey {
+  /** The bundle's smoothed local floor per cell (m). */
+  smoothed: Float32Array;
+  /** The highest up-facing mesh surface near it per cell (levels.ts trueFloorOfCells), NaN where none. */
+  trueFloor: Float32Array;
+  /** The floor a body stands on (levels.ts walkingFloor): the collider's body floor and the clearance band's base. */
+  walking: FloorHeights;
+}
+
+const floorSurveys = new WeakMap<Float32Array, { grid: object; survey: FloorSurvey }>();
+
+/**
+ * The floors of a scene with local floors from every mesh triangle (`surfaces`, viewer space,
+ * floors included), or null on a scene with one floor plane. Kept per triangle array and grid,
+ * so the collider (src/rooms/layer.ts) and the route survey share one reading.
+ */
+export function floorSurveyOfKit(kit: NavKit, surfaces: Float32Array): FloorSurvey | null {
+  const heights = FloorHeights.ofKit(kit);
+  if (!heights) return null;
+  const kept = floorSurveys.get(surfaces);
+  if (kept && kept.grid === kit.grid) return kept.survey;
+  const grid = kit.grid;
+  const smoothed = new Float32Array(grid.nx * grid.ny);
+  for (let iy = 0; iy < grid.ny; iy++) {
+    for (let ix = 0; ix < grid.nx; ix++) {
+      smoothed[iy * grid.nx + ix] = heights.metresAt(grid.origin_xy[0] + (ix + 0.5) * grid.cell, grid.origin_xy[1] + (iy + 0.5) * grid.cell);
+    }
+  }
+  const trueFloor = trueFloorOfCells(grid, smoothed, surfaces, floorFromViewerAffine(kit));
+  const walking = FloorHeights.fromMetres(walkingFloor(grid, trueFloor, smoothed), grid, kit.frames);
+  const survey = { smoothed, trueFloor, walking };
+  floorSurveys.set(surfaces, { grid: kit.grid, survey });
+  return survey;
+}
+
+/**
+ * The collider's local-floor setup (src/rooms/mesh.ts MeshColliderSetup) for a scene: on a scene
+ * with local floors, heights from the smoothed floor, the body's lower end LOCAL_FLOOR_STEP_M above
+ * the walking floor read from `all` (every mesh triangle, viewer space); nothing on one floor plane.
+ */
+export function localFloorSetup(kit: NavKit, all: Float32Array): { floorAt?: (x: number, z: number) => number; bodyFloorAt?: (x: number, z: number) => number; bodyBottomM?: number; radiusM?: number } {
+  const heights = FloorHeights.ofKit(kit);
+  if (!heights) return {};
+  const walking = floorSurveyOfKit(kit, all)!.walking;
+  return { floorAt: (x, z) => heights.viewerY(x, z), bodyFloorAt: (x, z) => walking.viewerY(x, z), bodyBottomM: LOCAL_FLOOR_STEP_M, radiusM: SEATING_BODY_RADIUS_M };
+}
+
 /**
  * Body clearance (m) to the mesh for every cell of the kit's grid; `triangles` are viewer space.
- * On a scene with local floors the body's band is measured from the local floor under each
- * triangle and starts at the collider's step height (LOCAL_FLOOR_STEP_M), as free fly does.
+ * On a scene with local floors the body's band is measured from the floor under each triangle
+ * (`floor`: the walking floor, as the collider's body; default the smoothed local floor) and
+ * starts at the collider's step height (LOCAL_FLOOR_STEP_M), as free fly does.
  * `measure`: the cells to measure (default: the grid's walkable cells).
  */
-export function meshClearanceOfKit(kit: NavKit, triangles: Float32Array, measure: Uint8Array = kit.grid.walk): Float32Array {
+export function meshClearanceOfKit(kit: NavKit, triangles: Float32Array, measure: Uint8Array = kit.grid.walk, floorHeights: FloorHeights | null = null): Float32Array {
   const floor = trianglesInFloorFrame(kit, triangles);
   const eyeM = kit.eyeHeight() / kit.viewerUnitsPerMetre;
-  const heights = FloorHeights.ofKit(kit);
+  const heights = FloorHeights.ofKit(kit) ? (floorHeights ?? FloorHeights.ofKit(kit)) : null;
   const low = heights ? LOCAL_FLOOR_STEP_M : BODY_BAND_LOW_M;
   return meshClearanceFromTriangles(kit.grid, floor, [low, eyeM + BODY_ABOVE_EYE_M], heights ? (x, y) => heights.metresAt(x, y) : null, measure);
 }
@@ -82,21 +136,15 @@ export interface MeshSurvey {
  * floor of a scene with local floors; without them (or without local floors) only the clearance
  * is measured, exactly as before levels existed.
  */
-export function meshSurveyOfKit(kit: NavKit, triangles: Float32Array, surfaces: Float32Array | null, radiusM = BODY_RADIUS_M): MeshSurvey {
+export function meshSurveyOfKit(kit: NavKit, triangles: Float32Array, surfaces: Float32Array | null, radiusM = bodyRadiusOfKit(kit)): MeshSurvey {
   const started = performance.now();
-  const heights = FloorHeights.ofKit(kit);
-  if (!heights || !surfaces) return { clear: meshClearanceOfKit(kit, triangles), levels: null, ms: performance.now() - started };
+  const floors = surfaces ? floorSurveyOfKit(kit, surfaces) : null;
+  if (!floors) return { clear: meshClearanceOfKit(kit, triangles), levels: null, ms: performance.now() - started };
   const grid = kit.grid;
-  const smoothed = new Float32Array(grid.nx * grid.ny);
-  for (let iy = 0; iy < grid.ny; iy++) {
-    for (let ix = 0; ix < grid.nx; ix++) {
-      smoothed[iy * grid.nx + ix] = heights.metresAt(grid.origin_xy[0] + (ix + 0.5) * grid.cell, grid.origin_xy[1] + (iy + 0.5) * grid.cell);
-    }
-  }
-  const trueFloor = trueFloorOfCells(grid, smoothed, surfaces, floorFromViewerAffine(kit));
+  const trueFloor = floors.trueFloor;
   const candidates = bridgeCandidates(grid, trueFloor);
   const measure = Uint8Array.from(grid.walk, (w, i) => w | candidates[i]);
-  const clear = meshClearanceOfKit(kit, triangles, measure);
+  const clear = meshClearanceOfKit(kit, triangles, measure, floors.walking);
   const levels = levelMap(grid, trueFloor, clear, radiusM);
   return { clear, levels, ms: performance.now() - started };
 }
@@ -114,7 +162,7 @@ export interface PlannerLevels {
  * The planner the viewer uses: mesh-clear cells first (BODY_RADIUS_M), then the grid as built.
  * With `levels` (a scene with local floors and its mesh), the two level-safe tiers come first.
  */
-export function clearPlannerFor(kit: NavKit, clearance: Float32Array | null, radiusM = BODY_RADIUS_M, levels: LevelMap | null = null): ClearPlanner {
+export function clearPlannerFor(kit: NavKit, clearance: Float32Array | null, radiusM = bodyRadiusOfKit(kit), levels: LevelMap | null = null): ClearPlanner {
   const plain = clearance ? [gridWithClearance(kit.grid, clearance, radiusM), kit.grid] : [kit.grid];
   const heights = FloorHeights.ofKit(kit);
   if (!levels || !clearance || !heights) return new ClearPlanner(plain);

@@ -120,6 +120,52 @@ export function trueFloorOfCells(grid: Grid, smoothed: Float32Array, triangles: 
   return out;
 }
 
+/**
+ * The floor a body stands on, per cell (m): the true floor (`trueFloorOfCells`) on spacegen's
+ * walkable cells, a 3x3 median of it over those cells (against mesh noise), and every other cell
+ * (seat rows, walls, holes) the floor of the nearest walkable cell that has one, breadth first.
+ * `fallback` (the smoothed floor) where no cell has a floor at all. The collider measures the
+ * body's lower end from it on scenes with local floors, so a tread between two seat rows is the
+ * floor there, not the 1.5 m-smoothed slope across the tiers that sits up to half a metre above
+ * or below it (src/rooms/collision.ts `bodyFloorAt`).
+ */
+export function walkingFloor(grid: Grid, trueFloor: Float32Array, fallback: Float32Array): Float32Array {
+  const { nx, ny } = grid;
+  const n = nx * ny;
+  const on = (i: number) => grid.walk[i] === 1 && !Number.isNaN(trueFloor[i]);
+  const out = new Float32Array(n).fill(NaN);
+  const window: number[] = [];
+  for (let iy = 0; iy < ny; iy++) {
+    for (let ix = 0; ix < nx; ix++) {
+      const i = iy * nx + ix;
+      if (!on(i)) continue;
+      window.length = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const y = iy + dy, x = ix + dx;
+          if (y >= 0 && y < ny && x >= 0 && x < nx && on(y * nx + x)) window.push(trueFloor[y * nx + x]);
+        }
+      }
+      window.sort((a, b) => a - b);
+      out[i] = window.length % 2 ? window[(window.length - 1) / 2] : (window[window.length / 2 - 1] + window[window.length / 2]) / 2;
+    }
+  }
+  const queue = new Int32Array(n);
+  let head = 0, tail = 0;
+  for (let i = 0; i < n; i++) if (!Number.isNaN(out[i])) queue[tail++] = i;
+  while (head < tail) {
+    const i = queue[head++];
+    const iy = Math.floor(i / nx), ix = i - iy * nx;
+    for (const j of [ix > 0 ? i - 1 : -1, ix + 1 < nx ? i + 1 : -1, iy > 0 ? i - nx : -1, iy + 1 < ny ? i + nx : -1]) {
+      if (j < 0 || !Number.isNaN(out[j])) continue;
+      out[j] = out[i];
+      queue[tail++] = j;
+    }
+  }
+  for (let i = 0; i < n; i++) if (Number.isNaN(out[i])) out[i] = fallback[i];
+  return out;
+}
+
 /** Cells spacegen left out that may become bridges: a mesh floor, within BRIDGE_M of a walkable cell. */
 export function bridgeCandidates(grid: Grid, trueFloor: Float32Array): Uint8Array {
   const n = grid.nx * grid.ny;

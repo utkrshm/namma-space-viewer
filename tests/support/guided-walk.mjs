@@ -9,10 +9,9 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { BODY_RADIUS_M } from "../../src/body.ts";
-import { FloorHeights, LOCAL_FLOOR_STEP_M, floorMetresAt } from "../../src/floor-height.ts";
+import { FloorHeights, floorMetresAt } from "../../src/floor-height.ts";
 import { BlockedCells, replanAfterContact } from "../../src/nav/blocked-cells.ts";
-import { WALK_SHAPE, clearPlannerFor, meshSurveyOfKit } from "../../src/nav/clear-planner.ts";
+import { WALK_SHAPE, bodyRadiusOfKit, clearPlannerFor, localFloorSetup, meshSurveyOfKit } from "../../src/nav/clear-planner.ts";
 import { FloorWalker } from "../../src/nav/floor-walker.ts";
 import { locateOnPolyline, polylineLengthM } from "../../src/nav/guidance.ts";
 import { createNavKit } from "../../src/nav/kit/navkit.js";
@@ -72,17 +71,16 @@ export async function loadWalkScene(dir) {
   const matrix = viewerFromFloorOf(kit);
   const all = trianglesFromObject(gltf.scene, matrix);
   const heights = FloorHeights.ofKit(kit);
-  const local = heights ? { floorAt: (x, z) => heights.viewerY(x, z), bodyBottomM: LOCAL_FLOOR_STEP_M } : {};
-  const collider = makeCollider(all, { viewerFromFloor: matrix, ...local });
+  const collider = makeCollider(all, { viewerFromFloor: matrix, ...localFloorSetup(kit, all) }); // as src/rooms/layer.ts
   const survey = meshSurveyOfKit(kit, collider.triangles, all);
-  const planner = clearPlannerFor(kit, survey.clear, BODY_RADIUS_M, survey.levels);
+  const planner = clearPlannerFor(kit, survey.clear, undefined, survey.levels);
   const outline = new WalkableArea(meta.walkable, await pngMask(`${dir}${meta.walkable.url}`));
   if (heights) outline.localFloor = (x, z) => heights.viewerY(x, z);
   const area = sceneBoundary(outline, collider, meta.bounds);
   const mesh = readFileSync(`${dir}mesh_web.glb`);
   const sight = new SightIndex(parseGlbTriangles(mesh.buffer.slice(mesh.byteOffset, mesh.byteOffset + mesh.byteLength)));
   const poses = JSON.parse(readFileSync(`${dir}poses.json`, "utf8")).frames;
-  return { bundle, meta, kit, collider, survey, planner, area, sight, poses, heights };
+  return { bundle, meta, kit, all, collider, survey, planner, area, sight, poses, heights };
 }
 
 /** The view target of a POI (src/nav/director.ts viewTargetOf). */
@@ -93,7 +91,7 @@ function viewTargetOf(poi, kit) {
 }
 
 /**
- * "Walk there" from a camera pose (viewer position array, THREE.Quaternion) to a POI, run at 60
+ * "Walk there" from a camera pose (viewer position array, THREE.Quaternion) to a POI (or a floor point [x, y]), run at 60
  * frames a second until it arrives, gives up or `maxS` passes. Returns what happened: arrived or
  * the message shown, the tier of the first plan, its level changes, contacts, splices, lead-in
  * passes, the walk's largest change of the camera's height above the local floor (m), the end.
@@ -107,8 +105,9 @@ export function walkThere(scene, position, quaternion, poi, { maxS = 240 } = {})
   area.move(camera.position, camera.position.clone()); // controls.syncFromCamera
   const toFloor = (p) => kit.floorFromViewerPoint([p.x, p.y, p.z]);
   const heading = () => kit.headingFromYaw(new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ").y);
-  const search = new RouteSearch(kit, planner, sight, new BlockedCells(kit.grid, BODY_RADIUS_M));
-  const destination = { point: kit.resolvePoint(poi) ?? poi.centre_m.slice(0, 2), view: viewTargetOf(poi, kit) };
+  const search = new RouteSearch(kit, planner, sight, new BlockedCells(kit.grid, bodyRadiusOfKit(kit)));
+  // A floor point [x, y] is a spot picked on the plan (no view); a POI ends where it is in view.
+  const destination = Array.isArray(poi) ? { point: poi, view: null } : { point: kit.resolvePoint(poi) ?? poi.centre_m.slice(0, 2), view: viewTargetOf(poi, kit) };
   const out = { arrived: false, message: null, tier: null, levelChanges: [], crossesDrop: false, contacts: 0, splices: 0, passes: 0, replanMs: [], heightDriftM: 0, end: null, seconds: 0 };
 
   let plan = search.planOrExplain(destination, null, toFloor(camera.position), heading(), 0);
@@ -193,4 +192,40 @@ export function walkThere(scene, position, quaternion, poi, { maxS = 240 } = {})
 export function capturePose(scene, t) {
   const pose = scene.poses.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
   return { t: pose.t, position: pose.p, quaternion: new THREE.Quaternion(...pose.q) };
+}
+
+/**
+ * Free fly with W held (src/controls.ts): from floor point `from` at `eyeM` above the local floor,
+ * steps of `stepM` towards each point of `towards` in turn (floor frame), each through the live
+ * boundary, at `eyeM` above the local floor. Stops after `stall`
+ * steps that each make less than half their way. Returns how far it got along the points (m),
+ * whether it reached the last one, and the end.
+ */
+export function flyAlong(scene, from, towards, { eyeM = 1.2, stepM = 0.03, stall = 10, maxM = 60 } = {}) {
+  const { kit, area, heights } = scene;
+  const unit = kit.viewerUnitsPerMetre;
+  const p = new THREE.Vector3(...kit.frames.floorToViewer([from[0], from[1], heights.metresAt(from[0], from[1]) + eyeM]));
+  area.move(p, p.clone());
+  let stuck = 0, travelled = 0, k = 0;
+  while (k < towards.length && stuck < stall && travelled < maxM) {
+    const here = kit.floorFromViewerPoint([p.x, p.y, p.z]);
+    const goal = towards[k];
+    const left = Math.hypot(goal[0] - here[0], goal[1] - here[1]);
+    if (left < 0.1) { k++; continue; }
+    const s = Math.min(stepM, left);
+    const next = [here[0] + ((goal[0] - here[0]) * s) / left, here[1] + ((goal[1] - here[1]) * s) / left];
+    const target = p.clone();
+    const t = kit.frames.floorToViewer([next[0], next[1], 0]);
+    target.x = t[0];
+    target.z = t[2];
+    // The visitor's height above the local floor (the controls follow the floor's changes; here the
+    // height is set each step, so a push up by the boundary's floor limit does not carry on).
+    target.y = area.floorAt(target.x, target.z) + eyeM * unit;
+    const before = p.clone();
+    area.move(p, target);
+    const want = Math.hypot(target.x - before.x, target.z - before.z), got = Math.hypot(p.x - before.x, p.z - before.z);
+    travelled += got / unit;
+    stuck = got < want / 2 ? stuck + 1 : 0;
+  }
+  return { reached: k >= towards.length, travelledM: travelled, end: kit.floorFromViewerPoint([p.x, p.y, p.z]), position: p };
 }

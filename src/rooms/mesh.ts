@@ -73,6 +73,8 @@ export interface MeshColliderSetup {
    * every height above is then measured from it. Default: the floor plane.
    */
   floorAt?: (x: number, z: number) => number;
+  /** Viewer y of the floor the body stands on (collision.ts `bodyFloorAt`). Default: `floorAt`. */
+  bodyFloorAt?: (x: number, z: number) => number;
 }
 
 /** A collider over `triangles` (viewer space), with the height limits placed from the floor plane. */
@@ -93,6 +95,7 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
     ceilingMargin: (setup.ceilingMarginM ?? 0.15) * unit,
     ceilingAbove: (setup.ceilingAboveM ?? 2.0) * unit,
     floorAt: setup.floorAt,
+    bodyFloorAt: setup.bodyFloorAt,
   });
 }
 
@@ -101,7 +104,12 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
  * space), floor included, which the collider itself drops; the Aholo path picks points on them.
  */
 export async function loadMeshCollider(url: string, setup: MeshColliderSetup): Promise<MeshCollider & { allTriangles: Float32Array }> {
-  const gltf = await new GLTFLoader().loadAsync(url);
-  const all = trianglesFromObject(gltf.scene, setup.viewerFromFloor);
+  const all = await loadMeshTriangles(url, setup.viewerFromFloor);
   return Object.assign(makeCollider(all, setup), { allTriangles: all });
+}
+
+/** Fetch and parse a GLB: every triangle in viewer space (see trianglesFromObject). */
+export async function loadMeshTriangles(url: string, viewerFromFloor: number[]): Promise<Float32Array> {
+  const gltf = await new GLTFLoader().loadAsync(url);
+  return trianglesFromObject(gltf.scene, viewerFromFloor);
 }

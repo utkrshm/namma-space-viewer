@@ -26,6 +26,9 @@
 // plane at floorY. Triangles are sorted into floor and obstacles against the floor under them,
 // the body's lower end and the camera height range follow the floor under the camera, and
 // `groundBelow` falls back to it. Without `floorAt` the floor is the plane at floorY everywhere.
+// `bodyFloorAt` can give the body its own floor (the scene's walking floor read from the mesh,
+// src/nav/clear-planner.ts `walkingFloorOfKit`): the body's lower end and the sorting into floor and
+// obstacles then follow it, while the height range and `floorAt` keep the smooth local floor.
 //
 // No three.js and no DOM here, so Node tests run it on the real mesh.
 
@@ -65,6 +68,11 @@ export interface ColliderOptions {
    * bodyBottom and ceilingAbove are then taken from this floor instead of floorY. Default: floorY.
    */
   floorAt?: (x: number, z: number) => number;
+  /**
+   * Viewer y of the floor the body stands on under viewer (x, z), for the body's lower end and for
+   * what counts as floor (wholly below bodyBottom above it). Default: `floorAt`.
+   */
+  bodyFloorAt?: (x: number, z: number) => number;
 }
 
 /** Height limits at one place, from the mesh surfaces above and below the camera. */
@@ -116,6 +124,7 @@ export class MeshCollider {
   private readonly facing: Int8Array;
   private readonly surfaceBuckets: Buckets;
   private readonly floorOf: ((x: number, z: number) => number) | null;
+  private readonly bodyFloorOf: ((x: number, z: number) => number) | null;
   /** Height lookups made, and how many found no ceiling (fell back to maxY). */
   lookups = 0;
   noCeiling = 0;
@@ -131,6 +140,7 @@ export class MeshCollider {
     this.floorMargin = options.floorMargin ?? 0;
     this.ceilingMargin = options.ceilingMargin ?? 0;
     this.floorOf = options.floorAt ?? null;
+    this.bodyFloorOf = options.bodyFloorAt ?? this.floorOf;
 
     // Keep a triangle the body can reach. Anything wholly below the body's lower end (bodyBottom
     // above the floor) is floor: the floor is handled by the height limits, and its small bumps
@@ -145,8 +155,8 @@ export class MeshCollider {
       const t = i * 9;
       const low = Math.min(triangles[t + 1], triangles[t + 4], triangles[t + 7]);
       const high = Math.max(triangles[t + 1], triangles[t + 4], triangles[t + 7]);
-      const shift = this.floorShift((triangles[t] + triangles[t + 3] + triangles[t + 6]) / 3, (triangles[t + 2] + triangles[t + 5] + triangles[t + 8]) / 3);
-      if (high <= this.floorY + shift + this.bodyBottom || low > this.maxY + shift + this.bodyTop + this.radius) continue;
+      const cx = (triangles[t] + triangles[t + 3] + triangles[t + 6]) / 3, cz = (triangles[t + 2] + triangles[t + 5] + triangles[t + 8]) / 3;
+      if (high <= this.bodyFloor(cx, cz) + this.bodyBottom || low > this.maxY + this.floorShift(cx, cz) + this.bodyTop + this.radius) continue;
       keep[i] = 1;
       keptCount++;
     }
@@ -236,6 +246,11 @@ export class MeshCollider {
   /** Viewer y of the floor under (x, z): the local floor when there is one, else floorY. */
   floorAt(x: number, z: number): number {
     return this.floorOf ? this.floorOf(x, z) : this.floorY;
+  }
+
+  /** Viewer y of the floor the body stands on under (x, z): `bodyFloorAt`, else `floorAt`. */
+  private bodyFloor(x: number, z: number): number {
+    return this.bodyFloorOf ? this.bodyFloorOf(x, z) : this.floorY;
   }
 
   /** How far the floor under (x, z) is above floorY (0 without local floors). */
@@ -329,7 +344,7 @@ export class MeshCollider {
    * bodyBottom above them: anything lower (a step, a rug) is stepped over, not pushed against.
    */
   private bottomY(x: number, z: number): number {
-    const onFloor = this.floorAt(x, z) + this.bodyBottom;
+    const onFloor = this.bodyFloor(x, z) + this.bodyBottom;
     return this.feet === null ? onFloor : Math.max(onFloor, this.feet + this.bodyBottom + this.radius);
   }
 

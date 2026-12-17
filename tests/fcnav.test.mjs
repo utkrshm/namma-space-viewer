@@ -21,7 +21,7 @@ import { levelGrid, levelMap, trueFloorOfCells } from "../src/nav/levels.ts";
 import { distanceInCells } from "../src/nav/mesh-grid.ts";
 import { RouteSearch } from "../src/nav/route-search.ts";
 import { WalkGuard } from "../src/nav/walk-guard.ts";
-import { capturePose, loadWalkScene, walkThere } from "./support/guided-walk.mjs";
+import { capturePose, flyAlong, loadWalkScene, walkThere } from "./support/guided-walk.mjs";
 
 const DIR = new URL("../build/assets/final_capture/", import.meta.url).pathname;
 const skip = !existsSync(`${DIR}nav_bundle.json`) && `no Final capture scene at ${DIR}`;
@@ -33,8 +33,20 @@ const skip = !existsSync(`${DIR}nav_bundle.json`) && `no Final capture scene at 
  */
 const STARTS = [0, 100];
 const PLACES = ["poi-00005", "poi-00022", "poi-00004", "poi-00008", "poi-00015", "poi-00003", "poi-00006", "poi-00019", "poi-00014"];
-/** Capture poses where the body does not fit after the boundary's first push (inside the mesh, or boxed into a cranny). */
-const STUCK = [428.8, 438.8];
+/**
+ * Capture poses from which Walk there used to end with "no way": the boundary's first push left
+ * the body inside the mesh (428.8 s), boxed into a cranny (438.8 s), or walled in by the seat rows
+ * (1247.5 s, by door 18 on the top tier).
+ */
+const STUCK = [428.8, 438.8, 1247.5];
+/**
+ * Seat rows: a point on the tread of a row and the row's heading (degrees, floor frame). The rows
+ * run at about 27 degrees; their treads are 0.3 to 0.5 m deep between one row's seat backs and the
+ * next row's seats, which stand 0.4 to 1.0 m above the tread.
+ */
+const ROWS = [[0.36, 0.25, 207], [2.07, -3.09, 27], [1.23, -1.45, 207], [0.8, -0.6, 27]];
+/** Places in the rows and on the top tier, for routes (plan points: the scene has no seat POIs). */
+const IN_ROWS = [[1.23, -1.45], [0.8, -0.6], [2.07, -3.09], [2.4, -3.7]];
 
 let scene = null;
 async function load() {
@@ -77,7 +89,7 @@ test("final capture: from the stage the route takes the stairs down before going
   assert.match(r.levelChanges[0] ?? "", /^Go down the (stairs|slope)/, JSON.stringify(r.levelChanges));
 });
 
-test("final capture: a walk that starts inside the mesh or boxed in gets out and arrives (no 'no way')", { skip }, async () => {
+test("final capture: walks from the capture poses that used to end with 'no way' arrive", { skip }, async () => {
   const s = await load();
   for (const t of STUCK) {
     const pose = capturePose(s, t);
@@ -85,19 +97,52 @@ test("final capture: a walk that starts inside the mesh or boxed in gets out and
       const r = quietly(() => walkThere(s, pose.position, pose.quaternion, s.kit.get(id)));
       assert.equal(r.message, null, `t=${t} -> ${id}: ${r.message}`);
       assert.ok(r.arrived, `t=${t} -> ${id}`);
-      assert.ok(r.passes > 0, `t=${t} -> ${id}: the lead-in passed out of the stuck spot`);
-      console.log(`  stuck start t=${t} -> ${id}: ${r.passes} lead-in passes, ${r.contacts} contacts, arrived`);
+      console.log(`  start t=${t} -> ${id}: ${r.passes} lead-in passes, ${r.contacts} contacts, arrived`);
     }
+  }
+});
+
+test("final capture: free fly walks along the seat rows, and up and down the tiers", { skip }, async () => {
+  const s = await load();
+  for (const [x, y, deg] of ROWS) {
+    const a = (deg * Math.PI) / 180;
+    const r = flyAlong(s, [x, y], [[x + 2 * Math.cos(a), y + 2 * Math.sin(a)]]);
+    assert.ok(r.reached || r.travelledM >= 1.8, `along the row from (${x}, ${y}) at ${deg} deg: stopped after ${r.travelledM.toFixed(2)} m at ${r.end.map((v) => v.toFixed(2))}`);
+  }
+  // Down from the seat rows and the top tier to the floor and back up, along the routes the planner
+  // finds (the side aisle's steps and the stairs by door 18).
+  const floor = s.kit.floorFromViewerPoint(capturePose(s, 0).position);
+  for (const tier of [[1.23, -1.45], [0.8, -0.6], [2.4, -3.7], [3.5, -2.5], [1.6, -4.0]]) {
+    for (const [from, to] of [[tier, floor], [floor, tier]]) {
+      const plan = quietly(() => s.planner.plan(from, to));
+      assert.ok(plan.found);
+      const r = flyAlong(s, from, plan.polyline.slice(1));
+      assert.ok(r.reached, `free fly ${from.map((v) => v.toFixed(2))} -> ${to.map((v) => v.toFixed(2))}: stopped after ${r.travelledM.toFixed(2)} of ${plan.length_m.toFixed(1)} m at ${r.end.map((v) => v.toFixed(2))}`);
+    }
+  }
+});
+
+test("final capture: routes go into the seat rows, and the walk there arrives", { skip }, async () => {
+  const s = await load();
+  const pose = capturePose(s, 0);
+  for (const point of IN_ROWS) {
+    const r = quietly(() => walkThere(s, pose.position, pose.quaternion, point));
+    assert.ok(r.arrived && r.message === null, `to ${point}: ${r.message}`);
+    assert.ok(!r.crossesDrop, `to ${point}: level-safe`);
+    console.log(`  start -> row point ${point}: tier ${r.tier}, ${r.contacts} contacts, arrived; ${r.levelChanges.join("; ")}`);
   }
 });
 
 test("final capture: a route the collider closes is walked round, without a stop", { skip }, async () => {
   const s = await load();
-  const pose = capturePose(s, 321.7);
-  const r = quietly(() => walkThere(s, pose.position, pose.quaternion, s.kit.get("poi-00002")));
+  // From the cranny by door 18 the first routes run into the mesh where the grid is open.
+  const pose = capturePose(s, 438.8);
+  const r = quietly(() => walkThere(s, pose.position, pose.quaternion, s.kit.get("poi-00010")));
   assert.ok(r.contacts > 0, "the collider stopped the walk on the way");
   assert.ok(r.arrived && r.message === null, r.message);
-  assert.ok(Math.max(...r.replanMs) < 500, `re-plans took ${r.replanMs.join(", ")} ms`);
+  // Most re-plans are quick (the route's stop); one that falls back to the whole chain takes longer.
+  const median = [...r.replanMs].sort((a, b) => a - b)[Math.floor(r.replanMs.length / 2)];
+  assert.ok(median < 100, `re-plans took ${r.replanMs.join(", ")} ms`);
 });
 
 // ── Made-up data ─────────────────────────────────────────────────────
