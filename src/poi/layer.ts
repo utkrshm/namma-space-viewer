@@ -85,9 +85,6 @@ export interface AddResult {
   reason?: string;
 }
 
-/** Mesh hits this close to a label (m) never hide it. */
-const OCCLUSION_TOLERANCE_M = 0.3;
-
 export class PoiLayer {
   /** Called with the merged kit (pois.json plus this browser's edits) after every change. */
   onKitChange: (kit: NavKit) => void = () => {};
@@ -266,17 +263,17 @@ export class PoiLayer {
 
   /** Once per frame, `deltaTime` in seconds. */
   update(deltaTime: number): void {
+    if (this.flight.active) this.flight.update(deltaTime);
     this.markers?.update(this.host.viewer.camera);
     this.rooms.update();
-    this.occlusion.apply(this.kit, this.host.viewer.camera, this.occludedLabels());
+    this.occlusion.apply(this.base, this.host.viewer.camera, this.occludedLabels());
     this.reveal.update(deltaTime);
     this.followMenu();
-    if (this.flight.active) this.flight.update(deltaTime);
   }
 
   /**
    * The scene mesh (viewer-space triangles, nine numbers each) that hides the labels behind walls
-   * and furniture; null shows every label.
+   * and furniture; null suppresses in-scene labels until visibility can be checked.
    */
   setOccluder(triangles: Float32Array | null): void {
     this.occlusion.setTriangles(triangles);
@@ -285,17 +282,9 @@ export class PoiLayer {
   /** The labels the occlusion test applies to: POI tags (around their object) and doorway pills. */
   private occludedLabels(): OccludedLabel[] {
     const labels: OccludedLabel[] = [];
-    const kit = this.kit;
-    if (this.markers && kit) {
-      const byId = new Map(kit.pois.map((poi) => [poi.id, poi]));
-      for (const sprite of this.markers.sprites) {
-        const size = (byId.get(sprite.userData.poiId as string) as { box?: { size_m?: number[] } } | undefined)?.box?.size_m;
-        // The tag sits at the object's centre: its own surfaces lie up to about half its width away.
-        const half = size ? Math.max(size[0] ?? 0, size[1] ?? 0) / 2 : 0;
-        labels.push({ sprite, toleranceM: OCCLUSION_TOLERANCE_M + Math.min(half, 0.8), resetEachFrame: true });
-      }
-    }
-    if (this.visible) for (const sprite of this.rooms.labelSprites) labels.push({ sprite, toleranceM: OCCLUSION_TOLERANCE_M, resetEachFrame: false });
+    if (!this.visible) return labels;
+    for (const sprite of this.markers?.sprites ?? []) labels.push({ sprite, resetEachFrame: true });
+    for (const sprite of this.rooms.labelSprites) labels.push({ sprite, resetEachFrame: false });
     return labels;
   }
 
@@ -369,10 +358,10 @@ export class PoiLayer {
     this.menu.open(id, poi.label, at?.x ?? 16, at?.y ?? 16);
   }
 
-  /** Page position of a marker, or null when it is behind the camera or off screen. */
+  /** Page position of a visible marker, or null when it is hidden or off screen. */
   markerScreen(id: string): { x: number; y: number } | null {
     const sprite = this.markers?.sprites.find((s) => s.userData.poiId === id);
-    if (!sprite) return null;
+    if (!sprite?.visible) return null;
     const { camera, canvas } = this.host.viewer;
     const p = sprite.position.clone().project(camera);
     if (p.z > 1 || Math.abs(p.x) > 1 || Math.abs(p.y) > 1) return null;
@@ -434,7 +423,6 @@ export class PoiLayer {
         if (document.pointerLockElement) document.exitPointerLock();
         this.openMenu(poi.id);
       },
-      anchor: "centre",
       makeLabelTexture: (text, selected, poi) => labelTexture(text, selected, poi),
     });
     viewer.scene.add(this.markers.object);

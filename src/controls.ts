@@ -10,7 +10,10 @@
 //   - W / S move forward / back, A / D sideways, Q / E straight up / down; Shift moves 2.5×
 //     faster. Unlike captures.studio, forward / back stay level whatever the view's pitch (the
 //     user's request): only Q / E change the height, so looking down and pressing W does not
-//     dive into the floor or furniture. The wheel steps level too.
+//     dive into the floor or furniture. The wheel steps level too. On scenes whose floor is not
+//     one plane (tiered seating, split levels: the boundary's `floorAt`), moves keep the
+//     camera's height above the floor under it instead, so walking up or down the tiers climbs
+//     or descends diagonally.
 //     The arrow keys move like W A S D: ↑ / ↓ forward / back, ← / → sideways.
 //   - The mouse wheel steps forward / back in proportion to how far it is turned: one notch of an
 //     ordinary wheel (100 px) is WHEEL_STEP, and a single event never moves more than that, so
@@ -86,7 +89,7 @@ export class FlyControls {
   enabled = true;
   /** Called on any navigation input, before it is applied. */
   onInput: () => void = () => {};
-  /** Keeps free fly out of walls (mesh) or inside the building (outline); null = unconstrained. */
+  /** Keeps free fly inside the scene and out of walls; null = unconstrained. */
   area: Boundary | null = null;
   /** When it returns true a press on the view does not turn the camera (an edit mode wants clicks). */
   blockDrag: () => boolean = () => false;
@@ -329,7 +332,7 @@ export class FlyControls {
     this.goal.y = position.y;
     this.velocity.y.v = 0;
     // Back on the floor, or hovering over it: free fly as before.
-    if (!body.airborne && ground <= area.floorY + step) this.body = null;
+    if (!body.airborne && ground <= area.floorAt(position.x, position.z) + step) this.body = null;
   }
 
   /** World offset for an input in camera terms: forward is level (the heading only, no pitch). */
@@ -342,8 +345,11 @@ export class FlyControls {
   private moveGoal(offset: THREE.Vector3): void {
     const target = this.goal.clone().add(offset);
     if (this.body && isGrounded(this.area)) this.area.move(this.goal, target, this.body.feet);
-    else if (this.area) this.area.move(this.goal, target);
-    else this.goal.copy(target);
+    else if (this.area) {
+      // Free fly keeps its height above the floor under it (constant where the floor is one plane).
+      if (this.area.floorAt) target.y += this.area.floorAt(target.x, target.z) - this.area.floorAt(this.goal.x, this.goal.z);
+      this.area.move(this.goal, target);
+    } else this.goal.copy(target);
   }
 
   private applyOrientation(): void {

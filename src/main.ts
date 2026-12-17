@@ -8,7 +8,8 @@ import { ASSET_BASE, loadIndex, loadNavBundle, loadScene, sceneUrl, type SceneMe
 import { CaptureTrack } from "./capture-track";
 import { SplatIntro } from "./meshview/intro";
 import { FlyControls } from "./controls";
-import { OutOfMapFall } from "./fall";
+import { mapMiddle } from "./map-start";
+import { sceneBoundary } from "./scene-boundary";
 import { Minimap } from "./minimap";
 import { PoiLayer } from "./poi";
 import { NavDirector } from "./nav/director";
@@ -29,6 +30,7 @@ import { Viewer } from "./viewer";
 import type { BundleRoom } from "./rooms/model";
 import { MeshCollider } from "./rooms/collision";
 import { WalkableArea, type Boundary } from "./walkable";
+import { FloorHeights } from "./floor-height";
 
 // The phone app (`?app=1`, opened by the Android app's WebView): the same viewer in a phone
 // layout (src/app/app.css). No header, scene picker, plan, capture-path bar or keymap; the scene
@@ -48,7 +50,7 @@ const LOD = {
 };
 
 // Scene opened when the URL has no #<scene-id>.
-const DEFAULT_SCENE = "house";
+const DEFAULT_SCENE = "sjt_epoch5";
 const FREE_FOV = 62;
 const FOV_RESPONSE = 6;
 
@@ -65,6 +67,8 @@ const ui = {
   minimap: $<HTMLCanvasElement>("minimap"),
   columnCards: $("column-cards"),
   controlsButton: $<HTMLButtonElement>("controls-button"),
+  meshToggle: $<HTMLInputElement>("mesh-toggle"),
+  meshToggleStatus: $("mesh-toggle-status"),
 };
 
 // Aholo draws the splat under a transparent three.js overlay (src/viewer.ts).
@@ -82,9 +86,14 @@ const loader = new Loader(ui.loader, {
 const hint = new FirstHint();
 const header = new HeaderReveal(ui.topbar, $("header-hotzone"), () => !ui.sceneList.hidden);
 
-// Free fly is bounded by the scene's mesh when it has one, else by the building outline.
+// The outline contains free movement; the mesh adds collision with scene geometry.
 let walkableBoundary: WalkableArea | null = null;
 let meshBoundary: Boundary | null = null;
+let movementBounds: SceneMeta["bounds"] | null = null;
+function updateBoundary(): void {
+  controls.area = movementBounds ? sceneBoundary(walkableBoundary, meshBoundary, movementBounds) : null;
+  if (controls.enabled && controls.area) controls.syncFromCamera();
+}
 const poi = new PoiLayer({
   viewport: ui.viewport,
   viewer,
@@ -104,7 +113,7 @@ const poi = new PoiLayer({
     director.setMesh(mesh?.triangles ?? null, boundary instanceof MeshCollider ? boundary : null);
     poi.setOccluder(mesh?.allTriangles ?? mesh?.triangles ?? null);
     viewer.setPickTriangles(mesh?.allTriangles ?? mesh?.triangles ?? null);
-    controls.area = meshBoundary ?? walkableBoundary;
+    updateBoundary();
   },
 });
 const director = new NavDirector(viewer, controls, minimap, ui.columnCards, {
@@ -112,17 +121,35 @@ const director = new NavDirector(viewer, controls, minimap, ui.columnCards, {
 });
 
 poi.onKitChange = (kit) => director.useKit(kit);
-// Leaving the scanned floor: the camera falls and comes back in the middle of the map (src/fall.ts).
-const fall = new OutOfMapFall({
-  viewer,
-  controls,
-  intro,
-  kit: () => poi.baseKit,
-  bounds: () => state.meta?.bounds ?? null,
-  outline: () => walkableBoundary,
-  // Not while the path, a walk or a fly-to moves the camera (a paused path the user left counts as free fly).
-  canFall: () => controls.enabled && !(player.active && player.isAttached) && !director.isWalking && !poi.flying && !intro.active,
+
+// "Show 3D mesh": the splat gives way to the scene's reconstructed mesh (mesh_web.glb) with the
+// radial wave of src/meshview/reveal.ts, so the geometry the collider and routes use can be inspected.
+// The first switch downloads the mesh (tens of MB for large scenes), hence the status text.
+ui.meshToggle.addEventListener("change", () => {
+  const on = ui.meshToggle.checked;
+  const reveal = poi.meshReveal;
+  const sceneId = state.sceneId;
+  ui.meshToggleStatus.textContent = on ? "loading…" : "";
+  void reveal.setOn(on).then(
+    () => {
+      if (state.sceneId === sceneId && ui.meshToggle.checked === on) ui.meshToggleStatus.textContent = "";
+    },
+    (error: unknown) => {
+      console.warn("3D mesh unavailable", error);
+      if (state.sceneId !== sceneId) return;
+      ui.meshToggle.checked = false;
+      ui.meshToggleStatus.textContent = "failed to load";
+    },
+  );
+  ui.meshToggle.blur();
 });
+
+/** Unchecked on every scene change; enabled once the scene's mesh is known. */
+function resetMeshToggle(available: boolean): void {
+  ui.meshToggle.checked = false;
+  ui.meshToggle.disabled = !available;
+  ui.meshToggleStatus.textContent = available ? "" : "no mesh";
+}
 const controlsCard = new ControlsCard(ui.controlsButton);
 const search = new SearchOverlay({
   rows: (query) => poi.searchRows(query),
@@ -294,18 +321,21 @@ async function openScene(id: string): Promise<void> {
   loader.show(summary.title, sceneUrl(summary.id, "poster.jpg"));
   minimap.clear();
   planMenu.close();
+  movementBounds = null;
   poi.clear();
+  resetMeshToggle(false);
   search.close();
   addHud.hide();
   controls.area = walkableBoundary = meshBoundary = null;
   intro.stop();
-  fall.cancel();
   state.track = null;
   player.setTrack(null, [], 0);
 
   const { meta, poses } = await loadScene(summary.id);
   if (token !== state.loadToken) return;
   state.meta = meta;
+  movementBounds = meta.bounds;
+  updateBoundary();
   const track = new CaptureTrack(poses);
   state.track = track;
   player.setTrack(track, pathStops(poses.map((p) => p.t), poses.map(() => null)), meta.start_t);
@@ -314,6 +344,7 @@ async function openScene(id: string): Promise<void> {
     async (bundle) => {
       if (token !== state.loadToken) return;
       await poi.setScene(meta.id, `${ASSET_BASE}/${meta.id}/`, meta.viewer_from_world, bundle, { meshUrl: meta.mesh?.url, bounds: meta.bounds });
+      if (token === state.loadToken) resetMeshToggle(poi.meshReveal.available);
       // Stops along the path: one per room the capture walked through.
       const kit = poi.baseKit;
       if (token !== state.loadToken || !kit) return;
@@ -324,27 +355,32 @@ async function openScene(id: string): Promise<void> {
   );
   void director.setScene(meta);
   void minimap.setScene(meta.minimap, sceneUrl(meta.id, meta.minimap.url));
-  // Until the outline arrives the camera is unconstrained; it starts inside anyway.
-  void WalkableArea.load(meta.walkable, sceneUrl(meta.id, meta.walkable.url)).then(
+  const outlineReady = WalkableArea.load(meta.walkable, sceneUrl(meta.id, meta.walkable.url)).then(
     (area) => {
       if (token !== state.loadToken) return;
       walkableBoundary = area;
-      controls.area = meshBoundary ?? area;
+      area.localFloor = (x, z) => floorYAt(x, z);
+      updateBoundary();
     },
-    (error: unknown) => console.warn("building outline unavailable; free fly is unconstrained", error),
+    (error: unknown) => console.warn("building outline unavailable; using splat bounds", error),
   );
 
   // Start free-roaming from the capture camera at start_t, so the first view is a good one.
   // The app starts in the middle of the map instead (the walkable cell nearest the centre of
   // the walkable floor), level, at eye height, once the navigation data is in.
+  // A scene with a pipeline start view (meta.start, tiered scenes) starts there, level, facing its look.
   const start = track.sample(meta.start_t);
   viewer.camera.position.copy(start.position);
   viewer.camera.quaternion.copy(start.quaternion);
-  if (APP) {
-    await navReady;
+  if (meta.start) {
+    const [lx, , lz] = meta.start.look;
+    viewer.camera.position.fromArray(meta.start.position);
+    viewer.camera.quaternion.setFromEuler(new THREE.Euler(0, Math.atan2(-lx, -lz), 0, "YXZ"));
+  } else if (APP) {
+    await Promise.all([navReady, outlineReady]);
     if (token !== state.loadToken) return;
-    const middle = fall.middle();
-    viewer.camera.position.set(middle.x, 1, middle.z);
+    const middle = mapMiddle(poi.baseKit, meta.bounds, controls.area);
+    viewer.camera.position.set(middle.x, floorYAt(middle.x, middle.z) + 1, middle.z);
     const yaw = new THREE.Euler().setFromQuaternion(start.quaternion, "YXZ").y;
     viewer.camera.quaternion.setFromEuler(new THREE.Euler(0, yaw, 0, "YXZ"));
   }
@@ -435,14 +471,20 @@ controls.onInput = () => {
 controls.clickTaken = () => poi.takeClick();
 player.onChange = () => pathBar.update();
 
-/** Move the camera to a plan point (viewer x, z), kept inside the allowed area. */
+/** Viewer y of the floor under viewer (x, z): the local floor (src/floor-height.ts), else the floor plane at y = 0. */
+function floorYAt(x: number, z: number): number {
+  return FloorHeights.ofKit(poi.baseKit)?.viewerY(x, z) ?? 0;
+}
+
+/** Move the camera to a plan point (viewer x, z), kept inside the allowed area, at its height above the floor. */
 function jumpTo(x: number, z: number): void {
   leavePath();
   poi.cancelFlight();
+  const camera = viewer.camera.position;
+  let eye = camera.y - floorYAt(camera.x, camera.z);
+  if (eye < 0.3 || eye > 1.6) eye = 1;
   const spot = controls.area ? controls.area.nearest(x, z) : { x, z };
-  viewer.camera.position.x = spot.x;
-  viewer.camera.position.z = spot.z;
-  if (viewer.camera.position.y < 0.3 || viewer.camera.position.y > 1.6) viewer.camera.position.y = 1;
+  camera.set(spot.x, floorYAt(spot.x, spot.z) + eye, spot.z);
   controls.syncFromCamera();
 }
 
@@ -572,7 +614,6 @@ viewer.onFrame((deltaTime) => {
     director.update(deltaTime);
     controls.update(deltaTime);
   }
-  fall.update(deltaTime);
   if (Math.abs(camera.fov - FREE_FOV) > 0.01) {
     camera.fov += (FREE_FOV - camera.fov) * (1 - Math.exp(-FOV_RESPONSE * deltaTime));
     camera.updateProjectionMatrix();
@@ -611,6 +652,6 @@ async function start(): Promise<void> {
 if (APP) void import("./app/bridge").then(({ mountAppBridge }) => mountAppBridge());
 
 // Handle for the browser checks in tests/browser (they read the camera and call `pick`).
-(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, fall, THREE };
+(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, mapMiddle: () => movementBounds && mapMiddle(poi.baseKit, movementBounds, controls.area), THREE };
 
 void start();

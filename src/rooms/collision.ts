@@ -21,6 +21,12 @@
 // so the table or bed under the feet does not push the body away, and the height is left to the
 // caller apart from the ceiling. `groundBelow` finds the surface the feet stand on.
 //
+// Local floors (tiered seating, split levels; `floorAt` in the options, from the bundle's floor
+// heights, src/floor-height.ts): "the floor" is then the floor under each place instead of one
+// plane at floorY. Triangles are sorted into floor and obstacles against the floor under them,
+// the body's lower end and the camera height range follow the floor under the camera, and
+// `groundBelow` falls back to it. Without `floorAt` the floor is the plane at floorY everywhere.
+//
 // No three.js and no DOM here, so Node tests run it on the real mesh.
 
 export interface Point3 {
@@ -54,6 +60,11 @@ export interface ColliderOptions {
    * over the camera they only limit its height and do not stop sideways moves. Default: none.
    */
   ceilingAbove?: number;
+  /**
+   * Viewer y of the floor under viewer (x, z), for floors that are not one plane. minY, maxY,
+   * bodyBottom and ceilingAbove are then taken from this floor instead of floorY. Default: floorY.
+   */
+  floorAt?: (x: number, z: number) => number;
 }
 
 /** Height limits at one place, from the mesh surfaces above and below the camera. */
@@ -67,6 +78,13 @@ export interface HeightLimits {
 }
 
 const PUSH_ROUNDS = 8;
+const EMPTY = new Int32Array(0);
+
+/** Triangle indices per grid cell: cell k holds items[start[k]] .. items[start[k + 1] - 1]. */
+interface Buckets {
+  start: Int32Array;
+  items: Int32Array;
+}
 /** Ternary-search rounds along a segment: (2/3)^40 of the segment length, far below a millimetre. */
 const SEARCH_ROUNDS = 40;
 
@@ -87,7 +105,7 @@ export class MeshCollider {
   private readonly z0: number;
   private readonly nx: number;
   private readonly nz: number;
-  private readonly buckets: Int32Array[] = [];
+  private readonly buckets: Buckets;
   readonly floorMargin: number;
   readonly ceilingMargin: number;
   /** Per wall triangle: its lowest height when it is a ceiling (see ceilingAbove), else -Infinity. */
@@ -96,7 +114,8 @@ export class MeshCollider {
   private readonly surfaces: Float32Array;
   /** Per surface triangle: +1 faces up, -1 faces down. */
   private readonly facing: Int8Array;
-  private readonly surfaceBuckets: Int32Array[] = [];
+  private readonly surfaceBuckets: Buckets;
+  private readonly floorOf: ((x: number, z: number) => number) | null;
   /** Height lookups made, and how many found no ceiling (fell back to maxY). */
   lookups = 0;
   noCeiling = 0;
@@ -111,20 +130,32 @@ export class MeshCollider {
     this.unitsPerMetre = options.unitsPerMetre ?? 1;
     this.floorMargin = options.floorMargin ?? 0;
     this.ceilingMargin = options.ceilingMargin ?? 0;
+    this.floorOf = options.floorAt ?? null;
 
     // Keep a triangle the body can reach. Anything wholly below the body's lower end (bodyBottom
     // above the floor) is floor: the floor is handled by the height limits, and its small bumps
     // must not stop a camera that stands on it. Anything above maxY + bodyTop + radius is out of reach.
-    const reachLow = this.floorY + this.bodyBottom;
-    const reachHigh = this.maxY + this.bodyTop + this.radius;
-    const kept: number[] = [];
-    for (let t = 0; t + 8 < triangles.length; t += 9) {
+    // With local floors, both are measured from the floor under the triangle's centre.
+    // Two passes into typed arrays: a plain JS array stops at 2^27 numbers in V8, which the
+    // triangles of a large scene pass.
+    const count = Math.floor(triangles.length / 9);
+    const keep = new Uint8Array(count);
+    let keptCount = 0;
+    for (let i = 0; i < count; i++) {
+      const t = i * 9;
       const low = Math.min(triangles[t + 1], triangles[t + 4], triangles[t + 7]);
       const high = Math.max(triangles[t + 1], triangles[t + 4], triangles[t + 7]);
-      if (high <= reachLow || low > reachHigh) continue;
-      for (let k = 0; k < 9; k++) kept.push(triangles[t + k]);
+      const shift = this.floorShift((triangles[t] + triangles[t + 3] + triangles[t + 6]) / 3, (triangles[t + 2] + triangles[t + 5] + triangles[t + 8]) / 3);
+      if (high <= this.floorY + shift + this.bodyBottom || low > this.maxY + shift + this.bodyTop + this.radius) continue;
+      keep[i] = 1;
+      keptCount++;
     }
-    this.triangles = Float32Array.from(kept);
+    this.triangles = new Float32Array(keptCount * 9);
+    for (let i = 0, o = 0; i < count; i++) {
+      if (!keep[i]) continue;
+      this.triangles.set(triangles.subarray(i * 9, i * 9 + 9), o);
+      o += 9;
+    }
     const walls = this.triangles;
     // Ceilings: down-facing triangles. One wholly above the camera is a ceiling over it; the height
     // limit keeps the camera under it, and the body's top (which reaches above the camera) does not
@@ -133,20 +164,26 @@ export class MeshCollider {
     for (let t = 0; t < walls.length / 9; t++) {
       const n = normalOf(walls, t * 9);
       const lowest = Math.min(walls[t * 9 + 1], walls[t * 9 + 4], walls[t * 9 + 7]);
-      if (n !== null && n[1] <= -0.5 && lowest >= this.floorY + (options.ceilingAbove ?? Infinity)) this.ceilingLow[t] = Math.min(walls[t * 9 + 1], walls[t * 9 + 4], walls[t * 9 + 7]);
+      const floor = this.floorAt((walls[t * 9] + walls[t * 9 + 3] + walls[t * 9 + 6]) / 3, (walls[t * 9 + 2] + walls[t * 9 + 5] + walls[t * 9 + 8]) / 3);
+      if (n !== null && n[1] <= -0.5 && lowest >= floor + (options.ceilingAbove ?? Infinity)) this.ceilingLow[t] = Math.min(walls[t * 9 + 1], walls[t * 9 + 4], walls[t * 9 + 7]);
     }
 
     // Floor and ceiling candidates: every triangle that faces mostly up or down, at any height.
-    const surf: number[] = [];
-    const faces: number[] = [];
-    for (let t = 0; t + 8 < triangles.length; t += 9) {
-      const n = normalOf(triangles, t);
+    const facing = new Int8Array(count);
+    let surfaceCount = 0;
+    for (let i = 0; i < count; i++) {
+      const n = normalOf(triangles, i * 9);
       if (n === null || Math.abs(n[1]) < 0.5) continue;
-      for (let k = 0; k < 9; k++) surf.push(triangles[t + k]);
-      faces.push(n[1] > 0 ? 1 : -1);
+      facing[i] = n[1] > 0 ? 1 : -1;
+      surfaceCount++;
     }
-    this.surfaces = Float32Array.from(surf);
-    this.facing = Int8Array.from(faces);
+    this.surfaces = new Float32Array(surfaceCount * 9);
+    this.facing = new Int8Array(surfaceCount);
+    for (let i = 0, s = 0; i < count; i++) {
+      if (!facing[i]) continue;
+      this.surfaces.set(triangles.subarray(i * 9, i * 9 + 9), s * 9);
+      this.facing[s++] = facing[i];
+    }
 
     this.cell = Math.max(options.cellSize ?? options.radius * 2, 1e-6);
     let lowX = Infinity, lowZ = Infinity, highX = -Infinity, highZ = -Infinity;
@@ -163,26 +200,47 @@ export class MeshCollider {
     this.nx = Math.max(1, Math.ceil((highX + this.radius - this.x0) / this.cell) + 1);
     this.nz = Math.max(1, Math.ceil((highZ + this.radius - this.z0) / this.cell) + 1);
 
-    const lists: number[][] = Array.from({ length: this.nx * this.nz }, () => []);
-    for (let t = 0; t < this.triangles.length / 9; t++) {
-      const o = t * 9;
-      const xs = [walls[o], walls[o + 3], walls[o + 6]];
-      const zs = [walls[o + 2], walls[o + 5], walls[o + 8]];
-      const [c0, c1] = this.range(Math.min(...xs) - this.radius, Math.max(...xs) + this.radius, this.x0, this.nx);
-      const [r0, r1] = this.range(Math.min(...zs) - this.radius, Math.max(...zs) + this.radius, this.z0, this.nz);
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) lists[r * this.nx + c].push(t);
-    }
-    this.buckets = lists.map((list) => Int32Array.from(list));
+    // Per grid cell, the triangles whose box (grown by the radius for walls) overlaps it.
+    this.buckets = this.bucketsOf(walls, this.radius);
+    this.surfaceBuckets = this.bucketsOf(this.surfaces, 0);
+  }
 
-    const surfaceLists: number[][] = Array.from({ length: this.nx * this.nz }, () => []);
-    const sa = this.surfaces;
-    for (let t = 0; t < sa.length / 9; t++) {
-      const o = t * 9;
-      const [c0, c1] = this.range(Math.min(sa[o], sa[o + 3], sa[o + 6]), Math.max(sa[o], sa[o + 3], sa[o + 6]), this.x0, this.nx);
-      const [r0, r1] = this.range(Math.min(sa[o + 2], sa[o + 5], sa[o + 8]), Math.max(sa[o + 2], sa[o + 5], sa[o + 8]), this.z0, this.nz);
-      for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) surfaceLists[r * this.nx + c].push(t);
-    }
-    this.surfaceBuckets = surfaceLists.map((list) => Int32Array.from(list));
+  /**
+   * Triangle lists per grid cell as one flat array with per-cell offsets, built in two passes
+   * (count, then fill), so no JS array grows with the triangle count.
+   */
+  private bucketsOf(a: Float32Array, grow: number): Buckets {
+    const cells = this.nx * this.nz;
+    const start = new Int32Array(cells + 1);
+    const visit = (fill: Int32Array | null, cursor: Int32Array | null) => {
+      for (let t = 0; t < a.length / 9; t++) {
+        const o = t * 9;
+        const [c0, c1] = this.range(Math.min(a[o], a[o + 3], a[o + 6]) - grow, Math.max(a[o], a[o + 3], a[o + 6]) + grow, this.x0, this.nx);
+        const [r0, r1] = this.range(Math.min(a[o + 2], a[o + 5], a[o + 8]) - grow, Math.max(a[o + 2], a[o + 5], a[o + 8]) + grow, this.z0, this.nz);
+        for (let r = r0; r <= r1; r++) {
+          for (let c = c0; c <= c1; c++) {
+            const k = r * this.nx + c;
+            if (fill && cursor) fill[cursor[k]++] = t;
+            else start[k + 1]++;
+          }
+        }
+      }
+    };
+    visit(null, null);
+    for (let k = 0; k < cells; k++) start[k + 1] += start[k];
+    const items = new Int32Array(start[cells]);
+    visit(items, start.slice(0, cells));
+    return { start, items };
+  }
+
+  /** Viewer y of the floor under (x, z): the local floor when there is one, else floorY. */
+  floorAt(x: number, z: number): number {
+    return this.floorOf ? this.floorOf(x, z) : this.floorY;
+  }
+
+  /** How far the floor under (x, z) is above floorY (0 without local floors). */
+  private floorShift(x: number, z: number): number {
+    return this.floorOf ? this.floorOf(x, z) - this.floorY : 0;
   }
 
   private range(low: number, high: number, origin: number, count: number): [number, number] {
@@ -190,11 +248,12 @@ export class MeshCollider {
     return [clamp(Math.floor((low - origin) / this.cell)), clamp(Math.floor((high - origin) / this.cell))];
   }
 
-  private near(x: number, z: number, buckets: Int32Array[] = this.buckets): Int32Array {
+  private near(x: number, z: number, buckets: Buckets = this.buckets): Int32Array {
     const c = Math.floor((x - this.x0) / this.cell);
     const r = Math.floor((z - this.z0) / this.cell);
-    if (c < 0 || r < 0 || c >= this.nx || r >= this.nz) return new Int32Array(0);
-    return buckets[r * this.nx + c];
+    if (c < 0 || r < 0 || c >= this.nx || r >= this.nz) return EMPTY;
+    const k = r * this.nx + c;
+    return buckets.items.subarray(buckets.start[k], buckets.start[k + 1]);
   }
 
   /**
@@ -229,18 +288,19 @@ export class MeshCollider {
     const hasFloor = floor > -Infinity;
     const hasCeiling = ceiling < Infinity;
     if (!hasCeiling) this.noCeiling++;
-    const high = hasCeiling ? Math.min(this.maxY, ceiling - this.ceilingMargin) : this.maxY;
-    let low = hasFloor ? floor + this.floorMargin : this.minY;
+    const shift = this.floorShift(x, z);
+    const high = hasCeiling ? Math.min(this.maxY + shift, ceiling - this.ceilingMargin) : this.maxY + shift;
+    let low = hasFloor ? floor + this.floorMargin : this.minY + shift;
     if (low > high) low = high; // a gap too tight for both margins: do not go above the ceiling
     return { low, high, hasFloor, hasCeiling };
   }
 
   /**
    * Viewer y of the highest up-facing mesh surface at the plan position (x, z) that is at or
-   * below `y`: what feet at `y` stand on. The floor plane (floorY) where the mesh has none.
+   * below `y`: what feet at `y` stand on. The floor (`floorAt`) where the mesh has none.
    */
   groundBelow(x: number, y: number, z: number): number {
-    let ground = this.floorY;
+    let ground = this.floorAt(x, z);
     const a = this.surfaces;
     for (const t of this.near(x, z, this.surfaceBuckets)) {
       if (this.facing[t] <= 0) continue;
@@ -268,8 +328,8 @@ export class MeshCollider {
    * (`feet` set), bodyBottom plus a radius above the feet, so the capsule's lowest point is
    * bodyBottom above them: anything lower (a step, a rug) is stepped over, not pushed against.
    */
-  private get bottomY(): number {
-    const onFloor = this.floorY + this.bodyBottom;
+  private bottomY(x: number, z: number): number {
+    const onFloor = this.floorAt(x, z) + this.bodyBottom;
     return this.feet === null ? onFloor : Math.max(onFloor, this.feet + this.bodyBottom + this.radius);
   }
 
@@ -287,10 +347,11 @@ export class MeshCollider {
   clearance(p: Point3): number {
     let best = Infinity;
     const top = p.y + this.bodyTop;
+    const bottom = this.bottomY(p.x, p.z);
     for (const t of this.near(p.x, p.z)) {
       if (this.ceilingLow[t] >= p.y) continue; // a ceiling over the camera: the height limit handles it
-      if (!this.inReach(t, p.x, p.z, this.bottomY, top, this.radius)) continue;
-      _bodyEnd0.x = p.x; _bodyEnd0.y = this.bottomY; _bodyEnd0.z = p.z;
+      if (!this.inReach(t, p.x, p.z, bottom, top, this.radius)) continue;
+      _bodyEnd0.x = p.x; _bodyEnd0.y = bottom; _bodyEnd0.z = p.z;
       _bodyEnd1.x = p.x; _bodyEnd1.y = top; _bodyEnd1.z = p.z;
       const d = distanceSegmentToTriangle(this.triangles, t * 9, _bodyEnd0, _bodyEnd1, _bodyPoint, _touch);
       if (d < best) best = d;
@@ -311,11 +372,12 @@ export class MeshCollider {
     let moved = false;
     for (let round = 0; round < PUSH_ROUNDS; round++) {
       let any = false;
+      const bottom = this.bottomY(p.x, p.z);
       for (const t of this.near(p.x, p.z)) {
         const top = p.y + this.bodyTop;
         if (this.ceilingLow[t] >= p.y) continue; // a ceiling over the camera: the height limit handles it
-        if (!this.inReach(t, p.x, p.z, this.bottomY, top, this.radius)) continue;
-        _bodyEnd0.x = p.x; _bodyEnd0.y = this.bottomY; _bodyEnd0.z = p.z;
+        if (!this.inReach(t, p.x, p.z, bottom, top, this.radius)) continue;
+        _bodyEnd0.x = p.x; _bodyEnd0.y = bottom; _bodyEnd0.z = p.z;
         _bodyEnd1.x = p.x; _bodyEnd1.y = top; _bodyEnd1.z = p.z;
         const d = distanceSegmentToTriangle(this.triangles, t * 9, _bodyEnd0, _bodyEnd1, _bodyPoint, _touch);
         // d = 0: the body already stands inside the triangle; there is no direction to push in.

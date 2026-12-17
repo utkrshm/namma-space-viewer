@@ -19,7 +19,7 @@ const WALKED_COLOR = 0x6b5a52;
 const ARROW_COLOR = 0xffe08a;
 /**
  * Full width of the ribbon, metres: 0.225 m either side of the route. Wider than the walker's
- * 0.2 m body radius (src/body.ts) on purpose; the edges are feathered, so it still reads soft.
+ * body radius (src/body.ts) on purpose; the edges are feathered, so it still reads soft.
  */
 const ROUTE_WIDTH_M = 0.45;
 /** Each edge of the ribbon stops this far short of walls and furniture, metres. */

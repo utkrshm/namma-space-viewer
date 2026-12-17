@@ -71,6 +71,12 @@
           <canvas class="minimap" id="minimap" aria-label="Top-down plan. Click a spot to walk or jump there."></canvas>
           <span class="minimap-tip" aria-hidden="true">Click a spot to walk or jump there</span>
         </div>
+        <!-- Swaps the splat for the scene's reconstructed 3D mesh (mesh_web.glb), to inspect the geometry. -->
+        <label class="mesh-toggle" id="mesh-toggle-row">
+          <input type="checkbox" id="mesh-toggle" disabled />
+          <span>Show 3D mesh</span>
+          <span class="mesh-toggle-status" id="mesh-toggle-status"></span>
+        </label>
       </section>
     </aside>
 

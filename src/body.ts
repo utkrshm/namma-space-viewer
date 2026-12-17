@@ -12,9 +12,9 @@
  * Clearance of the walker from walls and furniture, metres. 0.25 m was asked for; on New Home it
  * closes the way out of Room C (the sofa room) to the hall, at about (-2.65, -0.38) on the floor,
  * and the doorway of Room D at about (1.87, 1.23): no route links those rooms with a 0.25 m body.
- * 0.2 m keeps every room pair that a 0.1 m body can reach connected (npm run test:routeclear).
+ * A 0.2 m body keeps every room pair that a 0.1 m body can reach connected (npm run test:routeclear).
  */
-export const BODY_RADIUS_M = 0.2;
+export const BODY_RADIUS_M = 0.15;
 
 /** Smallest radius a guided walk turns with at a corner, metres (where the floor allows it). */
 export const TURN_RADIUS_M = 0.5;

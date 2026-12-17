@@ -35,6 +35,12 @@ export interface SceneMeta {
   mesh?: { url: string; frame?: string };
   /** Video time (s) the viewer opens on. */
   start_t: number;
+  /**
+   * Start view chosen by the pipeline for tiered scenes (on the lowest floor, at least 1 m from its
+   * edge, where most capture cameras stood): viewer-space eye `position` and level `look` direction. Without it the viewer starts
+   * at the capture camera at start_t.
+   */
+  start?: { position: [number, number, number]; look: [number, number, number]; eye_height_m?: number; rule?: string };
   /** Top-down plan. Image right = +x, image down = +z, spanning the given ranges. */
   minimap: { url: string; width: number; height: number; x: [number, number]; z: [number, number] };
   bounds: { min: [number, number, number]; max: [number, number, number] };

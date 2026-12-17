@@ -303,6 +303,37 @@ body:not(.loading) .joystick {
   position: relative;
 }
 
+/* "Show 3D mesh" under the plan (main.ts: the mesh toggle). */
+.mesh-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 9px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mesh-toggle input {
+  margin: 0;
+  accent-color: #6ee7d8;
+  cursor: pointer;
+}
+
+.mesh-toggle:has(input:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mesh-toggle-status {
+  margin-left: auto;
+  color: var(--dim);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
 /* Shown while the pointer is over the plan: what a click does. */
 .minimap-tip {
   position: absolute;

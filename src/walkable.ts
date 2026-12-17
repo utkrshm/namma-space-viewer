@@ -2,7 +2,8 @@
 // tools/walkable.py.
 //
 // The map is a top-down grid in viewer space (image right = +x, image down = +z), white
-// where the camera may go. Heights are limited to meta.walkable.y (floor to ceiling).
+// where the camera may go. Heights are limited to meta.walkable.y (floor to ceiling), measured
+// from the local floor under the camera when `floorAt` is set (src/floor-height.ts).
 
 import * as THREE from "three";
 import type { SceneMeta } from "./assets";
@@ -16,6 +17,8 @@ export interface Boundary {
   move(position: THREE.Vector3, target: THREE.Vector3): void;
   /** The allowed point nearest to (x, z), for jumps from the minimap. */
   nearest(x: number, z: number): { x: number; z: number };
+  /** Viewer y of the floor under (x, z) when the floor is not one plane; free fly keeps its height above it. */
+  floorAt?(x: number, z: number): number;
 }
 
 /**
@@ -27,8 +30,10 @@ export interface GroundedBoundary extends Boundary {
   move(position: THREE.Vector3, target: THREE.Vector3, feetY?: number): void;
   /** Viewer y of the highest surface under (x, z) at or below `y`; the floor where there is none. */
   groundBelow(x: number, y: number, z: number): number;
-  /** Viewer y of the floor. */
+  /** Viewer y of the floor plane (floor frame z = 0). */
   readonly floorY: number;
+  /** Viewer y of the floor under (x, z): the local floor on tiered scenes, else floorY. */
+  floorAt(x: number, z: number): number;
   readonly unitsPerMetre: number;
 }
 
@@ -39,6 +44,9 @@ export function isGrounded(boundary: Boundary | null): boundary is GroundedBound
 const SUBSTEP = 0.5; // longest move tested at once, in cells, so fast moves cannot skip a wall
 
 export class WalkableArea implements Boundary {
+  /** Viewer y of the local floor under (x, z) (src/floor-height.ts), or null for the floor plane at y = 0. */
+  localFloor: ((x: number, z: number) => number) | null = null;
+
   private constructor(
     private readonly info: WalkableInfo,
     private readonly cells: Uint8Array,
@@ -61,8 +69,13 @@ export class WalkableArea implements Boundary {
     return new WalkableArea(info, cells);
   }
 
-  private get cellSize(): number {
+  get cellSize(): number {
     return (this.info.x[1] - this.info.x[0]) / this.info.width;
+  }
+
+  /** Viewer y of the floor under (x, z): the local floor when known, else 0. */
+  floorAt(x: number, z: number): number {
+    return this.localFloor ? this.localFloor(x, z) : 0;
   }
 
   contains(x: number, z: number): boolean {
@@ -79,7 +92,6 @@ export class WalkableArea implements Boundary {
    */
   move(position: THREE.Vector3, target: THREE.Vector3): void {
     const [low, high] = this.info.y;
-    const y = THREE.MathUtils.clamp(target.y, low, high);
 
     const dx = target.x - position.x;
     const dz = target.z - position.z;
@@ -97,7 +109,8 @@ export class WalkableArea implements Boundary {
         z += sz;
       }
     }
-    position.set(x, y, z);
+    const floor = this.floorAt(x, z);
+    position.set(x, THREE.MathUtils.clamp(target.y, floor + low, floor + high), z);
   }
 
   /** The allowed point nearest to (x, z), for jumps from the minimap. */

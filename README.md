@@ -10,7 +10,7 @@ in this site's own colours. The capture video is not shown.
 - **Phone app (`?app=1`):** the page the Round 3 Android app opens in its WebView. It uses the same
   viewer and cards in a portrait layout (`src/app/app.css`). There is no header, scene picker, plan,
   capture-path bar or keymap, and the "use a desktop" screen is off.
-  - **Start:** the walkable cell nearest the centre of the walkable floor (`fall.middle()`), level, at
+  - **Start:** the walkable cell nearest the centre of the walkable floor (`src/map-start.ts`), level, at
     eye height.
   - **Streaming:** the splat streams as Aholo chunk LOD when the scene's `meta.json` has `lod`
     (`tools/build_lod.sh <scene>`: blocks that are never split vertically, 5 levels, the coarsest two
@@ -35,11 +35,12 @@ in this site's own colours. The capture video is not shown.
   ready and comes back while the pointer is at the very top edge of the
   window (a 6 px strip) or on the header. Both side columns move down with it (`src/ui/header.ts`).
 - **Left column:** the Rooms and Walk to cards (folded to their title; click to open).
-- **Leaving the map:** if free fly carries the camera off the scanned floor (no walkable cell
-  within 1.2 m, e.g. past an open end of the corridor), the camera falls for about a second while
-  the view fades to black, then stands up in the middle of the map (the walkable cell nearest
-  the centre of the walkable floor) and the splat rebuilds around it with the opening wave
-  (`src/fall.ts`).
+- **Scene boundaries:** free movement and guided walks stay inside the splat's building outline
+  (`walkable.png`) and respect the collision mesh when available (`src/scene-boundary.ts`). If
+  the outline cannot be loaded, the splat bounds contain movement. There is no fall or respawn
+  at the edge.
+- **Label visibility:** in-scene place and doorway labels require a clear line of sight through
+  the mesh. Places remain available in search when their labels are hidden.
 - **Editing places:** only for whoever opens the site with `?edit=<key>`, where the key is the
   `EDIT_TOKEN` secret of the Pages project (locally: `EDIT_TOKEN` in the environment or in
   `.dev.vars`, git-ignored). The page sends the key to `/api/edit` (`functions/api/edit.ts`), which
@@ -188,7 +189,7 @@ wipe, those were removed from the page in this version.
   drag, wheel, plan click or mode change stops the walk where it is. Code: `src/nav/`.
   Tests: `npm run test:route`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
 - **Scene picker:** in the header. The URL hash (`#house`) links straight to a scene;
-  with no hash the viewer opens New Home (`DEFAULT_SCENE` in `src/main.ts`).
+  with no hash the viewer opens SJT 4th floor (`DEFAULT_SCENE` in `src/main.ts`).
 
 | Scene | Splats | Splat download (SOG) | Source PLY | Web video |
 |---|---|---|---|---|

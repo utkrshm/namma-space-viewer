@@ -19,6 +19,8 @@ export interface GridRecord {
   clear_b64?: string;
   clear?: Uint8Array;
   walk?: Uint8Array;
+  /** Local floor heights (tiered scenes), src/floor-height.ts. */
+  floor?: { units: string; encoding: "int16-le-base64"; smoothing_m: number; b64: string };
 }
 
 export interface Grid {

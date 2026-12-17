@@ -80,7 +80,7 @@ test("the sofa-to-cabinet walk keeps the body radius from the mesh (it brushed i
   assert.ok(now.min >= BODY_RADIUS_M - 0.02, `the walk keeps ${BODY_RADIUS_M} m (2 cm tolerance): ${now.min.toFixed(3)} m at ${now.at}`);
 });
 
-test("0.2 m keeps every passage a 0.1 m body has; 0.25 m closes Room C's and Room D's", { skip }, async () => {
+test("the chosen radius keeps every passage a 0.1 m body has; 0.25 m closes Room C's and Room D's", { skip }, async () => {
   const s = await load();
   const thin = unreachable(s, gridWithClearance(s.kit.grid, s.clearance, 0.1));
   const chosen = unreachable(s, gridWithClearance(s.kit.grid, s.clearance, BODY_RADIUS_M));

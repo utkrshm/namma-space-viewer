@@ -171,6 +171,7 @@ cannot write it (see the README).
 | `video` | `url`, `bytes`, `width`, `height`, `fps`, `duration_s` of `capture.mp4` |
 | `poses` | `url`, `count` |
 | `start_t` | video time (s) the viewer opens on (`start_t` in `tools/scenes.toml`, else the first pose) |
+| `start` | optional: the start view the pipeline chose (tiered scenes: on the lowest floor, at least 1 m from its edge, facing the higher floor; the submission pipeline: the first capture camera with 0.3 m clearance on the walk grid, facing along the path): viewer-space eye `position`, level `look` direction, `eye_height_m`, `rule` (tiered scenes also `floor_xy_m`, `floor_z_m`). When present the viewer starts there instead of at `start_t`'s camera. |
 | `minimap` | `url`, pixel `width`/`height`, and the viewer-space `x` and `z` ranges the image spans. Image right = +x, image down = +z. |
 | `bounds` | 1st–99th percentile of opaque splat positions, viewer space |
 | `walkable` | `url`, pixel `width`/`height`, viewer-space `x` and `z` ranges (same orientation as the minimap), allowed camera height range `y`, and `share` (allowed fraction of the grid). Built by `tools/walkable.py`. |
@@ -184,13 +185,25 @@ The camera is a vertical body in viewer space:
 
 | Part | Value (metres) | Meaning |
 |---|---|---|
-| Radius | 0.10 | the body is a capsule of this radius around its axis |
+| Radius | 0.15 | the body is a capsule of this radius around its axis |
 | Lower end | 0.10 above the floor | the axis starts here; the radius reaches down to the floor |
 | Upper end | 0.30 above the camera | the axis ends here; the head is the radius above it |
 | Floor | triangles wholly below the lower end | treated as floor (the height limits handle it), not as obstacles |
 | Camera height | 0.30 to 2.40 above the floor | the lowest and highest camera height |
 | Floor margin | 0.50 | the camera stays this far above the mesh's up-facing surface under it |
 | Ceiling margin | 0.15 | the camera stays this far below the mesh's down-facing surface over it |
+
+On tiered scenes (seating, split levels) and scenes whose capture drifted in height (SJT) the bundle's grid carries local floor heights
+(`nav_bundle.json` `grid.floor`: int16 centimetres of floor-frame z per grid cell, row-major like
+`clear_b64`, little-endian base64, smoothed by `smoothing_m`; `src/floor-height.ts`). "Above the
+floor" in the table then means above the floor under that place, the lower end sits 0.35 m above it
+(stair and tier risers are stepped over, seats are not), and free fly keeps the camera's height above
+that floor while walking, so it climbs and descends the tiers diagonally. Guided walks and plan
+jumps also use that floor. Scenes without `grid.floor` keep one floor plane.
+
+The collider and the sight-line mesh are read into typed arrays sized up front: a plain JS array
+stops at 2^27 numbers in V8 (about 15M triangles), which SJT's 16.1M-triangle collider passed, so
+it never loaded. The submission pipeline now also keeps `collider.glb` at or under 2M triangles.
 
 Sideways contacts push the body out, so a table, a chair or a wall stops it at its surface at any
 height from the floor to the head. Heights are only clamped (floor and ceiling limits), never pushed.

@@ -1,5 +1,5 @@
 // Free-fly collision on the real New Home mesh (mesh_web.glb of the rooms_v2 bundle that spacegen
-// exported). The camera's body is a vertical capsule: radius BODY_RADIUS_M (src/body.ts, 0.2 m), axis from 0.1 m above the floor
+// exported). The camera's body is a vertical capsule: radius BODY_RADIUS_M (src/body.ts), axis from 0.1 m above the floor
 // up to 0.3 m above the eye. Walking into a table, a chair or a wall must stop the body at its
 // surface, at any height from the floor to the head, so the camera cannot step over a table top or
 // a chair back. Every check measures the body against the mesh triangles themselves, with its own

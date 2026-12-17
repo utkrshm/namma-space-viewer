@@ -94,7 +94,7 @@ try {
   await sleep(3000);
 
   // 1. Start: in the middle of the map, and which blocks streamed for the first view.
-  result.start = await evaluate(`(() => { const g = gausswalk, c = g.viewer.camera.position, m = g.fall.middle();
+  result.start = await evaluate(`(() => { const g = gausswalk, c = g.viewer.camera.position, m = g.mapMiddle();
     return { camera: [c.x, c.y, c.z], middle: [m.x, m.z], backend: g.viewer.aholo.backend,
              blocks: g.viewer.aholo.lodLog.map((l) => l.url.split('/').pop()) }; })()`);
   result.layout = await evaluate(`(() => { const shown = (s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && !e.hidden; };
@@ -105,7 +105,7 @@ try {
   // 2. Move to the room farthest from the start (its standing point) and look around: new
   //    blocks must stream in.
   const before = result.start.blocks.length;
-  result.farRoom = await evaluate(`(() => { const g = gausswalk, kit = g.poi.baseKit, m = g.fall.middle(); let far = null, best = -1;
+  result.farRoom = await evaluate(`(() => { const g = gausswalk, kit = g.poi.baseKit, m = g.mapMiddle(); let far = null, best = -1;
     for (const room of kit.rooms) { const xy = room.standing_point?.xy_m; if (!xy) continue;
       const v = kit.floorToViewer([xy[0], xy[1], 0]); const d = Math.hypot(v[0] - m.x, v[2] - m.z);
       if (d > best) { best = d; far = { room: room.label ?? room.id, v }; } }

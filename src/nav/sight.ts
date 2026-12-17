@@ -58,7 +58,9 @@ export function parseGlbTriangles(bytes: ArrayBuffer): Triangles {
     }
   }
 
-  const readAccessor = (index: number): number[] => {
+  // Each accessor is read into a typed array (into `out` from `at`): plain JS arrays stop at 2^27
+  // numbers in V8, which a large scene mesh can pass.
+  const readAccessor = (index: number, out: Float32Array | Uint32Array, at: number, add = 0): void => {
     const accessor = gltf.accessors[index];
     const bufferView = gltf.bufferViews[accessor.bufferView ?? 0];
     const components = TYPE_COUNT[accessor.type];
@@ -66,30 +68,40 @@ export function parseGlbTriangles(bytes: ArrayBuffer): Triangles {
     const stride = bufferView.byteStride ?? components * size;
     const base = (bufferView.byteOffset ?? 0) + (accessor.byteOffset ?? 0);
     const read = COMPONENT_READERS[accessor.componentType];
-    const out: number[] = new Array(accessor.count * components);
     for (let i = 0; i < accessor.count; i++) {
-      for (let c = 0; c < components; c++) out[i * components + c] = read(bin, base + i * stride + c * size);
+      for (let c = 0; c < components; c++) out[at + i * components + c] = read(bin, base + i * stride + c * size) + add;
     }
-    return out;
   };
 
-  const positions: number[] = [];
-  const indices: number[] = [];
+  const primitives: { position: number; indices?: number; vertices: number }[] = [];
+  let vertexTotal = 0;
+  let indexTotal = 0;
   for (const mesh of gltf.meshes ?? []) {
     for (const primitive of mesh.primitives) {
       if ((primitive.mode ?? 4) !== 4) continue;
-      const offset = positions.length / 3;
-      const vertices = readAccessor(primitive.attributes.POSITION);
-      for (const v of vertices) positions.push(v);
-      if (primitive.indices !== undefined) {
-        for (const i of readAccessor(primitive.indices)) indices.push(offset + i);
-      } else {
-        for (let i = 0; i < vertices.length / 3; i++) indices.push(offset + i);
-      }
+      const vertices = gltf.accessors[primitive.attributes.POSITION].count as number;
+      primitives.push({ position: primitive.attributes.POSITION, indices: primitive.indices, vertices });
+      vertexTotal += vertices;
+      indexTotal += primitive.indices !== undefined ? (gltf.accessors[primitive.indices].count as number) : vertices;
     }
   }
-  if (indices.length === 0) throw new Error("GLB has no triangles");
-  return { positions: Float32Array.from(positions), indices: Uint32Array.from(indices) };
+  if (indexTotal === 0) throw new Error("GLB has no triangles");
+
+  const positions = new Float32Array(vertexTotal * 3);
+  const indices = new Uint32Array(indexTotal);
+  let vertexAt = 0;
+  let indexAt = 0;
+  for (const primitive of primitives) {
+    readAccessor(primitive.position, positions, vertexAt * 3);
+    if (primitive.indices !== undefined) {
+      readAccessor(primitive.indices, indices, indexAt, vertexAt);
+      indexAt += gltf.accessors[primitive.indices].count as number;
+    } else {
+      for (let i = 0; i < primitive.vertices; i++) indices[indexAt++] = vertexAt + i;
+    }
+    vertexAt += primitive.vertices;
+  }
+  return { positions, indices };
 }
 
 /** Moller-Trumbore: parameter t in (0, 1) where the segment a -> b (t = 0 at a, 1 at b) hits triangle v0 v1 v2. */

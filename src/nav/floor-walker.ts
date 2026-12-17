@@ -3,8 +3,7 @@
 //
 // Frames: the route and the walk are in the floor frame (metres); the camera lives in viewer
 // space (y up, units = camera heights). `NavKit` converts both ways. The camera stays at eye
-// height above the floor; the route is on walkable cells by construction, so it never passes
-// through a wall.
+// height above the floor, and each step can be checked against the live movement boundary.
 //
 // Phases: blend-in (the camera eases from wherever it is onto the walk, no snap), walking
 // (speed ramps up and down, heading follows the path with a turn-rate limit), and the final
@@ -12,6 +11,7 @@
 
 import * as THREE from "three";
 import type { GridWalk, NavKit, Vec3 } from "./kit/navkit.js";
+import { floorMetresAt } from "../floor-height.ts";
 
 const BLEND_MIN_S = 0.6;
 const BLEND_MAX_S = 2.0;
@@ -40,6 +40,12 @@ const wrap = (angle: number): number => ((angle + 3 * Math.PI) % (2 * Math.PI)) 
 export class FloorWalker {
   /** Called once when the walk, the final turn and the pause are over. */
   onDone: () => void = () => {};
+  /** Applies a movement step and returns false if the route is blocked. */
+  move: (position: THREE.Vector3, target: THREE.Vector3) => boolean = (position, target) => {
+    position.copy(target);
+    return true;
+  };
+  onBlocked: () => void = () => this.stop();
 
   private walk: GridWalk | null = null;
   private kit: NavKit | null = null;
@@ -141,7 +147,11 @@ export class FloorWalker {
       };
     }
 
-    this.apply(pose);
+    if (!this.move(this.camera.position, pose.position)) {
+      this.onBlocked();
+      return;
+    }
+    this.camera.quaternion.setFromEuler(new THREE.Euler(pose.pitch, pose.yaw, 0, "YXZ"));
 
     const end = this.walk.duration_s + (this.final ? FINAL_TURN_S : 0) + FINAL_PAUSE_S;
     if (this.elapsed >= end && !this.finished) {
@@ -154,7 +164,8 @@ export class FloorWalker {
   private poseAt(t: number): WalkPose {
     const kit = this.kit!;
     const state = this.walk!.at(t);
-    const floor = kit.frames.floorToViewer([state.xy[0], state.xy[1], 0]) as Vec3;
+    // On the local floor when the bundle has floor heights (src/floor-height.ts), else the plane z = 0.
+    const floor = kit.frames.floorToViewer([state.xy[0], state.xy[1], floorMetresAt(kit, state.xy[0], state.xy[1])]) as Vec3;
     return {
       position: new THREE.Vector3(floor[0], floor[1] + kit.eyeHeight(), floor[2]),
       yaw: kit.yawFromHeading(state.heading),
@@ -162,8 +173,4 @@ export class FloorWalker {
     };
   }
 
-  private apply(pose: WalkPose): void {
-    this.camera.position.copy(pose.position);
-    this.camera.quaternion.setFromEuler(new THREE.Euler(pose.pitch, pose.yaw, 0, "YXZ"));
-  }
 }

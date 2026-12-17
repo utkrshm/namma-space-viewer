@@ -8,16 +8,30 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshCollider } from "./collision.ts";
 
-/** Triangles of every mesh in `root`, with `viewerFromFloor` applied: x, y, z per vertex. */
+/**
+ * Triangles of every mesh in `root`, with `viewerFromFloor` applied: x, y, z per vertex.
+ *
+ * The output is sized from the index counts first and filled in place: a plain JS array stops at
+ * 2^27 numbers in V8 (about 15M triangles), which a large scene's collider passes (SJT: 16.1M).
+ */
 export function trianglesFromObject(root: THREE.Object3D, viewerFromFloor: number[]): Float32Array {
   const matrix = new THREE.Matrix4().fromArray(viewerFromFloor).transpose(); // row-major -> column-major
   root.updateMatrixWorld(true);
-  const out: number[] = [];
-  const v = new THREE.Vector3();
-
+  const meshes: THREE.Mesh[] = [];
   root.traverse((node) => {
-    const mesh = node as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if ((node as THREE.Mesh).isMesh) meshes.push(node as THREE.Mesh);
+  });
+
+  let total = 0;
+  for (const mesh of meshes) {
+    const index = mesh.geometry.getIndex();
+    total += index ? index.count : mesh.geometry.getAttribute("position").count;
+  }
+  const out = new Float32Array(total * 3);
+
+  const v = new THREE.Vector3();
+  let o = 0;
+  for (const mesh of meshes) {
     const position = mesh.geometry.getAttribute("position");
     const index = mesh.geometry.getIndex();
     // The GLB's own node transform is applied first (it is the identity for spacegen's export).
@@ -25,10 +39,12 @@ export function trianglesFromObject(root: THREE.Object3D, viewerFromFloor: numbe
     const count = index ? index.count : position.count;
     for (let i = 0; i < count; i++) {
       v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(full);
-      out.push(v.x, v.y, v.z);
+      out[o++] = v.x;
+      out[o++] = v.y;
+      out[o++] = v.z;
     }
-  });
-  return Float32Array.from(out);
+  }
+  return out;
 }
 
 /** Viewer units per metre of the floor frame (length of the matrix's first column). */
@@ -52,6 +68,11 @@ export interface MeshColliderSetup {
   ceilingMarginM?: number;
   /** Down-facing surfaces wholly this high above the floor are ceilings (only limit the height), metres (2.0). */
   ceilingAboveM?: number;
+  /**
+   * Viewer y of the floor under viewer (x, z) for floors that are not one plane (src/floor-height.ts);
+   * every height above is then measured from it. Default: the floor plane.
+   */
+  floorAt?: (x: number, z: number) => number;
 }
 
 /** A collider over `triangles` (viewer space), with the height limits placed from the floor plane. */
@@ -71,6 +92,7 @@ export function makeCollider(triangles: Float32Array, setup: MeshColliderSetup):
     floorMargin: (setup.floorMarginM ?? 0.5) * unit,
     ceilingMargin: (setup.ceilingMarginM ?? 0.15) * unit,
     ceilingAbove: (setup.ceilingAboveM ?? 2.0) * unit,
+    floorAt: setup.floorAt,
   });
 }
 

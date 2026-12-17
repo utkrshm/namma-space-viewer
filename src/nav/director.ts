@@ -107,6 +107,17 @@ export class NavDirector {
     });
 
     this.walker.onDone = () => this.arrive();
+    this.walker.move = (position, target) => {
+      const area = this.controls.area;
+      if (!area) position.copy(target);
+      else area.move(position, target);
+      // Allow small collision corrections, but don't advance a walk through a blocked wall.
+      return Math.hypot(position.x - target.x, position.z - target.z) <= 0.02 * (this.kit?.viewerUnitsPerMetre ?? 1);
+    };
+    this.walker.onBlocked = () => {
+      this.clear();
+      this.panel.showFailure("The walk stopped because the route is blocked by the scene geometry.");
+    };
     // The plan shows the route (orange, src/nav/route-colour.ts) and the viewer's own pointer.
     this.minimap.overlays.push(this.layer.draw);
     this.minimap.onPick = (x, z) => this.pickOnPlan(x, z);
