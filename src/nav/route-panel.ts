@@ -8,6 +8,7 @@
 import "./route-panel.css";
 import type { Poi, Room } from "./kit/navkit.js";
 import { stepTexts } from "./levels.ts";
+import { isPoi } from "./place-kind.ts";
 import { formatDuration, type PlanFound } from "./planner";
 
 export interface PanelCallbacks {
@@ -321,5 +322,4 @@ function setText(node: HTMLElement, text: string): void {
 /** Shown with a route that crosses a ledge (PlanFound.crossesDrop). */
 const DROP_WARNING = "Careful: no route on walkable levels was found, so this one crosses a drop (a stage or tier edge) where the scan shows no stairs.";
 
-/** POIs carry a `category`; rooms do not. */
-export const isPoi = (place: Poi | Room): place is Poi => "category" in place;
+export { isPoi };
