@@ -1,6 +1,7 @@
 // "Walk there" from the stage and the start of the capture on Final capture (an auditorium), with
 // the real collider: routes plan level-safe, the walk re-plans round every contact and arrives,
-// and a walk that starts where the body does not fit gets out instead of stopping.
+// walks from spots that used to end with "no way" arrive, and the visitor gets along the seat rows
+// and up and down the tiers, in free fly and on routes.
 //
 //   npm run test:fcnav
 //

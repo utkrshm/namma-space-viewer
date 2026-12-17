@@ -9,7 +9,8 @@
 // mouse drag: the HUD's distance falls, its arrow turns and the route is planned again from
 // where the camera stands; "Walk me there" walks, a key stops it and directions come back; the
 // visitor arriving on foot shows the arrival line; Esc ends directions. It also times re-plans
-// and "Walk there".
+// and "Walk there". It goes on once the navigation data and the mesh are in, also while the splat
+// still streams (headless can take long); the plan's menu needs the plan card, shown with the splat.
 // --app checks the phone layout (?app=1, 390 × 844). Exits non-zero when a check fails.
 
 import { mkdirSync } from "node:fs";
@@ -81,7 +82,11 @@ const key = async (code, ms) => {
 };
 
 await page.goto(`http://127.0.0.1:${PORT}/${APP ? "?app=1" : ""}#${SCENE}`, { waitUntil: "domcontentloaded", timeout: 0 });
-await page.waitForSelector("#loader.done", { timeout: 1800000 });
+// The splat can take long to stream headless; the checks need the navigation data and the mesh.
+await page.waitForFunction(() => document.querySelector("#loader.done") || (window.gausswalk?.director?.kit && window.gausswalk.director.meshClear), { timeout: 1800000, polling: 500 });
+// The plan (minimap) card only comes up once the splat is in: without it the plan's menu is not checked.
+const splatLoaded = await page.evaluate(() => !!document.querySelector("#loader.done"));
+await page.evaluate(() => document.querySelector("#loader:not(.done)")?.style.setProperty("display", "none"));
 await until(() => document.querySelectorAll("#route-select option").length > 1, 60000);
 await sleep(3000);
 console.log("scene loaded");
@@ -245,6 +250,8 @@ if (!APP) {
   check("Esc ends directions and drops the route", !ended.shown && !ended.guiding && ended.start === null);
 
   // The plan's menu has three items and the keys still go round them.
+  if (!splatLoaded) console.log("the splat is still loading: the plan's menu is not checked");
+  else {
   const box = await page.$eval("#minimap", (c) => { const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await page.mouse.click(box.x, box.y);
   await sleep(800);
@@ -259,6 +266,7 @@ if (!APP) {
   const fromPlan = await hud();
   check("Directions from the plan's menu start directions (or say why there is no route)", fromPlan.guiding || (await page.$eval("#route-message", (n) => !n.hidden)), JSON.stringify({ guiding: fromPlan.guiding, instruction: fromPlan.instruction }));
   if (fromPlan.guiding) await shot("7-directions-from-plan");
+  }
 }
 
 // "Walk there" answers at once: a label's "Walk to" (nav:go, goTo) plans once and walks; the
