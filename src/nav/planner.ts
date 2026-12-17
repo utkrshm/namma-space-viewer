@@ -11,7 +11,8 @@
 // obstacles and falls back to the grid's own cells when that margin closes a passage (a
 // doorway) or the points cannot be reached with it. The tier used is reported in the result.
 
-import { cellsSegmentFree, centreOf, createWalk, isWalkable, route as gridRoute, smoothCells, snap, turnSteps, type Grid, type GridWalk, type RouteStep, type Vec2, type WalkOptions } from "./kit/navkit.js";
+import { cellsSegmentFree, centreOf, createWalk, isWalkable, smoothCells, snap, turnSteps, type Grid, type GridWalk, type RouteStep, type Vec2, type WalkOptions } from "./kit/navkit.js";
+import { gridRoute } from "./grid-route.ts";
 import type { LevelChange } from "./levels.ts";
 import type { ViewGoal } from "./view-goal.ts";
 import { searchViewLevels, type ViewSearchOptions } from "./view-search.ts";

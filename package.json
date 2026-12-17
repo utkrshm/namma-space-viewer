@@ -14,7 +14,7 @@
     "test:wave": "node --test tests/wave.test.mjs",
     "test:collision": "node --test tests/collision.test.mjs",
     "test:rooms": "node --test tests/rooms.test.mjs",
-    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/view-search.test.mjs",
+    "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs",
     "test:poifile": "node --test tests/pois-api.test.mjs",
     "test:path": "node --test tests/path.test.mjs",
     "test:scenepois": "node --test tests/scene-pois.test.mjs",
@@ -27,7 +27,8 @@
     "test:guidance": "node --test tests/guidance.test.mjs",
     "test:replan": "node --test tests/replan.test.mjs",
     "test:viewsearch": "node --test tests/view-search.test.mjs",
-    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs tests/scene-boundary.test.mjs tests/levels.test.mjs tests/guidance.test.mjs tests/replan.test.mjs tests/view-search.test.mjs"
+    "test:gridroute": "node --test tests/grid-route.test.mjs",
+    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs tests/scene-boundary.test.mjs tests/levels.test.mjs tests/guidance.test.mjs tests/replan.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs"
   },
   "type": "module",
   "dependencies": {
