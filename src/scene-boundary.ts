@@ -6,7 +6,16 @@ import { isGrounded, type Boundary, type GroundedBoundary, type WalkableArea } f
 type Bounds = { min: number[]; max: number[] };
 
 class SceneBoundary implements Boundary {
-  constructor(protected readonly outline: WalkableArea | null, protected readonly mesh: Boundary | null, private readonly bounds: Bounds) {}
+  protected readonly outline: WalkableArea | null;
+  protected readonly mesh: Boundary | null;
+  private readonly bounds: Bounds;
+
+  // Plain fields, not parameter properties: Node's type stripping (the tests) does not run those.
+  constructor(outline: WalkableArea | null, mesh: Boundary | null, bounds: Bounds) {
+    this.outline = outline;
+    this.mesh = mesh;
+    this.bounds = bounds;
+  }
 
   floorAt(x: number, z: number): number {
     return this.mesh?.floorAt?.(x, z) ?? this.outline?.floorAt(x, z) ?? 0;
@@ -63,8 +72,11 @@ class SceneBoundary implements Boundary {
 }
 
 class GroundedSceneBoundary extends SceneBoundary implements GroundedBoundary {
-  constructor(outline: WalkableArea | null, private readonly ground: GroundedBoundary, bounds: Bounds) {
+  private readonly ground: GroundedBoundary;
+
+  constructor(outline: WalkableArea | null, ground: GroundedBoundary, bounds: Bounds) {
     super(outline, ground, bounds);
+    this.ground = ground;
   }
   get floorY(): number { return this.ground.floorY; }
   get unitsPerMetre(): number { return this.ground.unitsPerMetre; }

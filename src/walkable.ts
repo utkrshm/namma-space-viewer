@@ -47,10 +47,14 @@ export class WalkableArea implements Boundary {
   /** Viewer y of the local floor under (x, z) (src/floor-height.ts), or null for the floor plane at y = 0. */
   localFloor: ((x: number, z: number) => number) | null = null;
 
-  private constructor(
-    private readonly info: WalkableInfo,
-    private readonly cells: Uint8Array,
-  ) {}
+  private readonly info: WalkableInfo;
+  private readonly cells: Uint8Array;
+
+  // Plain fields, not parameter properties: Node's type stripping (the tests) does not run those.
+  private constructor(info: WalkableInfo, cells: Uint8Array) {
+    this.info = info;
+    this.cells = cells;
+  }
 
   static async load(info: WalkableInfo, url: string): Promise<WalkableArea> {
     const image = new Image();
