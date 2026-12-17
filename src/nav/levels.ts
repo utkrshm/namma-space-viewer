@@ -27,7 +27,7 @@
 // origin + (i + 0.5) * cell). Pure logic, no three.js and no DOM, so Node tests run it.
 
 import type { Grid, RouteStep, Vec2 } from "./kit/navkit.js";
-import { distanceInCells } from "./mesh-grid.ts";
+import { distanceInCells, gridWithCells } from "./mesh-grid.ts";
 
 /**
  * Largest floor height difference (m) between neighbouring 0.1 m cells that a person walks
@@ -227,7 +227,7 @@ export function levelGrid(grid: Grid, map: LevelMap, clearance: Float32Array | n
   }
   // A bridge has no spacegen clearance to cap the new one with: the cap is open (255) there.
   const cap = Uint8Array.from(grid.clear, (value, i) => (map.bridge[i] ? 255 : value));
-  return { ...grid, walk, clear: distanceInCells(walk, grid.nx, grid.ny, cap) };
+  return gridWithCells(grid, walk, distanceInCells(walk, grid.nx, grid.ny, cap));
 }
 
 /** Floor points every `step` metres along a polyline, with the distance along it (m). */

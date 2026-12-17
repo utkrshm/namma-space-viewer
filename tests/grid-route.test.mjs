@@ -6,7 +6,9 @@
 // On made-up grids with posts and walls, on the margin grid the planner tries first, on a grid
 // with learned cells taken out (blocked-cells.ts), and on New Home's real grid
 // (tests/fixtures/house.nav_bundle.json) between random points: walkable ones and any at all
-// (snapping, unwalkable ends, unreachable goals).
+// (snapping, unwalkable ends, unreachable goals). Last, a grid copied with other cells (the
+// planner's mesh-clear and level tiers, learned cells) routes by its own clearance, not by the
+// penalty the route search cached on the grid it was copied from.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,6 +16,8 @@ import { test } from "node:test";
 import { BlockedCells } from "../src/nav/blocked-cells.ts";
 import { gridRoute } from "../src/nav/grid-route.ts";
 import { isWalkable, makeGrid, route } from "../src/nav/kit/navkit.js";
+import { levelGrid } from "../src/nav/levels.ts";
+import { gridWithClearance } from "../src/nav/mesh-grid.ts";
 import { shrinkGrid } from "../src/nav/planner.ts";
 
 function random(seed) {
@@ -38,7 +42,8 @@ function assertSame(grid, rand, count, label) {
   for (const [a, b] of pairs(grid, rand, count)) {
     const kit = route(grid, a, b);
     const ours = gridRoute(grid, a, b);
-    assert.deepEqual(ours, kit, `${label}: ${a} -> ${b}`);
+    // Compared as text: on a failure, assert's diff of two long routes takes minutes.
+    assert.ok(JSON.stringify(ours) === JSON.stringify(kit), `${label}: ${a} -> ${b}: ${ours.found ? ours.length_m : ours.code} vs the kit's ${kit.found ? kit.length_m : kit.code}`);
     if (kit.found) found++;
   }
   assert.ok(found > count / 5 && found < count, `${label}: ${found} of ${count} found`);
@@ -97,4 +102,35 @@ test("New Home: quicker than the kit", () => {
   console.log(`  ${list.length} routes: kit ${kit.toFixed(0)} ms, ours ${ours.toFixed(0)} ms`);
   // About four times as quick here; only "quicker" is asserted, so a busy machine does not fail it.
   assert.ok(ours < kit, `${ours.toFixed(0)} ms vs the kit's ${kit.toFixed(0)} ms`);
+});
+
+test("a grid copied with other cells routes by its own clearance, also after the original was routed on", () => {
+  const record = JSON.parse(readFileSync(new URL("./fixtures/house.nav_bundle.json", import.meta.url), "utf8")).grid;
+  const fresh = makeGrid(record), used = makeGrid(record);
+  const rand = random(29);
+  const points = [...pairs(fresh, rand, 40)].filter((_, i) => i % 2 === 0);
+  // The route search caches its clearance penalty on the grid it runs on.
+  route(used, points[0][0], points[0][1]);
+  assert.ok(used.penalty !== undefined, "the kit keeps its penalty on the grid");
+  // A made-up mesh clearance (metres per cell), and a made-up level map with a ledge band.
+  const clearance = (g) => Float32Array.from(g.walk, (w, i) => (w ? ((i * 7919) % 97) / 100 + g.clear[i] * g.cell : Infinity));
+  const levels = (g) => {
+    const n = g.nx * g.ny;
+    const ledge = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (i % g.nx === Math.floor(g.nx / 2) && Math.floor(i / g.nx) % 5) ledge[i] = 1;
+    return { floor: new Float32Array(n), bridge: new Uint8Array(n), ledge, bridgeCount: 0, ledgeCount: 0 };
+  };
+  const blocked = (g) => {
+    const cells = new BlockedCells(g, 0.25);
+    cells.learn({ at: points[1][0], target: [points[1][0][0] + 0.3, points[1][0][1]] });
+    return cells.apply(g);
+  };
+  for (const [name, copy] of [["mesh-clear", (g) => gridWithClearance(g, clearance(g), 0.25)], ["levels", (g) => levelGrid(g, levels(g), clearance(g), 0.25)], ["learned cells", blocked]]) {
+    const a = copy(fresh), b = copy(used);
+    assert.ok(b.penalty === undefined, `${name}: the copy carries the original's cached penalty`);
+    for (const [from, to] of points) {
+      const got = gridRoute(b, from, to), want = gridRoute(a, from, to);
+      assert.ok(JSON.stringify(got) === JSON.stringify(want), `${name}: ${from} -> ${to}: ${got.found ? got.length_m : got.code} m vs ${want.found ? want.length_m : want.code} m`);
+    }
+  }
 });

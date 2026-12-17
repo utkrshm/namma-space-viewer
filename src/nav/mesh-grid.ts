@@ -35,7 +35,19 @@ export function gridWithClearance(grid: Grid, clearance: Float32Array, radiusM: 
   const n = grid.ny * grid.nx;
   const walk = new Uint8Array(n);
   for (let i = 0; i < n; i++) walk[i] = grid.walk[i] && clearance[i] >= radiusM ? 1 : 0;
-  return { ...grid, walk, clear: distanceInCells(walk, grid.nx, grid.ny, grid.clear) };
+  return gridWithCells(grid, walk, distanceInCells(walk, grid.nx, grid.ny, grid.clear));
+}
+
+/**
+ * A copy of `grid` with other cells (`walk`) and clearance (`clear`). The route search caches its
+ * clearance penalty on a grid (`penalty`, kit/navkit.js and grid-route.ts), worked out from that
+ * grid's `clear`; a plain copy would keep the old grid's, and its routes would weigh the new
+ * cells' nearness to walls by the old clearance. So the copy has none and works out its own.
+ */
+export function gridWithCells(grid: Grid, walk: Uint8Array, clear: Uint8Array): Grid {
+  const out: Grid & { penalty?: Float32Array } = { ...grid, walk, clear };
+  delete out.penalty;
+  return out;
 }
 
 /**

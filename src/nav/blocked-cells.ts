@@ -120,10 +120,8 @@ export class BlockedCells {
     if (this.cells.size === 0) return grid;
     const clearance = new Float32Array(grid.nx * grid.ny).fill(Infinity);
     for (const index of this.cells) clearance[index] = 0;
-    const out = gridWithClearance(grid, clearance, 1) as Grid & { penalty?: Float32Array };
-    // The kit caches the A* clearance penalty on a grid; a copied cache would be the old grid's.
-    delete out.penalty;
-    return out;
+    // A fresh copy: the old grid's cached route penalty is not carried over (mesh-grid.ts gridWithCells).
+    return gridWithClearance(grid, clearance, 1);
   }
 
   /** The centre of the walkable, unlearned cell of `grid` nearest to `xy` within `limitM`, or null. */
