@@ -1,6 +1,8 @@
 // The planned route on the floor: a soft orange ribbon with feathered edges, and glowing yellow
 // chevrons that travel along it towards the destination. The part already walked turns grey and
-// loses its arrows.
+// loses its arrows. With a lead set (directions mode: the visitor walks the route themselves), the
+// chevrons of the next few metres glow at full strength and the ones further on are fainter, so
+// the way to go next stands out from where they stand.
 //
 // The ribbon is one strip mesh. Each vertex carries how far along the route it is (`aS`, metres),
 // which side it is on (`aV`, -1 to 1) and the ribbon's half-width there (`aHalf`, metres); the
@@ -36,6 +38,8 @@ export interface RouteRibbon {
   setProgress(distanceM: number): void;
   /** Once per frame, with the time in seconds. */
   update(timeS: number): void;
+  /** Make the chevrons of the next `distanceM` metres stand out; 0 shows them all alike. */
+  setLead(distanceM: number): void;
   dispose(): void;
 }
 
@@ -76,6 +80,7 @@ const fragmentShader = /* glsl */ `
   uniform float uLength;
   uniform float uOffset;
   uniform float uSpacing;
+  uniform float uLead;
   varying float vS;
   varying float vV;
   varying float vHalf;
@@ -108,6 +113,9 @@ const fragmentShader = /* glsl */ `
     float arrowArea = 1.0 - smoothstep(0.55, 0.72, side);
     // Only on the way still ahead: they appear just in front of the walker and fade before the marker.
     float ahead = smoothstep(uProgress + 0.15, uProgress + 0.6, vS) * (1.0 - smoothstep(uLength - 0.7, uLength - 0.3, vS));
+    // With a lead: full strength over the next uLead metres, fainter beyond (they still show the way on).
+    float lead = uLead > 0.0 ? mix(0.45, 1.0, 1.0 - smoothstep(uProgress + uLead - 0.8, uProgress + uLead, vS)) : 1.0;
+    ahead *= lead;
     float arrow = stroke * arrowArea * ahead;
     float halo = glow * arrowArea * ahead * 0.45;
 
@@ -169,6 +177,7 @@ export function createRouteRibbon(kit: NavKit, polyline: readonly (readonly numb
     uLength: { value: s },
     uOffset: { value: 0 },
     uSpacing: { value: ARROW_SPACING_M },
+    uLead: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -194,6 +203,9 @@ export function createRouteRibbon(kit: NavKit, polyline: readonly (readonly numb
     update(timeS) {
       // Kept within one spacing so the float never grows large.
       uniforms.uOffset.value = still ? 0 : (timeS * ARROW_SPEED_M_S) % ARROW_SPACING_M;
+    },
+    setLead(distanceM) {
+      uniforms.uLead.value = distanceM;
     },
     dispose() {
       geometry.dispose();

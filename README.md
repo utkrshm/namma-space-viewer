@@ -46,8 +46,9 @@ in this site's own colours. The capture video is not shown.
   `.dev.vars`, git-ignored). The page sends the key to `/api/edit` (`functions/api/edit.ts`), which
   compares it with the secret; the key itself is never in the site's code. Edit mode then lasts for
   that tab, and the key is removed from the address bar. In edit mode a label's menu offers
-  Rename / Remove and `+` adds a place; otherwise it offers **Walk to** (plan the route and walk it)
-  and **Plan path** (show the route in the Walk to card), and `+` does nothing (`src/edit-mode.ts`).
+  Rename / Remove and `+` adds a place; otherwise it offers **Walk to** (plan the route and walk it),
+  **Directions** (show the way and walk it yourself, see below) and **Plan path** (show the route in
+  the Walk to card), and `+` does nothing (`src/edit-mode.ts`).
   Set or change the key with `npx wrangler pages secret put EDIT_TOKEN --project-name gausswalk`
   (and again with `--env preview` for previews); with no secret set, nobody can edit.
 - **Movement hint:** every time the page is opened or reloaded, once the first scene is ready, a
@@ -55,8 +56,9 @@ in this site's own colours. The capture video is not shown.
   controls". It fades on the first move or after 15 s (`src/ui/hint.ts`).
 - **Right column:** the plan with your own pointer and view cone and, when a route is planned,
   the route in the route colour; no capture path, capture camera, room outlines or POI dots.
-  Click a spot on it to get a small menu there, "Walk here" (or "Walk to <place>" near a place)
-  and "Jump here"; drag on it to move along under the pointer; Shift-click plans the walk at once.
+  Click a spot on it to get a small menu there, "Walk here" (or "Walk to <place>" near a place),
+  "Directions here" (or "Directions to <place>") and "Jump here"; ↑ / ↓ and Enter choose; drag on
+  it to move along under the pointer; Shift-click plans the walk at once.
   Over the plan a ring follows the pointer with the tip "Click a spot to walk or jump there", and
   the chosen spot keeps a pin while the menu is open (`src/minimap.ts`, `src/ui/plan-menu.ts`).
   The Walk to card points at it with "or click a spot on the plan", which flashes the plan. Nothing sits under it: the
@@ -79,7 +81,33 @@ in this site's own colours. The capture video is not shown.
 - **Walk to:** a search field with the same kind of results, smaller (38 px pictures, 46 px
   rows): picture, name, room. Choosing one plans the route (orange on the plan and in 3D);
   "Walk there" walks it and ends where the place is in clear view (`src/nav/route-panel.ts`,
-  `src/nav/view-goal.ts`).
+  `src/nav/view-goal.ts`); "Show directions" shows the way instead (below).
+- **Directions (you walk, the page shows the way):** offered wherever a walk is: "Show directions"
+  in the Walk to card, "Directions here" on the plan's menu, "Directions" in a label's menu, and
+  `nav:go` with `mode: "guide"` (the phone app's default stays `"walk"`). The route is drawn in 3D
+  and on the plan but the camera stays yours: every control works, and the route is planned again
+  from where you stand as you move (every 0.1 s and 2 cm), so its walked part disappears and its
+  arrows lead on from your feet, the next 3 m brightest. A HUD at the top centre, between the side
+  columns and under the header (above the joystick in the phone app), shows the place and its
+  room, an arrow that turns with the camera and points along the route (1.75 m ahead, or at the
+  next corner when nearer, never through a wall), the distance and walk time left, and the next
+  instruction: "Turn left in 4 m", "Turn right", "Go straight", "Turn around" (facing more than
+  120° away), "Take the stairs down in 6 m" or "Go down the slope" from the route's level changes
+  (`src/nav/levels.ts`), and the drop warning when no level-safe route exists. Screen readers
+  hear the instruction when it changes, not every distance tick. Arriving on foot shows "You have
+  arrived at <place>"; **Walk me there** walks the rest, and a walk started from directions goes
+  back to directions when any input stops it; **End** or `Esc` ends directions and drops the route
+  (`src/nav/guidance.ts`, `src/nav/directions-hud.ts`, `src/nav/director.ts`).
+- **When the scene blocks a walk:** a guided walk that the collider or the outline stops on a spot
+  the navigation grid calls walkable is not a failure. The cells there are learned, taken out of
+  every planner tier (the level-safe ones included), and the walk goes on along a route around
+  them without a stop, at the height above the floor it started with; the walk is
+  also planned again every 0.25 m and whenever the camera strays from its path. "There is no
+  walkable way from here" shows only after every tier, every view-rule level and the place's
+  standing point failed with the learned cells, from the nearest floor and from a 3 m snap; a
+  contact that teaches nothing new ends the retries (`src/nav/blocked-cells.ts`,
+  `src/nav/walk-splice.ts`). While you move on your own, a failed re-plan keeps the last route and
+  the HUD says "Finding a way…" until the full search is done.
 - **Show / hide places (`P`):** the POI labels, the selected room outline and the doorway labels.
 - **Add a place (`+`):** a small panel at the bottom left asks you to click anywhere in the
   scene, then for a name. The place is saved to the scene's `pois.json` (see below), with a
@@ -196,7 +224,8 @@ wipe, those were removed from the page in this version.
   level only where a person can, on stairs, ramps and steps up to 0.4 m: from the stage a route
   first goes to the stairs and down them. The steps then say where, e.g. "Go down the stairs
   (0.9 m)" (`src/nav/levels.ts`).
-  Tests: `npm run test:route`, `test:levels`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
+  Tests: `npm run test:route`, `test:levels`, `test:guidance`, `test:replan`; browser checks:
+  `node tools/browser_check.mjs <scene> <out dir>`, `node tests/browser/directions-check.mjs <scene> <out dir> [--app]`.
 - **Scene picker:** in the header. The URL hash (`#house`) links straight to a scene;
   with no hash the viewer opens SJT 4th floor (`DEFAULT_SCENE` in `src/main.ts`).
 

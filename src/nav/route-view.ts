@@ -1,6 +1,8 @@
 // The planned route in the 3D view: a soft ribbon on the floor with arrows moving towards the
 // destination (route-ribbon.ts; the part already walked greys out) and a breathing waypoint
-// marker at the destination (waypoint.ts).
+// marker at the destination (waypoint.ts). In directions mode the next metres of chevrons lead
+// (`setLead`): the route is planned again from the visitor's feet as they move, so they always
+// lead on from where they stand.
 //
 // Frames: the plan is in the floor frame (metres); `NavKit` converts it to viewer space (y up,
 // units = camera heights). Drawing is on top of the splat (no depth test), so the route stays
@@ -33,6 +35,8 @@ const OBSTACLE_TOP_M = 1.6;
 const CLEARANCE_CELL_M = 0.01;
 /** Mesh triangles lying entirely below this height (m) are floor: they never hide the route. */
 const OCCLUDER_FLOOR_CUT_M = 0.15;
+/** In directions mode, the chevrons of this many metres ahead glow at full strength. */
+const LEAD_M = 3;
 
 export class RouteView {
   private line: RouteRibbon | null = null;
@@ -40,6 +44,7 @@ export class RouteView {
   private kit: NavKit | null = null;
   private readonly group = new THREE.Group();
   private clock = 0;
+  private lead = 0;
   private occluderTriangles: Float32Array | null = null;
   private occluder: { kit: NavKit; mesh: THREE.Mesh } | null = null;
   private collider: MeshCollider | null = null;
@@ -73,6 +78,7 @@ export class RouteView {
       edgeGapM: ROUTE_EDGE_GAP_M,
     });
     this.line.update(this.clock);
+    this.line.setLead(this.lead);
     const freshWaypoint = !this.waypoint;
     this.waypoint ??= createWaypoint(kit.viewerUnitsPerMetre);
 
@@ -93,6 +99,12 @@ export class RouteView {
     this.waypoint.setPosition(kit.frames.floorToViewer([end[0], end[1], 0]) as Vec3);
     this.group.add(this.line.object);
     if (freshWaypoint) this.group.add(this.waypoint.object);
+  }
+
+  /** Directions mode on or off: the next LEAD_M metres of chevrons stand out (kept for later routes). */
+  setLead(on: boolean): void {
+    this.lead = on ? LEAD_M : 0;
+    this.line?.setLead(this.lead);
   }
 
   /** Grey the first `distanceM` metres. */

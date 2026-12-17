@@ -1,5 +1,6 @@
-// The menu that opens where the plan was clicked: "Walk here" (plan the route and walk it) or
-// "Jump here" (move there at once). It names the place or room under the click. It sits on the
+// The menu that opens where the plan was clicked: "Walk here" (plan the route and walk it),
+// "Directions here" (plan the route and show the way; the visitor walks it: src/nav/director.ts)
+// or "Jump here" (move there at once). It names the place or room under the click. It sits on the
 // page (fixed, not scaled with the floating parts) to the left of the click, since the plan is
 // at the right edge; Esc, a click elsewhere or a choice closes it. Keys: ↑ / ↓ (also Tab) move
 // between the items, Enter or Space chooses; while it is open the arrow keys do not move the camera.
@@ -12,7 +13,10 @@ export interface PlanMenuChoice {
   title: string;
   /** The Walk button's text: "Walk to sofa" or "Walk here". */
   walkLabel: string;
+  /** The Directions button's text: "Directions to sofa" or "Directions here". */
+  guideLabel: string;
   onWalk(): void;
+  onGuide(): void;
   onJump(): void;
   /** Called whenever the menu closes, chosen or not. */
   onClose(): void;
@@ -24,6 +28,7 @@ export class PlanMenu {
   private readonly root = document.createElement("div");
   private readonly title = document.createElement("p");
   private readonly walk = document.createElement("button");
+  private readonly guide = document.createElement("button");
   private readonly jump = document.createElement("button");
   private choice: PlanMenuChoice | null = null;
   private restoreFocus: () => void = () => {};
@@ -33,16 +38,16 @@ export class PlanMenu {
     this.root.setAttribute("role", "menu");
     this.root.hidden = true;
     this.title.className = "plan-menu-title";
-    this.walk.type = this.jump.type = "button";
+    this.walk.type = this.guide.type = this.jump.type = "button";
     this.walk.className = "plan-menu-item plan-menu-walk";
-    this.jump.className = "plan-menu-item";
-    this.walk.setAttribute("role", "menuitem");
-    this.jump.setAttribute("role", "menuitem");
+    this.guide.className = this.jump.className = "plan-menu-item";
+    for (const item of this.items) item.setAttribute("role", "menuitem");
     this.jump.textContent = "Jump here";
-    this.root.append(this.title, this.walk, this.jump);
+    this.root.append(this.title, this.walk, this.guide, this.jump);
     document.body.append(this.root);
 
     this.walk.addEventListener("click", () => this.pick("walk"));
+    this.guide.addEventListener("click", () => this.pick("guide"));
     this.jump.addEventListener("click", () => this.pick("jump"));
     this.root.addEventListener("keydown", (event) => this.onKey(event));
     // Keys pressed while the menu is open but not focused (after a click elsewhere on the page
@@ -73,6 +78,7 @@ export class PlanMenu {
     this.choice = choice;
     this.title.textContent = choice.title;
     this.walk.textContent = choice.walkLabel;
+    this.guide.textContent = choice.guideLabel;
     this.root.hidden = false;
     const { width, height } = this.root.getBoundingClientRect();
     const left = Math.max(8, clientX - width - GAP);
@@ -92,7 +98,7 @@ export class PlanMenu {
   }
 
   private get items(): HTMLButtonElement[] {
-    return [this.walk, this.jump];
+    return [this.walk, this.guide, this.jump];
   }
 
   /** Focus an item and mark it, so it is highlighted after a mouse click too. */
@@ -117,10 +123,11 @@ export class PlanMenu {
     event.stopPropagation();
   }
 
-  private pick(kind: "walk" | "jump"): void {
+  private pick(kind: "walk" | "guide" | "jump"): void {
     const choice = this.choice;
     this.close();
     if (kind === "walk") choice?.onWalk();
+    else if (kind === "guide") choice?.onGuide();
     else choice?.onJump();
   }
 }

@@ -1,6 +1,7 @@
 // The "Walk to" card of the side panel: pick a destination from the list (or on the plan),
-// see the route's distance, walk time and turns, start and stop the guided walk, and read
-// the arrival card.
+// see the route's distance, walk time and turns, start and stop the guided walk or ask for
+// directions instead (the visitor walks, a HUD shows the way: src/nav/directions-hud.ts), and
+// read the arrival card.
 //
 // This file only builds and updates DOM; planning and camera work live in director.ts.
 
@@ -18,6 +19,8 @@ export interface PanelCallbacks {
   onWalk(): void;
   /** Stop the walk in progress. */
   onStop(): void;
+  /** "Show directions" for the shown route, or "End directions" while they are given. */
+  onGuide(): void;
 }
 
 export interface Place {
@@ -30,7 +33,7 @@ export interface Place {
   thumbnailUrl?: string | null;
 }
 
-export type PanelState = "idle" | "planned" | "walking" | "arrived";
+export type PanelState = "idle" | "planned" | "walking" | "arrived" | "guiding";
 
 export class RoutePanel {
   readonly element: HTMLElement;
@@ -44,6 +47,7 @@ export class RoutePanel {
   searchPlaces: (query: string) => string[] = (query) => this.places.filter((p) => p.label.toLowerCase().includes(query.toLowerCase())).map((p) => p.id);
   private readonly walkButton: HTMLButtonElement;
   private readonly stopButton: HTMLButtonElement;
+  private readonly guideButton: HTMLButtonElement;
   private readonly summary: HTMLElement;
   private readonly steps: HTMLOListElement;
   private readonly message: HTMLElement;
@@ -70,6 +74,7 @@ export class RoutePanel {
         <button type="button" class="route-plan-hint" id="route-plan-hint">or click a spot on the plan <span aria-hidden="true">→</span></button>
         <div class="route-actions">
           <button type="button" class="route-button primary" id="route-walk" disabled>Walk there</button>
+          <button type="button" class="route-button" id="route-guide" disabled>Show directions</button>
           <button type="button" class="route-button" id="route-stop" hidden>Stop</button>
         </div>
         <p class="route-summary" id="route-summary" aria-live="polite"></p>
@@ -84,6 +89,7 @@ export class RoutePanel {
     this.results = find("route-results");
     this.walkButton = find("route-walk");
     this.stopButton = find("route-stop");
+    this.guideButton = find("route-guide");
     this.summary = find("route-summary");
     this.message = find("route-message");
     this.steps = find("route-steps");
@@ -110,6 +116,7 @@ export class RoutePanel {
     find("route-plan-hint").addEventListener("click", () => callbacks.onShowPlan());
     this.walkButton.addEventListener("click", () => callbacks.onWalk());
     this.stopButton.addEventListener("click", () => callbacks.onStop());
+    this.guideButton.addEventListener("click", () => callbacks.onGuide());
 
     // Between the plan and the capture video, so the video card is the one that gives way.
     const after = host.querySelector(".card-map");
@@ -219,6 +226,10 @@ export class RoutePanel {
     this.walkButton.disabled = state === "idle" || state === "arrived";
     this.walkButton.hidden = state === "walking";
     this.stopButton.hidden = state !== "walking";
+    // Directions: offered for a shown route, ended from here too; hidden while the camera walks.
+    this.guideButton.disabled = state === "idle" || state === "arrived";
+    this.guideButton.hidden = state === "walking";
+    this.guideButton.textContent = state === "guiding" ? "End directions" : "Show directions";
     if (state === "arrived") {
       this.steps.replaceChildren();
       // A spot picked on the plan has no arrival card; say it in the summary line instead.

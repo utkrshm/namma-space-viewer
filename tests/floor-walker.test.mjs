@@ -165,3 +165,38 @@ test("stop keeps the camera where it is and ends the update", () => {
   assert.ok(camera.position.equals(where), "the camera moved after stop");
   assert.equal(done, 0);
 });
+
+test("a walk planned again part-way (splice) goes on without a stop, at the start's height", async () => {
+  const { continueWalk } = await import("../src/nav/walk-splice.ts");
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(...startPoses[0].p);
+  camera.position.y += 0.3 * kit.viewerUnitsPerMetre; // not at eye height: the walk must keep it
+  camera.quaternion.set(...startPoses[0].q);
+  const startOffset = camera.position.y - planeY(camera.position);
+  const here = () => kit.floorFromViewerPoint(camera.position.toArray());
+  const poi = pois.find((p) => kit.route(here(), p).length_m > 3);
+  const plan = planner.plan(kit.nearestWalkable(here(), 1.5).xy, kit.resolvePoint(poi));
+  const walker = new FloorWalker(camera);
+  let done = 0;
+  walker.onDone = () => (done += 1);
+  walker.begin(kit, planner.walk(plan), null);
+  for (let i = 0; i < 150; i++) walker.update(DT);
+  assert.ok(!walker.blending && walker.speedMps > 0.5, "walking at speed before the splice");
+
+  // Plan again from where the camera is, to the same end, and splice it in.
+  const before = camera.position.clone();
+  const speed = walker.speedMps;
+  const again = planner.plan(here(), plan.polyline.at(-1));
+  again.polyline[0] = here();
+  const heading = kit.headingFromYaw(new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ").y);
+  walker.splice(continueWalk(planner.walk(again, { startHeading: heading }), { startSpeed: speed, speed: 1.2, accel: 1, lookAhead: 1.2, turnRate: 1.6, startHeading: heading }));
+  walker.update(DT);
+  const stepM = metres(Math.hypot(camera.position.x - before.x, camera.position.z - before.z));
+  assert.ok(Math.abs(stepM - speed * DT) < 0.01, `first step after the splice ${stepM.toFixed(4)} m, expected about ${(speed * DT).toFixed(4)} m`);
+  for (let t = 0; t < 60 && done === 0; t += DT) {
+    walker.update(DT);
+    const offset = camera.position.y - planeY(camera.position);
+    assert.ok(Math.abs(offset - startOffset) < 1e-4, `${offset} above the floor instead of ${startOffset}`);
+  }
+  assert.equal(done, 1, "the spliced walk arrives");
+});

@@ -1,7 +1,8 @@
 // The small menu that opens when a POI label is clicked. In edit mode (src/edit-mode.ts):
 // Rename, Remove, Cancel; Rename shows an inline text field (Enter saves, Esc goes back) and
 // Remove asks for confirmation in the menu itself. Otherwise: Walk to (plan the route and walk
-// it), Plan path (show the route only), Cancel. DOM only, position: fixed so it never moves the
+// it), Directions (plan the route and show the way; the visitor walks it), Plan path (show the
+// route only), Cancel. DOM only, position: fixed so it never moves the
 // page layout.
 
 export interface MenuHandlers {
@@ -9,6 +10,8 @@ export interface MenuHandlers {
   onRemove(id: string): void;
   /** Plan the route to the place and walk it. */
   onWalkTo(id: string): void;
+  /** Plan the route to the place and give directions: the visitor walks it. */
+  onGuideTo(id: string): void;
   /** Plan the route to the place and show it, without walking. */
   onPlanPath(id: string): void;
   onClose(): void;
@@ -102,6 +105,7 @@ export class PoiMenu {
       root.append(
         el("div", "poi-menu-title", this.label),
         this.button("Walk to", "poi-menu-primary", () => this.act(this.handlers.onWalkTo)),
+        this.button("Directions", "", () => this.act(this.handlers.onGuideTo)),
         this.button("Plan path", "", () => this.act(this.handlers.onPlanPath)),
         this.button("Cancel", "", () => this.close()),
       );

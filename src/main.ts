@@ -104,6 +104,9 @@ const poi = new PoiLayer({
   walkTo: (id) => {
     if (!director.goTo(id)) openRouteCard();
   },
+  guideTo: (id) => {
+    if (!director.guideTo(id)) openRouteCard();
+  },
   planPath: (id) => {
     if (!director.planPath(id)) openRouteCard();
   },
@@ -488,7 +491,7 @@ function jumpTo(x: number, z: number): void {
   controls.syncFromCamera();
 }
 
-// The plan: a drag moves you along; a click asks "Walk here" or "Jump here" (src/ui/plan-menu.ts);
+// The plan: a drag moves you along; a click asks "Walk here", "Directions here" or "Jump here" (src/ui/plan-menu.ts);
 // a Shift-click plans the walk at once.
 const planMenu = new PlanMenu();
 minimap.onTeleport = (x, z) => {
@@ -501,9 +504,13 @@ minimap.onChoose = (x, z, clientX, clientY) => {
   planMenu.open(clientX, clientY, {
     title: place ?? (room ? `A spot in ${room}` : "This spot"),
     walkLabel: place ? `Walk to ${place}` : "Walk here",
+    guideLabel: place ? `Directions to ${place}` : "Directions here",
     onWalk: () => {
       // No route: open the Walk to card, which says why.
       if (!director.walkToPlanPoint(x, z)) openRouteCard();
+    },
+    onGuide: () => {
+      if (!director.guideToPlanPoint(x, z)) openRouteCard();
     },
     onJump: () => jumpTo(x, z),
     onClose: () => (minimap.pin = null),

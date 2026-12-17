@@ -56,8 +56,9 @@ export function keymap(editing: boolean): KeyGroup[] {
         { keys: ["L"], action: "Show / hide places and rooms", note: "Their labels" },
         editing
           ? { keys: ["Click"], action: "Rename or remove a place", note: "Click its label" }
-          : { keys: ["Click"], action: "Walk to a place, or plan the path", note: "Click its label" },
-        { keys: ["Plan"], action: "Walk or jump to a spot", note: "Click the plan, then choose; drag on it to move along" },
+          : { keys: ["Click"], action: "Walk to a place, get directions, or plan the path", note: "Click its label" },
+        { keys: ["Plan"], action: "Walk, get directions or jump to a spot", note: "Click the plan, then choose; drag on it to move along" },
+        { keys: ["Esc"], action: "End directions", note: "Also drops the route" },
       ],
     },
     {

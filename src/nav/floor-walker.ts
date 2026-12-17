@@ -19,6 +19,7 @@
 import * as THREE from "three";
 import type { GridWalk, NavKit, Vec3 } from "./kit/navkit.js";
 import { floorMetresAt } from "../floor-height.ts";
+import { walkSpeedAt } from "./walk-splice.ts";
 
 const BLEND_MIN_S = 0.6;
 const BLEND_MAX_S = 2.0;
@@ -114,6 +115,34 @@ export class FloorWalker {
     const first = this.poseAt(0);
     const distanceM = this.start.position.distanceTo(first.position) / Math.max(kit.viewerUnitsPerMetre, 1e-9);
     this.blendS = THREE.MathUtils.clamp(distanceM / BLEND_SPEED_MPS, BLEND_MIN_S, BLEND_MAX_S);
+  }
+
+  /** True while the camera still eases from where it was onto the walk. */
+  get blending(): boolean {
+    return this.walk !== null && this.elapsed < this.blendS;
+  }
+
+  /** The walk's speed right now, m/s (0 when not walking). */
+  get speedMps(): number {
+    return this.walk ? walkSpeedAt(this.walk, Math.min(this.elapsed, this.walk.duration_s)) : 0;
+  }
+
+  /**
+   * Go on along a walk planned again part-way (src/nav/director.ts), without a stop: `walk` must
+   * start where the camera is (src/nav/walk-splice.ts keeps its speed). The eased heading, the
+   * final view and the height above the floor recorded when the walk began carry on. A blend-in still under way restarts from the current pose for what is
+   * left of it, so the camera's pitch keeps easing; otherwise there is no blend.
+   */
+  splice(walk: GridWalk): void {
+    if (!this.walk) return;
+    const blendLeft = this.blendS - this.elapsed;
+    this.walk = walk;
+    this.elapsed = 0;
+    this.finished = false;
+    if (blendLeft > 0) {
+      this.start = this.currentPose();
+      this.blendS = blendLeft;
+    } else this.blendS = 0;
   }
 
   /** Stop where the camera is (it keeps its pose). */

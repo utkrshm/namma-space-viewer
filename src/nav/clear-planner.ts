@@ -14,6 +14,7 @@
 
 import { BODY_RADIUS_M, TURN_RADIUS_M } from "../body.ts";
 import { FloorHeights, LOCAL_FLOOR_STEP_M } from "../floor-height.ts";
+import type { BlockedCells } from "./blocked-cells.ts";
 import type { Grid, GridWalk, NavKit, Vec2, WalkOptions } from "./kit/navkit.js";
 import { bridgeCandidates, crossesLedge, floorOfCell, levelChanges, levelGrid, levelMap, trueFloorOfCells, type LevelMap } from "./levels.ts";
 import { gridWithClearance, meshClearanceFromTriangles } from "./mesh-grid.ts";
@@ -213,6 +214,14 @@ export class ClearPlanner {
     const grid = this.tiers[0].grid;
     plan.levelChanges = levelChanges(plan.polyline, levels.heightAt, { trueHeightAt: (xy) => floorOfCell(grid, levels.map.floor, xy) });
     plan.crossesDrop = tier >= levels.safeTiers && crossesLedge(grid, levels.map.floor, plan.polyline);
+  }
+
+  /**
+   * The same tiers, level-safe ones included, with the cells the movement boundary closed taken
+   * out of each (blocked-cells.ts); the level data stays the same.
+   */
+  without(blocked: BlockedCells): ClearPlanner {
+    return new ClearPlanner(this.tiers.map((tier) => blocked.apply(tier.grid)), this.levels);
   }
 
   /** The guided walk of a plan, with the walk shape above (options override it). */

@@ -60,6 +60,8 @@ export interface PoiHost {
   setBoundary(boundary: Boundary | null): void;
   /** A label's "Walk to" (outside edit mode): plan the route to the place and walk it. */
   walkTo(id: string): void;
+  /** A label's "Directions" (outside edit mode): plan the route and show the way; the visitor walks. */
+  guideTo(id: string): void;
   /** A label's "Plan path" (outside edit mode): plan the route and show it. */
   planPath(id: string): void;
 }
@@ -126,6 +128,7 @@ export class PoiLayer {
       onRename: (id, label) => this.menuRename(id, label),
       onRemove: (id) => void this.remove(id),
       onWalkTo: (id) => host.walkTo(id),
+      onGuideTo: (id) => host.guideTo(id),
       onPlanPath: (id) => host.planPath(id),
       onClose: () => {
         this.menuAnchor = null;
