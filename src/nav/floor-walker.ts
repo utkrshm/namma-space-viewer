@@ -2,10 +2,17 @@
 // the way it goes, and ends by turning to look at the destination.
 //
 // Frames: the route and the walk are in the floor frame (metres); the camera lives in viewer
-// space (y up, units = camera heights). `NavKit` converts both ways. The camera stays at eye
-// height above the floor, and each step can be checked against the live movement boundary.
+// space (y up, units = camera heights). `NavKit` converts both ways. Each step can be checked
+// against the live movement boundary (`move`; the viewer's clamps the height to the mesh floor
+// and ceiling, src/rooms/collision.ts).
 //
-// Phases: blend-in (the camera eases from wherever it is onto the walk, no snap), walking
+// Height: the walk keeps the camera's height above the floor that it had when the walk began
+// (camera y minus the floor under it: the local floor of a tiered scene, src/floor-height.ts, or
+// the floor plane). On one floor plane the camera's height does not change at all; down a
+// flight of stairs it follows the floor with the same offset.
+//
+// Phases: blend-in (the camera eases from wherever it is onto the walk on the floor plane and in
+// heading, no snap; the height is not blended, it is the start's offset all along), walking
 // (speed ramps up and down, heading follows the path with a turn-rate limit), and the final
 // turn towards the destination object, then a short pause before `done`.
 
@@ -56,6 +63,8 @@ export class FloorWalker {
   private finished = false;
   /** The camera's eased heading while walking (viewer yaw), or null before the first frame. */
   private easedYaw: number | null = null;
+  /** Camera height above the floor under it when the walk began, viewer units (kept all the way). */
+  private heightOffset = 0;
   private readonly camera: THREE.PerspectiveCamera;
 
   constructor(camera: THREE.PerspectiveCamera) {
@@ -99,6 +108,8 @@ export class FloorWalker {
     this.finished = false;
     this.start = this.currentPose();
     this.easedYaw = this.start.yaw;
+    const p = this.start.position;
+    this.heightOffset = p.y - this.floorYUnder(kit.viewerToFloor([p.x, p.y, p.z]));
 
     const first = this.poseAt(0);
     const distanceM = this.start.position.distanceTo(first.position) / Math.max(kit.viewerUnitsPerMetre, 1e-9);
@@ -119,11 +130,15 @@ export class FloorWalker {
     const walkTime = Math.min(this.elapsed, this.walk.duration_s);
     let pose = this.poseAt(walkTime);
 
-    // Ease from the pose the camera had to the walk's pose while the walk is already moving.
+    // Ease from the pose the camera had to the walk's pose while the walk is already moving: on
+    // the floor plane and in heading. The height stays the start's offset above the floor under
+    // the eased position.
     if (this.elapsed < this.blendS) {
       const share = smooth(this.elapsed / this.blendS);
+      const position = this.start.position.clone().lerp(pose.position, share);
+      position.y = this.floorYUnder(this.kit!.viewerToFloor([position.x, position.y, position.z])) + this.heightOffset;
       pose = {
-        position: this.start.position.clone().lerp(pose.position, share),
+        position,
         yaw: this.start.yaw + wrap(pose.yaw - this.start.yaw) * share,
         pitch: this.start.pitch + (pose.pitch - this.start.pitch) * share,
       };
@@ -160,17 +175,23 @@ export class FloorWalker {
     }
   }
 
-  /** Camera pose of the walk at `t` seconds (viewer space, eye height). */
+  /** Camera pose of the walk at `t` seconds (viewer space, the start's height above the floor). */
   private poseAt(t: number): WalkPose {
     const kit = this.kit!;
     const state = this.walk!.at(t);
     // On the local floor when the bundle has floor heights (src/floor-height.ts), else the plane z = 0.
     const floor = kit.frames.floorToViewer([state.xy[0], state.xy[1], floorMetresAt(kit, state.xy[0], state.xy[1])]) as Vec3;
     return {
-      position: new THREE.Vector3(floor[0], floor[1] + kit.eyeHeight(), floor[2]),
+      position: new THREE.Vector3(floor[0], floor[1] + this.heightOffset, floor[2]),
       yaw: kit.yawFromHeading(state.heading),
       pitch: 0,
     };
+  }
+
+  /** Viewer y of the floor under a floor point (x, y metres; a third number is ignored). */
+  private floorYUnder(xy: number[]): number {
+    const kit = this.kit!;
+    return kit.frames.floorToViewer([xy[0], xy[1], floorMetresAt(kit, xy[0], xy[1])])[1];
   }
 
 }

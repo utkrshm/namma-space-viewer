@@ -189,7 +189,8 @@ wipe, those were removed from the page in this version.
   (`nav_bundle.json`, see `docs/ASSETS.md`) from where you stand to a place from the list, or to a
   point on the plan (click it and choose "Walk here", or Shift-click it). The route is drawn as an
   orange ribbon in the 3D view, with its length, walk time at 1.2 m/s and turn-by-turn steps.
-  "Walk there" moves the camera along it and turns it to face the object at the end. Any key,
+  "Walk there" moves the camera along it and turns it to face the object at the end, keeping the
+  height above the floor the camera had when the walk began. Any key,
   drag, wheel, plan click or mode change stops the walk where it is. Code: `src/nav/`.
   On scenes with levels (a stage, tiered seating: local floors, `docs/ASSETS.md`) routes change
   level only where a person can, on stairs, ramps and steps up to 0.4 m: from the stage a route

@@ -3,14 +3,16 @@
 //
 //   node --test tests/floor-walker.test.mjs
 //
-// Checks what a viewer would notice: the camera stays on walkable floor and at eye height,
-// never jumps (speed and turn rate stay bounded, also while easing in from the start pose),
-// ends at the destination looking at the object, and reports completion once.
+// Checks what a viewer would notice: the camera stays on walkable floor and at the height above
+// the floor it started the walk with, never jumps (speed and turn rate stay bounded, also while
+// easing in from the start pose), ends at the destination looking at the object, and reports
+// completion once.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as THREE from "three";
+import { FloorHeights } from "../src/floor-height.ts";
 import { FloorWalker } from "../src/nav/floor-walker.ts";
 import { RoutePlanner } from "../src/nav/planner.ts";
 import { createNavKit } from "../src/nav/kit/navkit.js";
@@ -23,8 +25,9 @@ const kit = createNavKit(bundle, { viewerFromWorld });
 const planner = new RoutePlanner(kit.grid);
 const DT = 1 / 60;
 
-/** Walk a POI from a capture pose; returns the recorded frames. */
-function walkTo(poi, pose) {
+/** Walk a POI from a capture pose (on `walkKit`, default the room's kit); returns the recorded frames. */
+function walkTo(poi, pose, walkKit = kit) {
+  const kit = walkKit;
   const camera = new THREE.PerspectiveCamera();
   camera.position.set(...pose.p);
   camera.quaternion.set(...pose.q);
@@ -50,6 +53,11 @@ function walkTo(poi, pose) {
   return { frames, done, plan, look, start: new THREE.Vector3(...pose.p), eye: kit.eyeHeight() };
 }
 
+/** Viewer y of the floor plane under a viewer point. */
+const planeY = (position) => {
+  const [x, y] = kit.viewerToFloor(position.toArray());
+  return kit.frames.floorToViewer([x, y, 0])[1];
+};
 const wrap = (a) => ((a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
 const metres = (viewerUnits) => viewerUnits / kit.viewerUnitsPerMetre;
 
@@ -84,11 +92,57 @@ for (const [index, pose] of startPoses.entries()) {
       const end = plan.polyline.at(-1);
       assert.ok(Math.hypot(floor[0] - end[0], floor[1] - end[1]) < 0.15, `${poi.id}: ends ${Math.hypot(floor[0] - end[0], floor[1] - end[1]).toFixed(2)} m from the route's end`);
       assert.ok(Math.abs(wrap(last.yaw - look.yaw)) < 0.05, `${poi.id}: does not face the object at the end`);
-      const wanted = kit.frames.floorToViewer([floor[0], floor[1], 0])[1] + eye;
-      assert.ok(Math.abs(last.position.y - wanted) < 1e-3, `camera height ${last.position.y} instead of ${wanted}`);
+      // One floor plane: the camera keeps the height above it that it started with, on every
+      // frame. (This capture's floor plane leans 0.1 % in viewer space, so y itself moves by a
+      // few millimetres; on a level floor it does not move at all.)
+      const startOffset = pose.p[1] - planeY(new THREE.Vector3(...pose.p));
+      const worstOffset = Math.max(...frames.map((frame) => Math.abs(frame.position.y - planeY(frame.position) - startOffset)));
+      assert.ok(worstOffset < 1e-4, `${poi.id}: height above the floor moved ${worstOffset} from the start's ${startOffset}`);
+      const worstHeight = Math.max(...frames.map((frame) => Math.abs(frame.position.y - pose.p[1])));
+      assert.ok(metres(worstHeight) < 0.01, `${poi.id}: camera height moved ${metres(worstHeight).toFixed(4)} m`);
     }
   });
 }
+
+test("a walk keeps the camera's start height, also far above eye height", () => {
+  const pose = { ...startPoses[0], p: [...startPoses[0].p] };
+  pose.p[1] += 0.4 * kit.viewerUnitsPerMetre; // 0.4 m higher than the capture camera
+  const startOffset = pose.p[1] - planeY(new THREE.Vector3(...pose.p));
+  assert.ok(metres(startOffset - kit.eyeHeight()) > 0.3, "starts well above eye height");
+  const { frames, done } = walkTo(pois[5], pose);
+  assert.equal(done, 1);
+  for (const frame of frames) {
+    const offset = frame.position.y - planeY(frame.position);
+    assert.ok(Math.abs(offset - startOffset) < 1e-4, `${offset} above the floor instead of ${startOffset}`);
+  }
+});
+
+test("on a sloping local floor the walk keeps the start's height above the floor under it", () => {
+  // The room's bundle with made-up local floors (src/floor-height.ts): rising 0.2 m per metre along x.
+  const { nx, ny, cell, origin_xy: origin } = bundle.grid;
+  const heights = new Int16Array(nx * ny);
+  for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) heights[iy * nx + ix] = Math.round(100 * 0.2 * (origin[0] + (ix + 0.5) * cell));
+  const floor = { units: "centimetres, floor frame z", encoding: "int16-le-base64", smoothing_m: 0, b64: Buffer.from(heights.buffer).toString("base64") };
+  const sloped = createNavKit({ ...bundle, grid: { ...bundle.grid, floor } }, { viewerFromWorld });
+  const heights2 = FloorHeights.ofKit(sloped);
+  const floorY = (position) => {
+    const [x, y] = sloped.viewerToFloor(position.toArray());
+    return sloped.frames.floorToViewer([x, y, heights2.metresAt(x, y)])[1];
+  };
+  const pose = startPoses[0];
+  const startOffset = pose.p[1] - floorY(new THREE.Vector3(...pose.p));
+  let climbed = 0;
+  for (const poi of [pois[2], pois[9]]) {
+    const { frames, done } = walkTo(poi, pose, sloped);
+    assert.equal(done, 1);
+    for (const frame of frames) {
+      const offset = frame.position.y - floorY(frame.position);
+      assert.ok(Math.abs(offset - startOffset) < 1e-3, `${poi.id}: ${offset.toFixed(4)} above the floor instead of ${startOffset.toFixed(4)}`);
+    }
+    climbed = Math.max(climbed, Math.abs(frames.at(-1).position.y - pose.p[1]));
+  }
+  assert.ok(climbed > 0.05 * sloped.viewerUnitsPerMetre, "the walks change floor height, so the camera follows the slope");
+});
 
 test("stop keeps the camera where it is and ends the update", () => {
   const camera = new THREE.PerspectiveCamera();
