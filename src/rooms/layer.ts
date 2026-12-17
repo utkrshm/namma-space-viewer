@@ -5,9 +5,8 @@
 import * as THREE from "three";
 import type { Boundary } from "../walkable";
 import type { NavBundle, NavKit } from "../nav/kit/navkit.js";
-import { loadMeshTriangles, makeCollider } from "./mesh.ts";
-import { FloorHeights } from "../floor-height.ts";
-import { localFloorSetup } from "../nav/clear-planner.ts";
+import { loadMeshCollider } from "./mesh.ts";
+import { FloorHeights, LOCAL_FLOOR_STEP_M } from "../floor-height.ts";
 import {
   doorwayLabel,
   doorwayMarkerPosition,
@@ -254,21 +253,17 @@ export class RoomsLayer {
    * voxels, tools/collider.py, docs/ASSETS.md) when the scene has one, else the bundle's mesh.
    * `?collider=mesh` in the page URL uses the mesh only. Both the free-fly collision and the
    * route grid (director.setMesh, through setBoundary) take it. When the bundle has local floor
-   * heights (`grid.floor`, tiered scenes), the collider's heights follow them (src/floor-height.ts)
-   * and its body stands on the walking floor read from the mesh (clear-planner.ts localFloorSetup).
+   * heights (`grid.floor`, tiered scenes), the collider measures from them (src/floor-height.ts).
    */
   private async loadMesh(bundle: NavBundle, kit: NavKit, baseUrl: string, token: number): Promise<void> {
     const mesh = (bundle as BundleWithRooms).mesh;
     const meshOnly = new URLSearchParams(location.search).get("collider") === "mesh";
     const urls = [...(meshOnly ? [] : [COMBINED_COLLIDER]), ...(mesh ? [mesh.url] : [])];
     const floor = FloorHeights.fromGrid(bundle.grid, kit.frames);
+    const local = floor ? { floorAt: (x: number, z: number) => floor.viewerY(x, z), bodyBottomM: LOCAL_FLOOR_STEP_M } : {};
     for (const url of urls) {
       try {
-        const viewerFromFloor = viewerFromFloorOf(kit);
-        const all = await loadMeshTriangles(baseUrl + url, viewerFromFloor);
-        if (token !== this.loadToken) return;
-        // Local floors: heights from the smoothed floor, the body from the walking floor read from this mesh.
-        const collider = Object.assign(makeCollider(all, { viewerFromFloor, ...localFloorSetup(kit, all) }), { allTriangles: all });
+        const collider = await loadMeshCollider(baseUrl + url, { viewerFromFloor: viewerFromFloorOf(kit), ...local });
         if (token !== this.loadToken) return;
         console.info(`navigation collider: ${url} (${collider.triangles.length / 9} triangles${floor ? ", local floors" : ""})`);
         this.colliderUrl = url;

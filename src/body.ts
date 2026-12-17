@@ -16,15 +16,5 @@
  */
 export const BODY_RADIUS_M = 0.15;
 
-/**
- * The walker's radius on scenes with local floors (tiered seating, a stage: the bundle's
- * `grid.floor`), metres: both the free-fly collider and the routes' clearance there. Final
- * capture's seat rows leave 0.3 to 0.5 m of tread between one row's seats and the next row's,
- * and its side aisles pass close to the seat ends; a 0.15 m body stuck in both, an 0.08 m body
- * (with the step at knee height, LOCAL_FLOOR_STEP_M) walks along the rows and up and down the
- * tiers (tests/fcnav.test.mjs). Chosen per scene by src/nav/clear-planner.ts bodyRadiusOfKit.
- */
-export const SEATING_BODY_RADIUS_M = 0.08;
-
 /** Smallest radius a guided walk turns with at a corner, metres (where the floor allows it). */
 export const TURN_RADIUS_M = 0.5;

@@ -14,8 +14,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { BODY_RADIUS_M } from "../src/body.ts";
-import { FloorHeights } from "../src/floor-height.ts";
-import { ClearPlanner, clearPlannerFor, localFloorSetup, meshClearanceOfKit, meshSurveyOfKit } from "../src/nav/clear-planner.ts";
+import { FloorHeights, LOCAL_FLOOR_STEP_M } from "../src/floor-height.ts";
+import { ClearPlanner, clearPlannerFor, meshClearanceOfKit, meshSurveyOfKit } from "../src/nav/clear-planner.ts";
 import { createNavKit, isWalkable } from "../src/nav/kit/navkit.js";
 import { LEDGE_STEP_M, crossesLedge, floorOfCell, levelChanges, levelGrid, levelMap, stepTexts, trueFloorOfCells } from "../src/nav/levels.ts";
 import { distanceInCells } from "../src/nav/mesh-grid.ts";
@@ -209,11 +209,12 @@ async function loadAuditorium() {
   const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "");
   const matrix = viewerFromFloorOf(kit);
   const all = trianglesFromObject(gltf.scene, matrix);
-  // The viewer's collider (src/rooms/layer.ts): local floors, the body on the walking floor a step above it.
-  const collider = makeCollider(all, { viewerFromFloor: matrix, ...localFloorSetup(kit, all) });
+  // The viewer's collider (src/rooms/layer.ts): local floors, the body's lower end a step above them.
+  const heights = FloorHeights.ofKit(kit);
+  const collider = makeCollider(all, { viewerFromFloor: matrix, floorAt: (x, z) => heights.viewerY(x, z), bodyBottomM: LOCAL_FLOOR_STEP_M });
   const survey = meshSurveyOfKit(kit, collider.triangles, all);
   console.log(`  auditorium survey: ${survey.ms.toFixed(0)} ms, ${survey.levels.bridgeCount} bridge cells, ${survey.levels.ledgeCount} ledge cells`);
-  auditorium = { kit, survey, collider, planner: clearPlannerFor(kit, survey.clear, undefined, survey.levels) };
+  auditorium = { kit, survey, collider, planner: clearPlannerFor(kit, survey.clear, BODY_RADIUS_M, survey.levels) };
   return auditorium;
 }
 

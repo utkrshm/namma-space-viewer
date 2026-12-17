@@ -36,15 +36,10 @@ interface FloorFrames {
 }
 
 /**
- * Lowest raised edge the body steps up without being stopped, metres, on scenes with local floors
- * (the collider's lower body end sits this far above the walking floor; its radius reaches a
- * little lower). Measured on Final capture's seating: tier risers 0.15 to 0.5 m, seat cushions
- * 0.38 to 0.5 m above the tread in front of them, armrests and seat ends 0.43 to 0.56 m above the
- * aisle steps beside them, the backs of the row in front 0.4 to 0.6 m above a tread. All of those
- * stopped a body that started at 0.35 m. A row's own seat backs (0.8 to 1.0 m above its tread),
- * walls and Auditorium's stage edge (0.8 to 0.9 m) still stop it.
+ * Lowest raised edge the body steps up without being stopped, metres, on scenes with local floors:
+ * stair and tier risers (the collider's lower body end sits this far above the local floor).
  */
-export const LOCAL_FLOOR_STEP_M = 0.7;
+export const LOCAL_FLOOR_STEP_M = 0.35;
 
 /** What `FloorHeights.ofKit` needs of a nav kit (src/nav/kit/navkit.js). */
 interface KitShape {
@@ -76,12 +71,6 @@ export class FloorHeights {
     const view = new DataView(bytes.buffer);
     const metres = new Float32Array(grid.nx * grid.ny);
     for (let i = 0; i < metres.length; i++) metres[i] = view.getInt16(i * 2, true) / 100;
-    return new FloorHeights(metres, grid, frames);
-  }
-
-  /** Floor heights from metres per grid cell (row-major like the grid), e.g. the walking floor read from the mesh. */
-  static fromMetres(metres: Float32Array, grid: GridShape, frames: FloorFrames): FloorHeights {
-    if (metres.length !== grid.nx * grid.ny) throw new Error("floor heights do not match the grid size");
     return new FloorHeights(metres, grid, frames);
   }
 

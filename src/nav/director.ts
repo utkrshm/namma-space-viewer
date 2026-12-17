@@ -67,12 +67,13 @@ import { MinimapRouteLayer } from "./minimap-layer";
 import type { Plan, PlanFound } from "./planner";
 import { RoutePanel, isPoi } from "./route-panel";
 import { searchPlaces } from "../poi/search";
-import { ClearPlanner, bodyRadiusOfKit, clearPlannerFor, meshSurveyOfKit, type MeshSurvey } from "./clear-planner";
+import { ClearPlanner, clearPlannerFor, meshSurveyOfKit, type MeshSurvey } from "./clear-planner";
 import { RouteView } from "./route-view";
 import type { MeshCollider } from "../rooms/collision.ts";
 import { ROUTE_COLOUR } from "./route-colour";
 import { SightIndex, parseGlbTriangles } from "./sight.ts";
 import { VIEW_RULES, type ViewTarget } from "./view-goal.ts";
+import { BODY_RADIUS_M } from "../body.ts";
 import { BlockedCells, NO_WAY, replanAfterContact } from "./blocked-cells.ts";
 import { RouteSearch } from "./route-search.ts";
 import { WalkGuard } from "./walk-guard.ts";
@@ -289,7 +290,7 @@ export class NavDirector {
     }
     // The POI layer's kit shares the bundle's grid layout: the learned cells stay valid across it.
     if (!this.search || !sameGrid(this.search.kit.grid, kit.grid)) {
-      this.search = new RouteSearch(kit, planner, this.sight, new BlockedCells(kit.grid, bodyRadiusOfKit(kit)));
+      this.search = new RouteSearch(kit, planner, this.sight, new BlockedCells(kit.grid, BODY_RADIUS_M));
     }
     this.search.kit = kit;
     this.search.base = planner;
