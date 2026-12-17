@@ -36,7 +36,8 @@
 // spin. The walk is also planned again every WALK_REPLAN_M walked and whenever the camera strays
 // from its path, and takes the new route when it differs. Following a visitor never shows an
 // error while they move: a failed plan keeps the last route, the HUD says "Finding a way…", the
-// whole chain runs on the next frame, and only its failure is shown (and tried again as they move).
+// whole chain runs as soon as they stand still (it can take a second, so never while they move or
+// turn), and only its failure is shown (and tried again after they moved on).
 // The learned cells are forgotten when the destination changes or the route is cleared.
 //
 // Events (on `window`, `detail` in brackets):
@@ -98,12 +99,14 @@ const WALK_ACCEL = 1.0;
 /** At most this many contacts are learned for one destination (each must teach new cells as well). */
 const MAX_CONTACTS = 80;
 /**
- * While no way is found for a visitor who moves on their own, the whole chain (which can take a
- * second or more for a POI's view) runs again at most this often, seconds, and only after they
+ * While no way is found for a visitor who moves on their own, the whole chain (up to a second on
+ * the Auditorium when there is no way) runs again at most this often, seconds, and only after they
  * moved this far, metres. The quick re-plan to the stop still runs on every move and recovers at once.
  */
 const LOST_RETRY_S = 1;
 const LOST_RETRY_MOVE_M = 1;
+/** ...and only once the camera has stood still (not moved, not turned) this long, seconds. */
+const LOST_STILL_S = 0.3;
 
 interface Destination {
   /** POI or room id; null for a point picked on the plan. */
@@ -160,10 +163,11 @@ export class NavDirector {
   private currentWalk: GridWalk | null = null;
   private replannedAtM = 0;
   /**
-   * Following the visitor found no way: the whole chain runs on the next frame (the HUD says
-   * "Finding a way…" meanwhile), then again at most every LOST_RETRY_S while they move.
+   * Following the visitor found no way: the whole chain runs once the camera has stood still for
+   * LOST_STILL_S (the HUD says "Finding a way…" meanwhile), then again at most every LOST_RETRY_S,
+   * after they moved on. `seen` and `seenTurn`: the camera's pose when it last moved or turned.
    */
-  private lost: { waitS: number; retryS: number; searched: boolean; from: THREE.Vector3 } | null = null;
+  private lost: { waitS: number; retryS: number; searched: boolean; from: THREE.Vector3; stillS: number; seen: THREE.Vector3; seenTurn: THREE.Quaternion } | null = null;
   /** For checks: how long the last re-plan took, milliseconds. */
   lastReplanMs = 0;
   /**
@@ -745,9 +749,10 @@ export class NavDirector {
   /**
    * The visitor moved on their own while a route is shown: plan again from where they stand to
    * the same stop (the same final view of a POI), at most every REPLAN_INTERVAL_S. A failed plan
-   * keeps the last route and never shows an error at once: the whole chain runs on the next frame
-   * (planExhaustive; the HUD says "Finding a way…" meanwhile), and only its failure is shown. It
-   * runs again at most every LOST_RETRY_S, after LOST_RETRY_MOVE_M of moving; the quick plan runs on every move.
+   * keeps the last route and never shows an error at once: the whole chain (planExhaustive; the
+   * HUD says "Finding a way…" meanwhile) runs once the camera stands still, and only its failure
+   * is shown. It runs again at most every LOST_RETRY_S, after LOST_RETRY_MOVE_M of moving; the
+   * quick plan runs on every move.
    */
   private followVisitor(deltaTime: number): void {
     const kit = this.kit;
@@ -759,8 +764,16 @@ export class NavDirector {
     const lost = this.lost;
     if (lost) {
       lost.waitS += deltaTime;
+      // The whole chain can take a second: it waits until the camera has stood still (neither
+      // moved nor turned) for LOST_STILL_S, so it never holds up a frame of the visitor's own moving.
+      const turn = this.viewer.camera.quaternion;
+      if (camera.distanceTo(lost.seen) > 1e-4 * kit.viewerUnitsPerMetre || turn.angleTo(lost.seenTurn) > 1e-4) {
+        lost.stillS = 0;
+        lost.seen.copy(camera);
+        lost.seenTurn.copy(turn);
+      } else lost.stillS += deltaTime;
       const moved = !lost.searched || camera.distanceTo(lost.from) >= LOST_RETRY_MOVE_M * kit.viewerUnitsPerMetre;
-      if (lost.waitS >= lost.retryS && moved) {
+      if (lost.waitS >= lost.retryS && moved && lost.stillS >= LOST_STILL_S) {
         this.searchWhileLost(lost, destination, plan);
         return;
       }
@@ -775,7 +788,7 @@ export class NavDirector {
     const result = this.planToStop(plan, this.startOf(here));
     this.lastReplanMs = performance.now() - started;
     if (!result.found) {
-      this.lost ??= { waitS: 0, retryS: 0, searched: false, from: camera.clone() };
+      this.lost ??= { waitS: 0, retryS: 0, searched: false, from: camera.clone(), stillS: 0, seen: camera.clone(), seenTurn: this.viewer.camera.quaternion.clone() };
       if (this.guiding && !this.lost.searched) this.hud.searching();
       return;
     }

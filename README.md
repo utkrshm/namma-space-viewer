@@ -107,7 +107,8 @@ in this site's own colours. The capture video is not shown.
   standing point failed with the learned cells, from the nearest floor and from a 3 m snap; a
   contact that teaches nothing new ends the retries (`src/nav/blocked-cells.ts`,
   `src/nav/walk-splice.ts`). While you move on your own, a failed re-plan keeps the last route and
-  the HUD says "Finding a way…" until the full search is done.
+  the HUD says "Finding a way…" until the full search is done; that search waits until you stand
+  still, so it never holds up your own moving.
 - **Show / hide places (`P`):** the POI labels, the selected room outline and the doorway labels.
 - **Add a place (`+`):** a small panel at the bottom left asks you to click anywhere in the
   scene, then for a name. The place is saved to the scene's `pois.json` (see below), with a
