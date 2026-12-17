@@ -27,6 +27,13 @@ export interface ViewSearchOptions {
   goalReachM?: number;
   /** POI centre (floor xy), for the heuristic. */
   towards?: Vec2;
+  /**
+   * A test of the stop alone that every stop `accepts` takes passes, whatever the heading (the
+   * goal's distance, room and front-face rules). Cells that fail it are never offered to
+   * `accepts`, and their heading is not worked out: most cells of a search fail it, and a search
+   * that finds no view visits every state. Asked once per cell.
+   */
+  mayAccept?: (xy: Vec2) => boolean;
 }
 
 export type ViewSearchResult =
@@ -63,51 +70,77 @@ function nearPenalty(grid: Grid, nearM: number, weight: number): Float64Array {
   return out;
 }
 
-/** Min-heap of [f, state] pairs (ties broken by state index, so runs are repeatable). */
+/**
+ * Min-heap of (f, state) pairs, ties broken by state index, so runs are repeatable. A state is
+ * pushed again only with a lower cost, so no two entries are equal and the pop order does not
+ * depend on how the heap is laid out. Typed arrays that grow: a search that finds no view pushes
+ * a few million entries.
+ */
 class Heap {
-  private readonly keys: number[] = [];
-  private readonly values: number[] = [];
-
-  get size(): number {
-    return this.keys.length;
-  }
+  private keys = new Float64Array(1024);
+  private values = new Int32Array(1024);
+  size = 0;
 
   push(key: number, value: number): void {
+    if (this.size === this.keys.length) {
+      const keys = new Float64Array(this.size * 2), values = new Int32Array(this.size * 2);
+      keys.set(this.keys);
+      values.set(this.values);
+      this.keys = keys;
+      this.values = values;
+    }
     const k = this.keys, v = this.values;
-    k.push(key);
-    v.push(value);
-    let i = k.length - 1;
+    let i = this.size++;
     while (i > 0) {
       const p = (i - 1) >> 1;
-      if (!(k[i] < k[p] || (k[i] === k[p] && v[i] < v[p]))) break;
-      [k[i], k[p]] = [k[p], k[i]];
-      [v[i], v[p]] = [v[p], v[i]];
+      if (!(key < k[p] || (key === k[p] && value < v[p]))) break;
+      k[i] = k[p];
+      v[i] = v[p];
       i = p;
     }
+    k[i] = key;
+    v[i] = value;
   }
 
-  pop(): [number, number] {
+  /** Remove the smallest entry and return its state. */
+  pop(): number {
     const k = this.keys, v = this.values;
-    const top: [number, number] = [k[0], v[0]];
-    const lastKey = k.pop()!, lastValue = v.pop()!;
-    if (k.length) {
-      k[0] = lastKey;
-      v[0] = lastValue;
+    const top = v[0];
+    const n = --this.size;
+    if (n > 0) {
+      const key = k[n], value = v[n];
       let i = 0;
       for (;;) {
-        let m = i;
         const l = 2 * i + 1, r = l + 1;
-        if (l < k.length && (k[l] < k[m] || (k[l] === k[m] && v[l] < v[m]))) m = l;
-        if (r < k.length && (k[r] < k[m] || (k[r] === k[m] && v[r] < v[m]))) m = r;
-        if (m === i) break;
-        [k[i], k[m]] = [k[m], k[i]];
-        [v[i], v[m]] = [v[m], v[i]];
+        let m = -1, mk = key, mv = value;
+        if (l < n && (k[l] < mk || (k[l] === mk && v[l] < mv))) {
+          m = l;
+          mk = k[l];
+          mv = v[l];
+        }
+        if (r < n && (k[r] < mk || (k[r] === mk && v[r] < mv))) m = r;
+        if (m < 0) break;
+        k[i] = k[m];
+        v[i] = v[m];
         i = m;
       }
+      k[i] = key;
+      v[i] = value;
     }
     return top;
   }
 }
+
+/** One goal of a search over several (view-goal.ts `RELAXED` levels): its test and its heading-free pre-test. */
+export interface ViewSearchGoal {
+  accepts: (xy: Vec2, approachRad: number) => boolean;
+  /** See `ViewSearchOptions.mayAccept`. */
+  mayAccept?: (xy: Vec2) => boolean;
+}
+
+export type ViewSearchLevelsResult =
+  | { found: true; level: number; cells: Array<[number, number]>; approachRad: number; expanded: number }
+  | { found: false; code: "start_unwalkable" | "no_view"; expanded: number };
 
 /**
  * Cheapest walk from `start` (floor metres) to a cell whose stop `accepts(xy, approachRad)`
@@ -122,6 +155,24 @@ export function searchView(
   accepts: (xy: Vec2, approachRad: number) => boolean,
   options: ViewSearchOptions = {},
 ): ViewSearchResult {
+  const result = searchViewLevels(grid, start, startHeading, [{ accepts, mayAccept: options.mayAccept }], options);
+  return result.found ? { found: true, cells: result.cells, approachRad: result.approachRad, expanded: result.expanded } : result;
+}
+
+/**
+ * `searchView` for several goals at once, best first: the first goal that any walk reaches, and
+ * the walk `searchView` would give for it alone. The goals do not change the search's costs or
+ * its order, only where it stops, so one search serves them all. A first goal that no walk meets
+ * (a search of every state) then costs one search for all the goals instead of one each.
+ * `options.mayAccept` is not used: each goal brings its own.
+ */
+export function searchViewLevels(
+  grid: Grid,
+  start: Vec2,
+  startHeading: number | null,
+  goals: ViewSearchGoal[],
+  options: ViewSearchOptions = {},
+): ViewSearchLevelsResult {
   const turnCostM = options.turnCostM ?? 0.2;
   const nearM = options.nearM ?? 0.6;
   const nearWeight = options.nearWeight ?? 1.0;
@@ -130,17 +181,27 @@ export function searchView(
   const towards = options.towards ?? start;
 
   const s0 = snap(grid, start[0], start[1]);
-  if (!s0) return { found: false, code: "start_unwalkable", expanded: 0 };
-  const w = grid.nx, cells = grid.ny * grid.nx;
+  if (!s0 || goals.length === 0) return { found: false, code: s0 ? "no_view" : "start_unwalkable", expanded: 0 };
+  const w = grid.nx, h = grid.ny, cells = h * w;
+  const walkable = grid.walk;
   const penalty = nearPenalty(grid, nearM, nearWeight);
+  const [ox, oy] = grid.origin_xy;
+  // The heuristic per cell, worked out once (NaN: not yet), with the same arithmetic as centreOf.
+  const heuristics = new Float64Array(cells).fill(NaN);
   const heuristic = (cell: number): number => {
-    const [x, y] = centreOf(grid, Math.floor(cell / w), cell % w);
-    return Math.max(0, Math.hypot(x - towards[0], y - towards[1]) - goalReachM);
+    let value = heuristics[cell];
+    if (value !== value) {
+      const x = ox + ((cell % w) + 0.5) * grid.cell, y = oy + (Math.floor(cell / w) + 0.5) * grid.cell;
+      value = heuristics[cell] = Math.max(0, Math.hypot(x - towards[0], y - towards[1]) - goalReachM);
+    }
+    return value;
   };
 
   const best = new Float64Array(cells * 9).fill(Infinity);
   const parent = new Int32Array(cells * 9).fill(-1);
   const closed = new Uint8Array(cells * 9);
+  // Per goal and cell: 0 not asked yet, 1 may be a stop, 2 cannot be one (`mayAccept`).
+  const may = goals.map((goal) => (goal.mayAccept ? new Uint8Array(cells) : null));
   const heap = new Heap();
   const startCell = s0[0] * w + s0[1];
   const startState = startCell * 9 + NO_DIR;
@@ -162,39 +223,73 @@ export function searchView(
     return Math.atan2(y1 - Math.floor(back / w), x1 - (back % w));
   };
 
+  // The first goal is tested as the search goes and stops it. The others are only needed when
+  // no walk meets it, so the states they may accept (their `mayAccept`) are kept in the order
+  // they are popped and tested after the search: in that order, the first one a goal accepts is
+  // the stop `searchView` would give for that goal alone. (The heuristic is consistent, so a
+  // popped state's cost and walk, and so its heading, never change afterwards.)
+  const later: number[] = [];
+  const mayAt = (g: number, cell: number): boolean => {
+    const mask = may[g];
+    if (!mask) return true;
+    if (mask[cell] === 0) mask[cell] = goals[g].mayAccept!(centreOf(grid, Math.floor(cell / w), cell % w) as Vec2) ? 1 : 2;
+    return mask[cell] === 1;
+  };
   let expanded = 0;
   while (heap.size) {
-    const [, state] = heap.pop();
+    const state = heap.pop();
     if (closed[state]) continue;
     closed[state] = 1;
     expanded += 1;
 
     const cell = Math.floor(state / 9);
     const iy = Math.floor(cell / w), ix = cell % w;
-    const approach = approachOf(state);
-    if (approach !== null) {
-      const [x, y] = centreOf(grid, iy, ix);
-      if (accepts([x, y], approach)) {
-        return { found: true, cells: pathTo(parent, state, w), approachRad: approach, expanded };
+    if (mayAt(0, cell)) {
+      const approach = approachOf(state);
+      if (approach !== null && goals[0].accepts(centreOf(grid, iy, ix) as Vec2, approach)) {
+        return { found: true, level: 0, cells: pathTo(parent, state, w), approachRad: approach, expanded };
+      }
+    }
+    for (let g = 1; g < goals.length; g++) {
+      if (mayAt(g, cell)) {
+        later.push(state);
+        break;
       }
     }
 
     const k = state % 9;
+    const base = best[state];
     for (let d = 0; d < 8; d++) {
-      const [dy, dx, length] = DIRS[d];
+      const dir = DIRS[d];
+      const dy = dir[0], dx = dir[1];
       const ny = iy + dy, nx = ix + dx;
-      if (ny < 0 || ny >= grid.ny || nx < 0 || nx >= grid.nx) continue;
+      if (ny < 0 || ny >= h || nx < 0 || nx >= w) continue;
       const next = ny * w + nx;
-      if (!grid.walk[next]) continue;
-      if (dy && dx && !(grid.walk[iy * w + nx] && grid.walk[ny * w + ix])) continue;
+      if (!walkable[next]) continue;
+      if (dy && dx && !(walkable[iy * w + nx] && walkable[ny * w + ix])) continue;
 
       const turn = k === NO_DIR ? 0 : turnUnits(k, d);
-      const cost = best[state] + length * (1 + penalty[next]) + turnCostM * turn;
+      const cost = base + dir[2] * (1 + penalty[next]) + turnCostM * turn;
       const ns = next * 9 + d;
       if (cost < best[ns]) {
         best[ns] = cost;
         parent[ns] = state;
         heap.push(cost + heuristic(next), ns);
+      }
+    }
+  }
+  // Headings of the kept states, worked out when first needed (NaN: not yet; null is kept as NaN too, and asked again).
+  const approaches = new Float64Array(later.length).fill(NaN);
+  for (let g = 1; g < goals.length; g++) {
+    for (let i = 0; i < later.length; i++) {
+      const state = later[i], cell = Math.floor(state / 9);
+      if (!mayAt(g, cell)) continue;
+      let approach: number | null = approaches[i];
+      if (approach !== approach) approach = approachOf(state);
+      if (approach === null) continue;
+      approaches[i] = approach;
+      if (goals[g].accepts(centreOf(grid, Math.floor(cell / w), cell % w) as Vec2, approach)) {
+        return { found: true, level: g, cells: pathTo(parent, state, w), approachRad: approach, expanded };
       }
     }
   }

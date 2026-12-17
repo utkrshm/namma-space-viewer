@@ -14,7 +14,7 @@
 import { cellsSegmentFree, centreOf, createWalk, isWalkable, route as gridRoute, smoothCells, snap, turnSteps, type Grid, type GridWalk, type RouteStep, type Vec2, type WalkOptions } from "./kit/navkit.js";
 import type { LevelChange } from "./levels.ts";
 import type { ViewGoal } from "./view-goal.ts";
-import { searchView, type ViewSearchOptions } from "./view-search.ts";
+import { searchViewLevels, type ViewSearchOptions } from "./view-search.ts";
 
 /** Walking speed of the time estimate and of the guided walk, m/s. */
 export const WALKING_SPEED_MPS = 1.2;
@@ -207,23 +207,43 @@ export class RoutePlanner {
    * the POI. `startHeading` (radians, or null) is the camera's heading at the start.
    */
   planToView(from: Vec2, goal: ViewGoal, startHeading: number | null = null, search: ViewSearchOptions = {}): Plan {
-    const start = snap(this.grid, from[0], from[1]);
-    if (!start) return { found: false, code: "start_unwalkable", message: MESSAGES.start_unwalkable };
+    return this.planToFirstView(from, [goal], startHeading, search).plan;
+  }
 
-    const [tx, ty] = goal.target.centre;
-    const found = searchView(this.grid, centreOf(this.grid, start[0], start[1]), startHeading, (xy, approach) => goal.accepts(xy, approach), {
-      ...search,
-      towards: [tx, ty],
-    });
+  /**
+   * `planToView` for the same POI's goals, best first (view-goal.ts `RELAXED`): the route to the
+   * first goal that any walk meets (`level`: its index; null when none is). The same as trying
+   * `planToView` with each goal in turn, in one search (view-search.ts `searchViewLevels`).
+   * `expanded`: the states the search visited.
+   */
+  planToFirstView(from: Vec2, goals: ViewGoal[], startHeading: number | null = null, search: ViewSearchOptions = {}): { plan: Plan; level: number | null; expanded: number } {
+    const start = snap(this.grid, from[0], from[1]);
+    if (!start) return { plan: { found: false, code: "start_unwalkable", message: MESSAGES.start_unwalkable }, level: null, expanded: 0 };
+    if (goals.length === 0) return { plan: { found: false, code: "no_view", message: MESSAGES.no_view }, level: null, expanded: 0 };
+
+    // Every goal is the same POI: the search heads for its centre.
+    const [tx, ty] = goals[0].target.centre;
+    const found = searchViewLevels(
+      this.grid,
+      centreOf(this.grid, start[0], start[1]),
+      startHeading,
+      // A goal without the heading-free pre-test (a stand-in in a test, say) is asked about every cell.
+      goals.map((goal) => ({ accepts: (xy: Vec2, approach: number) => goal.accepts(xy, approach), mayAccept: goal.mayAccept ? (xy: Vec2) => goal.mayAccept(xy) : undefined })),
+      { ...search, towards: [tx, ty] },
+    );
     if (!found.found) {
       const code = found.code === "start_unwalkable" ? "start_unwalkable" : "no_view";
-      return { found: false, code, message: MESSAGES[code] };
+      return { plan: { found: false, code, message: MESSAGES[code] }, level: null, expanded: found.expanded };
     }
+    return { plan: this.viewPlan(from, goals[found.level], found.cells, found.approachRad, startHeading), level: found.level, expanded: found.expanded };
+  }
 
+  /** The plan along the cells a view search found to `goal` (`approachRad`: the heading the search saw at the stop). */
+  private viewPlan(from: Vec2, goal: ViewGoal, cells: Array<[number, number]>, approachRad: number, startHeading: number | null): PlanFound {
+    const [tx, ty] = goal.target.centre;
     // Smooth the cell path like a plain route, but keep the last APPROACH_M metres as walked
     // cells: the heading at the stop is then the one the goal test saw. If that still fails, walk
     // the raw cells (they pass the goal by construction).
-    const cells = found.cells;
     const end = centreOf(this.grid, cells[cells.length - 1][0], cells[cells.length - 1][1]) as Vec2;
     let tail = cells.length - 1;
     while (tail > 0) {
@@ -243,7 +263,7 @@ export class RoutePlanner {
     const smoothApproach = approachAlong(smoothed, startHeading);
     const usable = smoothApproach !== null && goal.accepts(stopOf(smoothed), smoothApproach);
     const polyline = usable ? smoothed : raw;
-    const approach = usable ? smoothApproach! : found.approachRad;
+    const approach = usable ? smoothApproach! : approachRad;
 
     const stop = stopOf(polyline);
     const check = goal.check(stop, approach);

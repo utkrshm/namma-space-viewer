@@ -269,18 +269,7 @@ export class ViewGoal {
     const failed: ViewCheck["failed"] = [];
     const rules = this.rules;
 
-    if (rules.sameRoom && this.target.room && this.target.room.length > 2 && !insidePolygon(stand, this.target.room)) failed.push("room");
-    if (rules.frontFace && this.front && this.target.box) {
-      const [bx, by] = [this.target.box.centre[0], this.target.box.centre[1]];
-      const [nx, ny] = this.front.normal;
-      const vx = stand[0] - bx, vy = stand[1] - by;
-      const out = vx * nx + vy * ny;
-      const fromFace = out - this.front.halfDepth;
-      const angle = Math.acos(Math.max(-1, Math.min(1, out / Math.max(Math.hypot(vx, vy), 1e-9))));
-      if (out <= 0 || fromFace < rules.faceMinM || fromFace > rules.faceMaxM || angle > rules.faceHalfAngleRad) failed.push("front");
-    } else if (distanceM < rules.minDistanceM || distanceM > rules.maxDistanceM) {
-      failed.push("distance");
-    }
+    this.placeFails(stand, distanceM, failed);
     if (rules.approachFov && offsetRad > rules.halfFovRad) failed.push("fov");
     // The sight test is the costly one, so it runs last and only for points that pass the rest.
     let sightClear = false;
@@ -289,6 +278,55 @@ export class ViewGoal {
       if (!sightClear) failed.push("sight");
     }
     return { ok: failed.length === 0, distanceM, bearingRad, offsetRad, sightClear, failed };
+  }
+
+  /**
+   * The rules of the standing point alone (room, front face or distance): pushes what fails.
+   * `distanceM`: camera to POI centre.
+   */
+  private placeFails(stand: [number, number], distanceM: number, failed: ViewCheck["failed"]): void {
+    if (!this.inRoom(stand)) failed.push("room");
+    if (this.rules.frontFace && this.front && this.target.box) {
+      if (!this.facesFront(stand)) failed.push("front");
+    } else if (distanceM < this.rules.minDistanceM || distanceM > this.rules.maxDistanceM) {
+      failed.push("distance");
+    }
+  }
+
+  /** Rule (r): the standing point is in the POI's room (true when that is not asked or not known). */
+  private inRoom(stand: [number, number]): boolean {
+    const room = this.target.room;
+    return !(this.rules.sameRoom && room && room.length > 2) || insidePolygon(stand, room);
+  }
+
+  /** Rule (f): the standing point is in front of the POI's front face, at the face distance and within its angle. */
+  private facesFront(stand: [number, number]): boolean {
+    const rules = this.rules;
+    const [bx, by] = [this.target.box!.centre[0], this.target.box!.centre[1]];
+    const [nx, ny] = this.front!.normal;
+    const vx = stand[0] - bx, vy = stand[1] - by;
+    const out = vx * nx + vy * ny;
+    const fromFace = out - this.front!.halfDepth;
+    const angle = Math.acos(Math.max(-1, Math.min(1, out / Math.max(Math.hypot(vx, vy), 1e-9))));
+    return !(out <= 0 || fromFace < rules.faceMinM || fromFace > rules.faceMaxM || angle > rules.faceHalfAngleRad);
+  }
+
+  /**
+   * True when a standing point passes the rules that do not depend on the heading (room, front
+   * face or distance): `accepts` can be true there for some heading. The route search asks this
+   * once per cell and leaves out the cells where it is false (view-search.ts `mayAccept`). The
+   * room test, the costly one, runs last.
+   */
+  mayAccept(stand: [number, number]): boolean {
+    const rules = this.rules;
+    if (rules.frontFace && this.front && this.target.box) {
+      if (!this.facesFront(stand)) return false;
+    } else {
+      const [tx, ty, tz] = this.target.centre;
+      const distanceM = Math.hypot(tx - stand[0], ty - stand[1], tz - rules.cameraHeightM);
+      if (distanceM < rules.minDistanceM || distanceM > rules.maxDistanceM) return false;
+    }
+    return this.inRoom(stand);
   }
 
   /** The goal predicate: true when the point meets (a), (b) and (c). */

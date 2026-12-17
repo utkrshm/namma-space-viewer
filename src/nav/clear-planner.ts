@@ -164,6 +164,9 @@ export class ClearPlanner {
     return this.tiers[0].isWalkable(xy);
   }
 
+  /** For checks: the view searches the last view plan ran (one per tier tried) and the states they visited. */
+  lastViewWork = { searches: 0, expanded: 0 };
+
   /** How the last view plan ended: tier, rule level and what was relaxed, or the standing point. */
   lastGoal: { tier: number; level: number | null; relaxed: string } | null = null;
 
@@ -171,17 +174,21 @@ export class ClearPlanner {
    * A route to a view of a POI. `goals` are the same POI's goal at stricter-to-looser rule levels
    * (view-goal.ts `RELAXED`). Keeping the body's clearance comes first: on each tier, best first,
    * try every level, then the POI's standing point `fallback` (when given); only then the next
-   * tier. What was used is kept in `lastGoal` and logged.
+   * tier. What was used is kept in `lastGoal` and logged. Every level of a tier is tried in one
+   * search (RoutePlanner.planToFirstView): a level that no walk meets used to cost a search of the
+   * whole floor each, a second or more for a POI on New Home.
    */
   planToView(from: Vec2, goals: ViewGoal[] | ViewGoal, startHeading: number | null = null, fallback: Vec2 | null = null, relaxed: string[] = []): Plan {
     const list = Array.isArray(goals) ? goals : [goals];
+    const work = (this.lastViewWork = { searches: 0, expanded: 0 });
     let last: Plan | null = null;
     for (let tier = 0; tier < this.tiers.length; tier++) {
-      for (let level = 0; level < list.length; level++) {
-        const plan = this.tiers[tier].planToView(from, list[level], startHeading);
-        if (plan.found) return this.keep(plan, tier, level, relaxed[level] ?? String(level));
-        last = plan;
-      }
+      // Every level at once: one search on this tier (RoutePlanner.planToFirstView).
+      const { plan, level, expanded } = this.tiers[tier].planToFirstView(from, list, startHeading);
+      work.searches += 1;
+      work.expanded += expanded;
+      if (plan.found) return this.keep(plan, tier, level, relaxed[level!] ?? String(level));
+      last = plan;
       if (fallback) {
         const plan = this.tiers[tier].plan(from, fallback);
         if (plan.found) return this.keep(plan, tier, null, "every view rule: the POI's standing point");
