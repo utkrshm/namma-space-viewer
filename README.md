@@ -191,7 +191,11 @@ wipe, those were removed from the page in this version.
   orange ribbon in the 3D view, with its length, walk time at 1.2 m/s and turn-by-turn steps.
   "Walk there" moves the camera along it and turns it to face the object at the end. Any key,
   drag, wheel, plan click or mode change stops the walk where it is. Code: `src/nav/`.
-  Tests: `npm run test:route`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
+  On scenes with levels (a stage, tiered seating: local floors, `docs/ASSETS.md`) routes change
+  level only where a person can, on stairs, ramps and steps up to 0.4 m: from the stage a route
+  first goes to the stairs and down them. The steps then say where, e.g. "Go down the stairs
+  (0.9 m)" (`src/nav/levels.ts`).
+  Tests: `npm run test:route`, `test:levels`; browser check: `node tools/browser_check.mjs <scene> <out dir>`.
 - **Scene picker:** in the header. The URL hash (`#house`) links straight to a scene;
   with no hash the viewer opens SJT 4th floor (`DEFAULT_SCENE` in `src/main.ts`).
 

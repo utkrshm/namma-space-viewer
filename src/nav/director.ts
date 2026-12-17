@@ -27,12 +27,12 @@ import type { Minimap } from "../minimap";
 import { ASSET_BASE, type SceneMeta } from "../assets";
 import type { Viewer } from "../viewer";
 import { FloorWalker } from "./floor-walker";
-import { loadBundle, type NavKit, type Poi, type Room, type Vec2 } from "./kit/navkit.js";
+import { loadBundle, type Grid, type NavKit, type Poi, type Room, type Vec2 } from "./kit/navkit.js";
 import { MinimapRouteLayer } from "./minimap-layer";
 import type { Plan, PlanFound } from "./planner";
 import { RoutePanel, isPoi } from "./route-panel";
 import { searchPlaces } from "../poi/search";
-import { ClearPlanner, clearPlannerFor, meshClearanceOfKit } from "./clear-planner";
+import { ClearPlanner, clearPlannerFor, meshSurveyOfKit, type MeshSurvey } from "./clear-planner";
 import { RouteView } from "./route-view";
 import type { MeshCollider } from "../rooms/collision.ts";
 import { ROUTE_COLOUR } from "./route-colour";
@@ -75,8 +75,10 @@ export class NavDirector {
   private planner: ClearPlanner | null = null;
   /** Viewer-space mesh triangles (the collider's), set when the scene's mesh is loaded. */
   private meshTriangles: Float32Array | null = null;
-  /** Mesh clearance per grid cell (m), computed once per scene and grid. */
-  private meshClear: { grid: unknown; clear: Float32Array } | null = null;
+  /** Every viewer-space mesh triangle, floors included (for the true floor of a scene with levels). */
+  private meshSurfaces: Float32Array | null = null;
+  /** Mesh clearance and levels per grid cell, computed once per scene and grid (clear-planner.ts). */
+  private meshClear: { grid: Grid; survey: MeshSurvey } | null = null;
   /** The scene mesh for sight lines (floor frame); null when the scene has no mesh. */
   private sight: SightIndex | null = null;
   private plan: PlanFound | null = null;
@@ -171,22 +173,31 @@ export class NavDirector {
    * A planner whose routes keep the walker's clearance (BODY_RADIUS_M, src/body.ts) from the
    * room mesh (walls, furniture, glass): it plans on the grid cells at least that far from every
    * mesh triangle in the body's height band, and falls back to spacegen's grid where the mesh
-   * closes a passage for that body (see clear-planner.ts).
+   * closes a passage for that body (see clear-planner.ts). On a scene with local floors it plans
+   * on levels first: down the stairs, never off a stage edge (levels.ts).
    */
   private makePlanner(kit: NavKit): ClearPlanner {
     const triangles = this.meshTriangles;
     if (!triangles) return clearPlannerFor(kit, null);
-    if (!this.meshClear || this.meshClear.grid !== kit.grid) this.meshClear = { grid: kit.grid, clear: meshClearanceOfKit(kit, triangles) };
-    return clearPlannerFor(kit, this.meshClear.clear);
+    // The POI layer's kit has its own grid object with the same cells: the survey is kept.
+    if (!this.meshClear || !sameGrid(this.meshClear.grid, kit.grid)) {
+      const survey = meshSurveyOfKit(kit, triangles, this.meshSurfaces);
+      this.meshClear = { grid: kit.grid, survey };
+      const levels = survey.levels;
+      console.info(`route grid survey: ${survey.ms.toFixed(0)} ms${levels ? `, levels: ${levels.bridgeCount} bridge cells, ${levels.ledgeCount} ledge cells` : ""}`);
+    }
+    return clearPlannerFor(kit, this.meshClear.survey.clear, undefined, this.meshClear.survey.levels);
   }
 
   /**
    * The scene's mesh (viewer-space triangles, 9 numbers each) arrived or went: routes then keep
    * the body's clearance from it. Null plans on spacegen's grid alone. The collider built from it
-   * keeps the route ribbon's edges off walls and furniture.
+   * keeps the route ribbon's edges off walls and furniture. Its `allTriangles` (every mesh
+   * triangle, floors included, viewer space; src/rooms/mesh.ts) give a scene with local floors its levels.
    */
   setMesh(triangles: Float32Array | null, collider: MeshCollider | null = null): void {
     this.meshTriangles = triangles;
+    this.meshSurfaces = triangles ? ((collider as (MeshCollider & { allTriangles?: Float32Array }) | null)?.allTriangles ?? null) : null;
     this.meshClear = null;
     this.routeView.setOccluder(triangles);
     this.routeView.setCollider(collider);
@@ -382,8 +393,8 @@ export class NavDirector {
     const kit = this.kit!;
     const planner = this.planner!;
     const here = kit.floorFromViewerPoint([this.viewer.camera.position.x, this.viewer.camera.position.y, this.viewer.camera.position.z]);
-    const start = kit.nearestWalkable(here, START_SNAP_M);
-    const from = start ? start.xy : here; // an unwalkable start fails with the "not on a walkable spot" message
+    const start = this.startOf(here);
+    const from = start ?? here; // an unwalkable start fails with the "not on a walkable spot" message
     if (destination.view && this.sight) {
       const yaw = new THREE.Euler().setFromQuaternion(this.viewer.camera.quaternion, "YXZ").y;
       return planner.planToView(
@@ -395,6 +406,17 @@ export class NavDirector {
       );
     }
     return planner.plan(from, destination.point);
+  }
+
+  /**
+   * Where a route from floor point `here` starts: the nearest walkable floor within START_SNAP_M,
+   * or null. On a scene with levels a spot on the planner's own cells (the stairs between two
+   * levels, which spacegen's grid leaves out) is used as it is, so the route does not start on
+   * the level above or below.
+   */
+  private startOf(here: Vec2): Vec2 | null {
+    if (this.planner?.levels && this.planner.walkable(here)) return here;
+    return this.kit!.nearestWalkable(here, START_SNAP_M)?.xy ?? null;
   }
 
   /**
@@ -415,10 +437,10 @@ export class NavDirector {
     this.sinceReplan = 0;
     this.plannedFrom.copy(camera);
     const here = kit.floorFromViewerPoint([camera.x, camera.y, camera.z]);
-    const start = kit.nearestWalkable(here, START_SNAP_M);
+    const start = this.startOf(here);
     if (!start) return;
     const stop = plan.polyline[plan.polyline.length - 1] as Vec2;
-    const result = planner.plan(start.xy, stop);
+    const result = planner.plan(start, stop);
     if (!result.found) return;
     if (plan.view) result.view = plan.view; // the same stop, the same final view of the POI
 
@@ -509,6 +531,14 @@ export class NavDirector {
     this.layer.setKit(null);
     this.panel.setPlaces([]);
   }
+}
+
+/** True when two grids have the same cells (the bundle's kit and the POI layer's kit share them). */
+function sameGrid(a: Grid, b: Grid): boolean {
+  if (a === b) return true;
+  if (a.nx !== b.nx || a.ny !== b.ny || a.cell !== b.cell || a.origin_xy[0] !== b.origin_xy[0] || a.origin_xy[1] !== b.origin_xy[1]) return false;
+  for (let i = 0; i < a.walk.length; i++) if (a.walk[i] !== b.walk[i]) return false;
+  return true;
 }
 
 /** The view target of a POI: its centre and its box (its own surfaces do not block the view). */

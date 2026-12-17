@@ -38,8 +38,11 @@ export function gridWithClearance(grid: Grid, clearance: Float32Array, radiusM: 
   return { ...grid, walk, clear: distanceInCells(walk, grid.nx, grid.ny, grid.clear) };
 }
 
-/** Chamfer distance (in cells, 1 / √2 steps) from each walkable cell to the nearest blocked one, capped by `cap`. */
-function distanceInCells(walk: Uint8Array, nx: number, ny: number, cap: Uint8Array): Uint8Array {
+/**
+ * Chamfer distance (in cells, 1 / √2 steps) from each walkable cell to the nearest blocked one,
+ * rounded, at least 1 and capped by `cap` (0 in `cap` means no cap); 0 on blocked cells.
+ */
+export function distanceInCells(walk: Uint8Array, nx: number, ny: number, cap: Uint8Array): Uint8Array {
   const d = new Float32Array(nx * ny);
   for (let i = 0; i < d.length; i++) d[i] = walk[i] ? 255 : 0;
   const D = Math.SQRT2;
@@ -73,34 +76,46 @@ function distanceInCells(walk: Uint8Array, nx: number, ny: number, cap: Uint8Arr
 }
 
 /**
- * Fast body clearance for every cell from the mesh triangles themselves: each triangle that
- * reaches into the body's height band (`bandM`, floor-frame heights in metres: the body spans
- * from just above the floor to above the head) marks the cells its top view covers or passes
- * within half a cell of; the clearance of a cell is then its distance to the nearest marked cell
- * (a chamfer distance transform), in metres, less half a cell. `triangles` are floor-frame
- * metres (x, y on the floor, z up), 9 numbers each. Cells outside the grid's walkable set are
- * not measured (Infinity).
- */
-/**
  * Cell distances run centre to centre; this much of a cell is taken off. Set against the exact
  * capsule-to-triangle measure on New Home's mesh (tests/route-clearance.probe.mjs): with 0.2 the
  * fast value is within -2.8 / +1.6 cm of the exact one for 90 % of the cells near the mesh.
  */
 const CELL_BIAS = 0.2;
 
-export function meshClearanceFromTriangles(grid: Grid, triangles: Float32Array, bandM: [number, number]): Float32Array {
+/**
+ * Fast body clearance for every cell from the mesh triangles themselves: each triangle that
+ * reaches into the body's height band (`bandM`, metres above the floor: the body spans from just
+ * above the floor to above the head) marks the cells its top view covers or passes within half a
+ * cell of; the clearance of a cell is then its distance to the nearest marked cell (a chamfer
+ * distance transform), in metres, less CELL_BIAS of a cell. `triangles` are floor-frame metres
+ * (x, y on the floor, z up), 9 numbers each. The band is measured from `floorAt` (floor-frame z
+ * of the floor under a floor point; the local floor of a tiered scene, src/floor-height.ts) under
+ * each triangle's centre, as the collider does (src/rooms/collision.ts), or from the floor plane
+ * z = 0 without it. Only the cells in `measure` (default: the grid's walkable cells) are
+ * measured; the others are Infinity.
+ */
+export function meshClearanceFromTriangles(
+  grid: Grid,
+  triangles: Float32Array,
+  bandM: [number, number],
+  floorAt: ((x: number, y: number) => number) | null = null,
+  measure: Uint8Array = grid.walk,
+): Float32Array {
   const { nx, ny, cell } = grid;
   const [ox, oy] = grid.origin_xy;
   const blocked = new Uint8Array(nx * ny);
   for (let t = 0; t + 8 < triangles.length; t += 9) {
     const low = Math.min(triangles[t + 2], triangles[t + 5], triangles[t + 8]);
     const high = Math.max(triangles[t + 2], triangles[t + 5], triangles[t + 8]);
-    if (high < bandM[0] || low > bandM[1]) continue;
+    const floor = floorAt ? floorAt((triangles[t] + triangles[t + 3] + triangles[t + 6]) / 3, (triangles[t + 1] + triangles[t + 4] + triangles[t + 7]) / 3) : 0;
+    if (high < floor + bandM[0] || low > floor + bandM[1]) continue;
     const ax = triangles[t], ay = triangles[t + 1], bx = triangles[t + 3], by = triangles[t + 4], cx = triangles[t + 6], cy = triangles[t + 7];
-    const x0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) - ox) / cell - 1));
-    const x1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx, cx) - ox) / cell + 1));
-    const y0 = Math.max(0, Math.floor((Math.min(ay, by, cy) - oy) / cell - 1));
-    const y1 = Math.min(ny - 1, Math.ceil((Math.max(ay, by, cy) - oy) / cell + 1));
+    // Only cells whose centre is within half a cell of the triangle's box can be within half a
+    // cell of the triangle (a hair wider, against rounding).
+    const x0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - ox) / cell - 1 - 1e-6));
+    const x1 = Math.min(nx - 1, Math.floor((Math.max(ax, bx, cx) - ox) / cell + 1e-6));
+    const y0 = Math.max(0, Math.ceil((Math.min(ay, by, cy) - oy) / cell - 1 - 1e-6));
+    const y1 = Math.min(ny - 1, Math.floor((Math.max(ay, by, cy) - oy) / cell + 1e-6));
     for (let iy = y0; iy <= y1; iy++) {
       for (let ix = x0; ix <= x1; ix++) {
         const i = iy * nx + ix;
@@ -133,7 +148,7 @@ export function meshClearanceFromTriangles(grid: Grid, triangles: Float32Array, 
     d[i] = v;
   }
   const out = new Float32Array(nx * ny).fill(Infinity);
-  for (let i = 0; i < out.length; i++) if (grid.walk[i]) out[i] = Math.max(0, d[i] * cell - CELL_BIAS * cell);
+  for (let i = 0; i < out.length; i++) if (measure[i]) out[i] = Math.max(0, d[i] * cell - CELL_BIAS * cell);
   return out;
 }
 

@@ -6,6 +6,7 @@
 
 import "./route-panel.css";
 import type { Poi, Room } from "./kit/navkit.js";
+import { stepTexts } from "./levels.ts";
 import { formatDuration, type PlanFound } from "./planner";
 
 export interface PanelCallbacks {
@@ -225,15 +226,17 @@ export class RoutePanel {
     } else this.arrival.hidden = true;
   }
 
-  /** Show the route's numbers and turn-by-turn steps. */
+  /** Show the route's numbers and turn-by-turn steps, with its level changes (stairs, ramps) in order. */
   showPlan(plan: PlanFound, label: string): void {
-    this.message.hidden = true;
+    // A route that steps across a drop (no level-safe route was found) says so.
+    this.message.textContent = plan.crossesDrop ? DROP_WARNING : "";
+    this.message.hidden = !plan.crossesDrop;
     const turns = plan.steps.length - 1;
     this.summary.textContent = `${label}: ${plan.length_m.toFixed(1)} m, about ${formatDuration(plan.duration_s)} at walking pace` + (turns > 0 ? `, ${turns} turn${turns > 1 ? "s" : ""}` : "");
     this.steps.replaceChildren(
-      ...plan.steps.map((step) => {
+      ...stepTexts(plan.steps, plan.levelChanges).map((text) => {
         const item = document.createElement("li");
-        item.textContent = step.text;
+        item.textContent = text;
         return item;
       }),
     );
@@ -283,6 +286,9 @@ export class RoutePanel {
     this.setState("arrived");
   }
 }
+
+/** Shown with a route that crosses a ledge (PlanFound.crossesDrop). */
+const DROP_WARNING = "Careful: no route on walkable levels was found, so this one crosses a drop (a stage or tier edge) where the scan shows no stairs.";
 
 /** POIs carry a `category`; rooms do not. */
 export const isPoi = (place: Poi | Room): place is Poi => "category" in place;

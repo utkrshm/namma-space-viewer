@@ -12,6 +12,7 @@
 // doorway) or the points cannot be reached with it. The tier used is reported in the result.
 
 import { cellsSegmentFree, centreOf, createWalk, isWalkable, route as gridRoute, smoothCells, snap, turnSteps, type Grid, type GridWalk, type RouteStep, type Vec2, type WalkOptions } from "./kit/navkit.js";
+import type { LevelChange } from "./levels.ts";
 import type { ViewGoal } from "./view-goal.ts";
 import { searchView, type ViewSearchOptions } from "./view-search.ts";
 
@@ -44,6 +45,17 @@ export interface PlanFound {
   to: Vec2;
   /** Present for a route to a view goal (`planToView`): where the walk stops and what it sees there. */
   view?: PlanView;
+  /**
+   * Where the route goes up or down a level (stairs, a ramp), in route order (levels.ts
+   * `LevelChange`). Set by the viewer's planner (clear-planner.ts) on scenes with local floors;
+   * empty when the route stays on one level, absent on scenes with one floor plane.
+   */
+  levelChanges?: LevelChange[];
+  /**
+   * True when no level-safe route was found and this one steps across a ledge (a stage edge, a
+   * tier wall) where the mesh shows no stairs. Set by the viewer's planner on scenes with local floors.
+   */
+  crossesDrop?: boolean;
 }
 
 /** The stop of a view route: the POI, the distance to it, and the final turn to face it. */

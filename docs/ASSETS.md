@@ -201,6 +201,17 @@ floor" in the table then means above the floor under that place, the lower end s
 that floor while walking, so it climbs and descends the tiers diagonally. Guided walks and plan
 jumps also use that floor. Scenes without `grid.floor` keep one floor plane.
 
+Routes on such scenes are planned on levels (`src/nav/levels.ts`, `src/nav/clear-planner.ts`).
+The smoothed floor hides cliffs, so the viewer measures the true floor of every grid cell from
+the collider mesh (the highest up-facing triangle within 1 m below and 0.5 m above the smoothed
+floor). Cells the grid leaves out within 0.6 m of its walkable cells join it where the mesh shows
+floor and the body keeps its clearance (on Auditorium: the top of the stage stairs). Between
+neighbouring cells whose true floors differ by more than 0.4 m (a stage edge, a tier wall) the
+higher cell is blocked, so routes take stairs and ramps instead. The body's band for the route
+clearance is measured from the local floor and starts at the collider's step height (0.35 m).
+When no route keeps to that, the planner falls back to the grid as built, and a route that then
+crosses a drop is flagged in the "Walk to" card.
+
 The collider and the sight-line mesh are read into typed arrays sized up front: a plain JS array
 stops at 2^27 numbers in V8 (about 15M triangles), which SJT's 16.1M-triangle collider passed, so
 it never loaded. The submission pipeline now also keeps `collider.glb` at or under 2M triangles.
