@@ -8,7 +8,8 @@
 // card and ask for directions; the camera must not move; walk forward with W and turn with a
 // mouse drag: the HUD's distance falls, its arrow turns and the route is planned again from
 // where the camera stands; "Walk me there" walks, a key stops it and directions come back; the
-// visitor arriving on foot shows the arrival line; Esc ends directions. It also times re-plans.
+// visitor arriving on foot shows the arrival line; Esc ends directions. It also times re-plans
+// and "Walk there".
 // --app checks the phone layout (?app=1, 390 × 844). Exits non-zero when a check fails.
 
 import { mkdirSync } from "node:fs";
@@ -155,17 +156,28 @@ console.log(`arrow facing the route ${facing.arrow}, after the turn ${turned.arr
 check("the arrow turns when the camera turns", Math.abs(angle(turned.arrow) - angle(facing.arrow)) > 10, `${facing.arrow} -> ${turned.arrow}`);
 await shot("2-turned");
 
-// Face the route again and walk forward with W: the distance falls and the route starts where the camera is.
-await page.evaluate(() => {
-  const g = window.gausswalk, d = g.director, kit = d.kit, plan = d.plan;
-  const [a, b] = [plan.polyline[0], plan.polyline[1]];
-  g.viewer.camera.quaternion.setFromEuler(new g.THREE.Euler(0, kit.yawFromHeading(Math.atan2(b[1] - a[1], b[0] - a[0])), 0, "YXZ"));
-  g.controls.syncFromCamera();
-});
+// Walk the route with W as a visitor following it would: face along it, a short walk, and again
+// (the route is planned again from where the camera stands, so its first leg is the way on; one
+// long walk straight ahead would overshoot a corner a few metres on). The distance falls and the
+// route starts where the camera is.
+const faceRoute = () =>
+  page.evaluate(() => {
+    const g = window.gausswalk, d = g.director, kit = d.kit, plan = d.plan;
+    const [a, b] = [plan.polyline[0], plan.polyline[1]];
+    g.viewer.camera.quaternion.setFromEuler(new g.THREE.Euler(0, kit.yawFromHeading(Math.atan2(b[1] - a[1], b[0] - a[0])), 0, "YXZ"));
+    g.controls.syncFromCamera();
+  });
+await faceRoute();
 await sleep(1500);
 const ready = await hud();
-await key("KeyW", 2500);
-await sleep(2500);
+for (let leg = 0; leg < 4; leg++) {
+  await key("KeyW", 600);
+  await sleep(900);
+  const now = await hud();
+  if (!now.guiding || metres(now.distance) < metres(ready.distance) - 1.5) break;
+  await faceRoute();
+}
+await sleep(1500);
 const walked = await hud();
 const cameraMoved = Math.hypot(walked.camera[0] - ready.camera[0], walked.camera[2] - ready.camera[2]);
 console.log(`after walking: ${ready.distance} -> ${walked.distance}; route start ${ready.start} -> ${walked.start}; camera moved ${cameraMoved.toFixed(3)} viewer units`);
@@ -246,6 +258,32 @@ if (!APP) {
   check("Directions from the plan's menu start directions (or say why there is no route)", fromPlan.guiding || (await page.$eval("#route-message", (n) => !n.hidden)), JSON.stringify({ guiding: fromPlan.guiding, instruction: fromPlan.instruction }));
   if (fromPlan.guiding) await shot("7-directions-from-plan");
 }
+
+// "Walk there" answers at once: a label's "Walk to" (nav:go, goTo) plans once and walks; the
+// card's "Walk there" right after the route was shown walks it without planning again.
+const walkTiming = await page.evaluate((id) => {
+  const d = window.gausswalk.director;
+  d.clear();
+  let t = performance.now();
+  const planned = d.goTo(id);
+  const goTo = performance.now() - t;
+  const walking = d.isWalking;
+  d.stop();
+  d.clear();
+  t = performance.now();
+  d.planPath(id);
+  const show = performance.now() - t;
+  t = performance.now();
+  document.querySelector("#route-walk").click();
+  const walkThere = performance.now() - t;
+  const walkingToo = d.isWalking;
+  d.stop();
+  d.clear();
+  return { planned, goTo, walking, show, walkThere, walkingToo };
+}, chosen.id);
+console.log(`Walk to on a label: ${walkTiming.goTo.toFixed(0)} ms; showing the route: ${walkTiming.show.toFixed(0)} ms, then Walk there: ${walkTiming.walkThere.toFixed(0)} ms`);
+check("Walk to plans and walks, Walk there walks the shown route", walkTiming.planned && walkTiming.walking && walkTiming.walkingToo, JSON.stringify(walkTiming));
+check("Walk there after the route is shown does not plan again", walkTiming.walkThere < Math.max(50, walkTiming.show / 4), `${walkTiming.walkThere.toFixed(0)} ms vs ${walkTiming.show.toFixed(0)} ms`);
 
 console.log(log.filter((l) => /error|exception/i.test(l)).slice(-10).join("\n"));
 check("no page errors", !log.some((l) => l.startsWith("pageerror")));
