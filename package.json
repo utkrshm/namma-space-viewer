@@ -16,7 +16,7 @@
     "test:rooms": "node --test tests/rooms.test.mjs",
     "test:route": "node --test tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs",
     "test:poifile": "node --test tests/pois-api.test.mjs",
-    "test:path": "node --test tests/path.test.mjs",
+    "test:keymap": "node --test tests/keymap.test.mjs",
     "test:scenepois": "node --test tests/scene-pois.test.mjs",
     "test:routeclear": "node --test tests/route-clearance.test.mjs",
     "test:viewface": "node --test tests/view-face.test.mjs",
@@ -30,7 +30,7 @@
     "test:gridroute": "node --test tests/grid-route.test.mjs",
     "test:placekind": "node --test tests/place-kind.test.mjs",
     "test:fcnav": "node --test tests/fcnav.test.mjs",
-    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/path.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs tests/scene-boundary.test.mjs tests/levels.test.mjs tests/guidance.test.mjs tests/replan.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs tests/place-kind.test.mjs tests/fcnav.test.mjs"
+    "test:ci": "node --test tests/poi-menu.test.mjs tests/wave.test.mjs tests/rooms.test.mjs tests/planner.test.mjs tests/route-geometry.test.mjs tests/floor-walker.test.mjs tests/view-goal.test.mjs tests/view-route.test.mjs tests/pois-api.test.mjs tests/keymap.test.mjs tests/view-face.test.mjs tests/jump.test.mjs tests/local-floor.test.mjs tests/search-fuzzy.test.mjs tests/scene-boundary.test.mjs tests/levels.test.mjs tests/guidance.test.mjs tests/replan.test.mjs tests/view-search.test.mjs tests/grid-route.test.mjs tests/place-kind.test.mjs tests/fcnav.test.mjs"
   },
   "type": "module",
   "dependencies": {

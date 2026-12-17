@@ -3,7 +3,6 @@
 // Self-contained: mounted with one line in main.ts and talks to the page only through
 // window events, so commenting that line out removes it completely.
 //   listens:   "scene:change"  detail { id, title }   (main.ts sends it on every scene load)
-//   sends:     "capture:goto"  detail { t }           (main.ts seeks the video and follows)
 // The current scene at mount time is read from document.body.dataset.scene/sceneTitle.
 
 import "./limitations.css";
@@ -69,18 +68,6 @@ export function mountLimitations(container: HTMLElement): void {
       article.querySelector("h3")!.textContent = item.title;
       article.querySelector(".limits-seen")!.textContent = item.seen;
       article.querySelector(".limits-why")!.append(item.why);
-
-      if (item.t !== undefined) {
-        const t = item.t;
-        const goto = document.createElement("button");
-        goto.type = "button";
-        goto.className = "limits-goto";
-        goto.textContent = "Show in video →";
-        goto.addEventListener("click", () => {
-          window.dispatchEvent(new CustomEvent("capture:goto", { detail: { t } }));
-        });
-        article.append(goto);
-      }
       body.append(article);
     }
 

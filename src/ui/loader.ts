@@ -33,7 +33,7 @@ export class Loader {
     this.progress(0, "Fetching scene…");
     this.mosaic = [];
     this.root.classList.remove("done");
-    // The floating parts (plan, cards, path bar, joystick) wait for the scene (ui.css).
+    // The floating parts (plan, cards, joystick) wait for the scene (ui.css).
     document.body.classList.add("loading");
     this.preview.classList.remove("visible");
     this.layout();

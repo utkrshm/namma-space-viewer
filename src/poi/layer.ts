@@ -52,7 +52,7 @@ export interface PoiHost {
   viewport: HTMLElement;
   viewer: Viewer;
   controls: FlyControls;
-  /** Leave the capture path so the camera can be moved. */
+  /** Stop any walk and hand the camera to free fly, so the label's fly-to can move it. */
   freeMode(): void;
   /** The left column, where the Rooms card goes. */
   column: HTMLElement;

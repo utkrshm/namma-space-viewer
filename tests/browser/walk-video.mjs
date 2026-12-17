@@ -67,39 +67,31 @@ cdp.on("Page.screencastFrame", async (event) => {
 await cdp.send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
 
 const result = { mode: MODE, query: QUERY };
-// Corridor modes: "path" follows the capture path (C, then P after a while); "wall" walks
-// straight (W) from the start view, then turns left 90 degrees and walks into the wall.
-if (MODE === "path" || MODE === "wall") {
+// Corridor mode "wall": walks straight (W) from the start view, then turns left 90 degrees and
+// walks into the wall.
+if (MODE === "wall") {
   result.start = await state();
-  if (MODE === "path") {
-    await page.keyboard.press("KeyC");
-    await sleep(14000);
-    result.following = await page.evaluate(() => ({ active: window.gausswalk.player.active, playing: window.gausswalk.player.playing, t: window.gausswalk.player.t }));
-    await page.keyboard.press("KeyP");
-    await sleep(1500);
-  } else {
-    await page.keyboard.down("KeyW");
-    await sleep(4000);
-    await page.keyboard.up("KeyW");
-    await sleep(600);
-    result.walked = await state();
-    await page.keyboard.down("ArrowLeft");
-    await sleep(1000);
-    await page.keyboard.up("ArrowLeft");
-    await page.keyboard.down("KeyW");
-    await sleep(6000);
-    await page.keyboard.up("KeyW");
-    await sleep(800);
-    result.into_wall = await state();
-    await page.keyboard.down("ArrowRight");
-    await sleep(2000);
-    await page.keyboard.up("ArrowRight");
-    await page.keyboard.down("KeyW");
-    await sleep(6000);
-    await page.keyboard.up("KeyW");
-    await sleep(800);
-    result.into_other_wall = await state();
-  }
+  await page.keyboard.down("KeyW");
+  await sleep(4000);
+  await page.keyboard.up("KeyW");
+  await sleep(600);
+  result.walked = await state();
+  await page.keyboard.down("ArrowLeft");
+  await sleep(1000);
+  await page.keyboard.up("ArrowLeft");
+  await page.keyboard.down("KeyW");
+  await sleep(6000);
+  await page.keyboard.up("KeyW");
+  await sleep(800);
+  result.into_wall = await state();
+  await page.keyboard.down("ArrowRight");
+  await sleep(2000);
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.down("KeyW");
+  await sleep(6000);
+  await page.keyboard.up("KeyW");
+  await sleep(800);
+  result.into_other_wall = await state();
 }
 
 // Fly to the sofa: F, type, Enter (the search's first result).

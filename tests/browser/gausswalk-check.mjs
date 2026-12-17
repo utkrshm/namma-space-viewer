@@ -1,7 +1,8 @@
 // Browser check of the Gausswalk interface in real Chrome: loading screen, header that hides and
-// comes back at the top edge, the controls card (?), search (F), show / hide places (P), adding a
-// place (+) and its saving to the scene's pois.json, follow-path mode (C, Space, ← / →), the
-// captures.studio-style drag and movement, the joystick, and the plan with only the self pointer.
+// comes back at the top edge, the controls card (?), search (F), show / hide places (L), adding a
+// place (+) and its saving to the scene's pois.json, no capture-path playback (no bar; C and P do
+// nothing), the captures.studio-style drag and movement, the joystick, and the plan with only the
+// self pointer.
 //
 //   npm run build && npx vite preview --port 4178 &
 //   node tests/browser/gausswalk-check.mjs <scene-id> <out-dir>
@@ -51,7 +52,6 @@ const camera = () =>
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(c.quaternion);
     return { x: c.position.x, y: c.position.y, z: c.position.z, yaw: e.y, pitch: e.x, fov: c.fov, forward: [f.x, f.y, f.z] };
   });
-const player = () => page.evaluate(() => { const p = window.gausswalk.player; return { active: p.active, playing: p.playing, attached: p.isAttached, t: p.t, index: p.stopIndex, stops: p.stops.length }; });
 const columnTop = () => page.$eval("#column", (c) => c.getBoundingClientRect().top);
 const angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const holdKey = async (code, ms) => { await page.keyboard.down(code); await sleep(ms); await page.keyboard.up(code); await sleep(500); };
@@ -259,14 +259,14 @@ try {
   await page.setViewport({ width: 1440, height: 900 });
   await sleep(800);
 
-  // 9. P hides and shows the places ---------------------------------------------------------
-  await page.keyboard.press("KeyP");
+  // 9. L hides and shows the places ---------------------------------------------------------
+  await page.keyboard.press("KeyL");
   await sleep(500);
   const hidden = await page.evaluate(() => window.gausswalk.poi.markerCount > 0 && !window.gausswalk.poi.placesVisible);
   await shot("10-places-hidden");
-  await page.keyboard.press("KeyP");
+  await page.keyboard.press("KeyL");
   await sleep(300);
-  check("P hides and shows the place labels", hidden && (await page.evaluate(() => window.gausswalk.poi.placesVisible)));
+  check("L hides and shows the place labels", hidden && (await page.evaluate(() => window.gausswalk.poi.placesVisible)));
 
   // 10. + adds a place at the next click; it is saved to pois.json ------------------------------
   const countBefore = await page.evaluate(() => window.gausswalk.poi.searchRows("", 999).filter((r) => r.type === "poi").length);
@@ -275,7 +275,7 @@ try {
   await page.keyboard.up("Shift");
   await sleep(500);
   const hud = await page.evaluate(() => { const h = document.querySelector(".add-hud"); const r = h.getBoundingClientRect(); return { open: h.classList.contains("open"), text: h.textContent, left: r.left, bottom: innerHeight - r.bottom, blur: getComputedStyle(h).backdropFilter }; });
-  check("+ shows the bottom-left HUD (above the bottom bar) asking for a click", hud.open && /Click anywhere/.test(hud.text) && hud.left < 40 && hud.bottom < 140 && /blur/.test(hud.blur), JSON.stringify(hud));
+  check("+ shows the bottom-left HUD asking for a click", hud.open && /Click anywhere/.test(hud.text) && hud.left < 40 && hud.bottom < 140 && /blur/.test(hud.blur), JSON.stringify(hud));
   await shot("11-add-hud");
   await page.mouse.click(720, 560);
   await sleep(800);
@@ -301,55 +301,19 @@ try {
     check("the check's place is removed again", removed.removed === true);
   }
 
-  // 11. C: follow the capture path in the full view ---------------------------------------------
+  // 11. No capture-path playback: no bar or timeline, and C and P leave the camera where it is ---
   await page.mouse.move(720, 500);
-  await sleep(4000);
-  const bar = await page.evaluate(() => { const b = document.getElementById("path-bar").getBoundingClientRect(); return { width: b.width, text: document.getElementById("path-bar").textContent, segments: document.querySelectorAll(".path-segment").length }; });
-  const pathKey = "C";
-  check("the bottom bar spans the window, with no mode button and no stop counter", bar.width >= 1439 && !/Follow path|\d+\/\d+/.test(bar.text.replace(/\d+:\d+ \/ \d+:\d+/, "")) && bar.segments >= 2, JSON.stringify(bar));
-  await page.keyboard.press("KeyC");
-  await sleep(2000);
-  const path = await player();
-  const onPath = await page.evaluate(() => {
-    const g = window.gausswalk;
-    return g.viewer.camera.fov;
-  });
-  check(`C (pill key "${pathKey}") starts following the path, playing, in the full view (no narrowed field of view)`, pathKey === "C" && path.active && path.playing && path.attached && Math.abs(onPath - 62) < 0.5, JSON.stringify({ ...path, fov: onPath }));
-  check("the path has stops", path.stops >= 2, `${path.stops} stops`);
-  await shot("13-follow-path");
-  const beforeNext = await player();
-  await page.keyboard.press("ArrowRight");
-  await sleep(1200);
-  const afterNext = await player();
-  check("→ while playing jumps to the next stop and keeps playing", afterNext.index === beforeNext.index + 1 && afterNext.playing, `${beforeNext.index} -> ${afterNext.index}`);
-  await shot("14-follow-path-next");
-  await page.keyboard.press("ArrowLeft");
-  await sleep(400);
-  const afterPrev = await player();
-  check("← while playing goes back to the start of the stop", afterPrev.index <= afterNext.index && afterPrev.t < afterNext.t, `${afterNext.t.toFixed(1)} -> ${afterPrev.t.toFixed(1)}`);
-  await page.keyboard.press("Space");
-  await sleep(400);
-  const paused = await player();
-  before = await camera();
-  await holdKey("ArrowLeft", 300);
-  after = await camera();
-  const pausedAfter = await player();
-  check("paused, ← turns the camera (ours) and does not jump", !paused.playing && angle(after.yaw - before.yaw) > 0.3 && Math.abs(pausedAfter.t - paused.t) < 1e-6, angle(after.yaw - before.yaw).toFixed(3));
-  await page.keyboard.press("Space");
-  await sleep(1500);
-  const resumed = await player();
-  check("Space eases back onto the path and plays", resumed.playing && resumed.attached);
-  before = await camera();
-  await page.mouse.move(720, 450);
-  await page.mouse.down();
-  await page.mouse.move(800, 450, { steps: 5 });
-  await page.mouse.up();
   await sleep(500);
-  const dragged = await player();
-  check("a drag while playing pauses and lets you look around", !dragged.playing && !dragged.attached && dragged.active);
-  await page.keyboard.press("KeyC");
-  await sleep(300);
-  check("C again leaves follow-path mode", !(await player()).active);
+  const noBar = await page.evaluate(() => ({ bar: !!document.querySelector("#path-bar, .path-bar, .path-track"), video: document.querySelectorAll("video").length, handle: "player" in window.gausswalk }));
+  check("no path bar, timeline or video element, and no player", !noBar.bar && noBar.video === 0 && !noBar.handle, JSON.stringify(noBar));
+  before = await camera();
+  for (const key of ["KeyP", "KeyC", "KeyP"]) {
+    await page.keyboard.press(key);
+    await sleep(700);
+  }
+  after = await camera();
+  check("C and P do nothing: the camera stays where it is", Math.hypot(after.x - before.x, after.y - before.y, after.z - before.z) < 1e-6 && Math.abs(angle(after.yaw - before.yaw)) < 1e-6, JSON.stringify({ before, after }));
+  await shot("13-no-playback");
 
   // 12. Walk to: the picker shows results like the search (picture, name, room), smaller ------
   await page.evaluate(() => document.querySelector(".card-route")?.classList.remove("folded"));

@@ -1,5 +1,5 @@
 /* Floating interface over the full-screen view: loader, plan column, controls button and card,
-   search, the + HUD, the follow-path bar and the joystick. Colours come from style.css. */
+   search, the + HUD and the joystick. Colours come from style.css. */
 
 /* Elements below set their own display; [hidden] must still hide them. */
 .search-layer[hidden],
@@ -118,7 +118,6 @@
 /* While a scene loads, the floating parts wait (the header stays, to switch scenes); they fade
    in as the loading screen fades out (src/ui/loader.ts sets body.loading). */
 body.loading .column,
-body.loading .path-bar,
 body.loading .joystick {
   opacity: 0;
   visibility: hidden;
@@ -150,7 +149,7 @@ body:not(.loading) .joystick {
   flex-direction: column;
   gap: 10px;
   width: 280px;
-  /* Room for the bottom bar; lengths are in the column's own (zoomed) units. */
+  /* Room at the bottom (the hint, the + HUD); lengths are in the column's own (zoomed) units. */
   max-height: calc(100dvh / var(--ui, 1) - var(--header-shift) - 2 * var(--gutter) - 110px);
   overflow-y: auto;
   scrollbar-width: none;
@@ -551,8 +550,8 @@ body:not(.loading) .joystick {
   gap: 14px 28px;
 }
 
-/* Movement alone on the left, centred against the taller stack (capture path, navigation,
-   general) on the right. */
+/* Movement alone on the left, centred against the taller stack (navigation, general) on the
+   right. */
 .controls-column {
   display: flex;
   flex-direction: column;
@@ -785,8 +784,7 @@ body:not(.loading) .joystick {
 .add-hud {
   position: fixed;
   left: var(--gutter);
-  /* Above the full-width bottom bar. */
-  bottom: 104px;
+  bottom: calc(var(--gutter) + 8px);
   z-index: 20;
   display: flex;
   align-items: flex-start;
@@ -879,197 +877,12 @@ body:not(.loading) .joystick {
   font-size: 10.5px;
 }
 
-/* ── Follow-path bar: full width along the bottom, after captures.studio's video bar ── */
-
-.path-bar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 15;
-  padding: 0 12px 12px;
-  transition:
-    opacity 380ms var(--ease),
-    transform 380ms var(--ease),
-    visibility 380ms;
-}
-
-.path-bar[hidden] {
-  display: none;
-}
-
-/* Free roam (not following the capture path): the bar sits below the screen and comes up with
-   the header, when the pointer is at the top edge. */
-body.free-roam:not(.header-open) .path-bar {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transform: translateY(calc(100% + 12px));
-}
-
-/* While the path plays and the pointer rests, the bar fades out. */
-.path-bar.idle {
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(8px);
-}
-
-.path-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 16px 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 16px;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
-  color: #fff;
-}
-
-.path-track-wrap {
-  position: relative;
-}
-
-.path-track {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 20px;
-  cursor: pointer;
-  touch-action: none;
-}
-
-.path-segment {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  min-width: 2px;
-}
-
-.path-rail {
-  position: relative;
-  width: 100%;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.3);
-  transition: height 120ms var(--ease);
-}
-
-.path-track:hover .path-rail {
-  height: 7px;
-}
-
-.path-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  background: var(--capture);
-}
-
-.path-preview {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 180px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 100ms;
-}
-
-.path-preview.shown {
-  opacity: 1;
-}
-
-.path-preview img {
-  width: 180px;
-  height: 100px;
-  object-fit: cover;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.5);
-}
-
-.path-preview-text {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 0 2px;
-  font-size: 12px;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
-}
-
-.path-preview-name {
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.path-preview-time {
-  color: rgba(255, 255, 255, 0.8);
-  font-variant-numeric: tabular-nums;
-}
-
-.path-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.path-left {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.path-button {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  color: #fff;
-  transition: background 150ms var(--ease);
-}
-
-.path-button:hover {
-  background: rgba(255, 255, 255, 0.18);
-}
-
-.path-button svg {
-  width: 15px;
-  height: 15px;
-  fill: currentColor;
-}
-
-.path-play .icon-pause,
-.path-bar.playing .path-play .icon-play {
-  display: none;
-}
-
-.path-bar.playing .path-play .icon-pause {
-  display: block;
-}
-
-.path-time {
-  margin-left: 6px;
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
 /* ── Joystick (bottom right) ────────────────────────────────────────── */
 
 .joystick {
   position: fixed;
   right: calc(var(--gutter) + 8px);
-  /* Above the full-width bottom bar. */
-  bottom: 104px;
+  bottom: calc(var(--gutter) + 8px);
   z-index: 15;
   width: 136px;
   height: 136px;
@@ -1100,11 +913,6 @@ body.free-roam:not(.header-open) .path-bar {
   transition: transform 220ms var(--ease);
 }
 
-/* With the path bar away (free roam, header hidden), the joystick drops into its place. */
-body.free-roam:not(.header-open) .joystick {
-  bottom: calc(var(--gutter) + 8px);
-}
-
 .joystick.active {
   cursor: grabbing;
 }
@@ -1114,7 +922,7 @@ body.free-roam:not(.header-open) .joystick {
   background: #fff;
 }
 
-/* ── First-visit hint (src/ui/hint.ts): above the bottom bar, centred ── */
+/* ── First-visit hint (src/ui/hint.ts): near the bottom, centred ── */
 
 .first-hint {
   position: fixed;
@@ -1173,7 +981,6 @@ body.free-roam:not(.header-open) .joystick {
 
 /* While searching, the plan and the other floating parts blur with the view. */
 body.searching .column,
-body.searching .path-bar,
 body.searching .joystick {
   filter: blur(2px);
 }
@@ -1222,7 +1029,6 @@ body.searching .joystick {
 
   body:not(.app) .topbar,
   body:not(.app) .column,
-  body:not(.app) .path-bar,
   body:not(.app) .joystick,
   body:not(.app) .add-hud,
   body:not(.app) .header-hotzone {

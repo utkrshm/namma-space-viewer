@@ -1,5 +1,5 @@
 /* The phone app (body.app, `?app=1`; opened by the Android app's WebView). The same viewer and
-   cards as the site, laid out for a portrait phone: no header, plan, capture-path bar or keymap;
+   cards as the site, laid out for a portrait phone: no header, plan or keymap;
    the Rooms and Walk to cards across the top; the joystick bottom right; "Navigate in AR" bottom
    left once a route is planned. Colours and type are the site's (style.css). */
 
@@ -27,7 +27,6 @@ body.app {
 body.app .topbar,
 body.app .header-hotzone,
 body.app .column-right,
-body.app .path-bar,
 body.app .controls-button,
 body.app .desktop-only {
   display: none !important;

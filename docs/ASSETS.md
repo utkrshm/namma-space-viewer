@@ -253,6 +253,6 @@ The `fps` filter keeps presentation times, so `t` (the source video's `timestamp
 `pts / 90000` for coorg) is the same moment in both files. `tools/check_video_sync.py` puts
 source frames next to `capture.mp4` at each pose's `t` so you can check this by eye.
 
-In the browser, the paused video reports the time of the frame it is showing through
-`requestVideoFrameCallback` (`mediaTime`). "Follow capture" uses that time while paused,
-so the render matches the displayed frame exactly.
+The viewer does not show or play `capture.mp4`, and does not play the capture path back; it
+uses the poses only for the start view at `start_t`. The video stays in the scene folder for
+the pipeline's checks.

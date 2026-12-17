@@ -98,7 +98,7 @@ try {
     return { camera: [c.x, c.y, c.z], middle: [m.x, m.z], backend: g.viewer.aholo.backend,
              blocks: g.viewer.aholo.lodLog.map((l) => l.url.split('/').pop()) }; })()`);
   result.layout = await evaluate(`(() => { const shown = (s) => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && !e.hidden; };
-    return { header: shown('#topbar'), plan: shown('#column-right'), pathBar: shown('#path-bar'), joystick: shown('#joystick'),
+    return { header: shown('#topbar'), plan: shown('#column-right'), joystick: shown('#joystick'),
              cards: shown('#column'), desktopGate: shown('#desktop-only') }; })()`);
   await shot("01_start");
 

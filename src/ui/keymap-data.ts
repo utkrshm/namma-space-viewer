@@ -37,15 +37,6 @@ export function keymap(editing: boolean): KeyGroup[] {
       ],
     },
     {
-      title: "Capture path",
-      column: "right",
-      rows: [
-        { keys: ["C"], action: "Follow the capture path", note: "The camera walks the path the video was taken on" },
-        { keys: ["P"], action: "Play / pause the path" },
-        { keys: ["Drag"], action: "Pause and look around", note: "Any move pauses; P goes back to the path" },
-      ],
-    },
-    {
       title: "Navigation",
       column: "right",
       rows: [

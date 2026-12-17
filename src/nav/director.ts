@@ -121,7 +121,7 @@ interface Destination {
 }
 
 export interface DirectorHooks {
-  /** Make sure the camera is in free-fly mode (the walk drives the camera there). */
+  /** Stop the walk under way and hand the camera to free fly (the new walk drives it from there). */
   ensureFreeMode(): void;
 }
 

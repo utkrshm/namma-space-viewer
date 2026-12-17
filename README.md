@@ -5,11 +5,12 @@ A web viewer for the Gaussian-splat digital twins built by the
 whole window; a minimal interface floats over it. The look of the loading screen, the drag and
 movement mechanics and the on-screen joystick follow the
 [captures.studio showcase viewer](https://www.captures.studio/showcase/CoQICzAJ2MCmAoVxa91t),
-in this site's own colours. The capture video is not shown.
+in this site's own colours. The capture video is not shown, and the capture path is not played
+back: there is no play key, path bar or timeline.
 
 - **Phone app (`?app=1`):** the page the Round 3 Android app opens in its WebView. It uses the same
-  viewer and cards in a portrait layout (`src/app/app.css`). There is no header, scene picker, plan,
-  capture-path bar or keymap, and the "use a desktop" screen is off.
+  viewer and cards in a portrait layout (`src/app/app.css`). There is no header, scene picker, plan
+  or keymap, and the "use a desktop" screen is off.
   - **Start:** the walkable cell nearest the centre of the walkable floor (`src/map-start.ts`), level, at
     eye height.
   - **Streaming:** the splat streams as Aholo chunk LOD when the scene's `meta.json` has `lod`
@@ -52,7 +53,7 @@ in this site's own colours. The capture video is not shown.
   Set or change the key with `npx wrangler pages secret put EDIT_TOKEN --project-name gausswalk`
   (and again with `--env preview` for previews); with no secret set, nobody can edit.
 - **Movement hint:** every time the page is opened or reloaded, once the first scene is ready, a
-  pill above the bottom bar says "Click to look around · W A S D or arrows to move · ? all
+  pill near the bottom says "Click to look around · W A S D or arrows to move · ? all
   controls". It fades on the first move or after 15 s (`src/ui/hint.ts`).
 - **Right column:** the plan with your own pointer and view cone and, when a route is planned,
   the route in the route colour; no capture path, capture camera, room outlines or POI dots.
@@ -67,8 +68,8 @@ in this site's own colours. The capture video is not shown.
 - **Route colour:** one constant, `ROUTE_COLOUR` in `src/nav/route-colour.ts`, used by the 3D
   ribbon (`src/nav/route-view.ts`), the plan (`src/nav/minimap-layer.ts`) and, through the CSS
   variable `--route` set from it in `src/main.ts`, the plan's legend.
-- **See controls or `?`:** a card with the keymap, in groups (Movement, Capture path,
-  Navigation, General). It rises into place while the view behind blurs a little
+- **See controls or `?`:** a card with the keymap, in groups (Movement, Navigation,
+  General). It rises into place while the view behind blurs a little
   (`src/ui/keymap.ts`, rows in `src/ui/keymap-data.ts`).
 - **Search (`F`):** a search bar at the top; the view and the plan blur behind it. Each result
   has a 64 px picture (the pipeline's crop of a capture frame, or the splat render for places
@@ -109,18 +110,11 @@ in this site's own colours. The capture video is not shown.
   `src/nav/walk-splice.ts`). While you move on your own, a failed re-plan keeps the last route and
   the HUD says "Finding a way…" until the full search is done; that search waits until you stand
   still, so it never holds up your own moving.
-- **Show / hide places (`P`):** the POI labels, the selected room outline and the doorway labels.
+- **Show / hide places (`L`):** the POI labels, the selected room outline and the doorway labels.
 - **Add a place (`+`):** a small panel at the bottom left asks you to click anywhere in the
   scene, then for a name. The place is saved to the scene's `pois.json` (see below), with a
   picture cropped from the splat render around the click (`src/ui/add-hud.ts`, `src/poi/layer.ts`).
-- **Bottom bar (follow the capture path):** full width, after captures.studio's video bar: a
-  segmented progress line (one segment per stop, a stretch of the walk in one room) over
-  previous / play / next and the time. Hovering the line thickens it and shows the room's
-  picture and the time there; a click jumps. While the path plays and the pointer rests 3 s, the
-  bar fades out; moving the pointer brings it back. `C` turns follow-path on and off, `Space`
-  plays / pauses. The camera walks the capture path at the capture's speed in the full view. Any
-  move or drag pauses; `Space` eases back onto the path (`src/path/`).
-- **Joystick (bottom right, above the bar):** drag the knob to move (up / down = forward /
+- **Joystick (bottom right):** drag the knob to move (up / down = forward /
   back, left / right = sideways), as on captures.studio (`src/ui/joystick.ts`).
 - **Collision:** a vertical capsule from 0.1 m above the floor to 0.3 m above the eye
   (`src/rooms/collision.ts`, merged from `vyas-round-2-collision`), so tables, sofas and walls
@@ -130,20 +124,20 @@ in this site's own colours. The capture video is not shown.
 
 ### Controls
 
-| Keys | Free roam | While the path plays |
-|---|---|---|
-| Click | mouse look: the pointer is locked and moving the mouse turns the view; click again to get the pointer back (a click on a label opens its menu instead) | pauses the path, then looks around |
-| Drag | look around: drag right = look right, down = look down; a drag over the full view height turns 360° | pauses the path, then looks around |
-| `W` / `↑`, `S` / `↓` | move forward / back, level (the view's pitch is ignored; only `Q` / `E` change the height) | pauses the path, then moves |
-| `A` / `←`, `D` / `→` | move left / right | same |
-| `Q` / `E` | move up / down | same |
-| `Shift` | 2.5× faster | same |
-| Wheel | a fixed small level step forward / back per wheel event | same |
-| `C` / `Space` | follow the capture path / play | leave the path / pause |
-| `F` / `+` / `P` / `?` / `Esc` | search / add a place / show-hide places / controls / close | same |
+| Keys | Action |
+|---|---|
+| Click | mouse look: the pointer is locked and moving the mouse turns the view; click again to get the pointer back (a click on a label opens its menu instead) |
+| Drag | look around: drag right = look right, down = look down; a drag over the full view height turns 360° |
+| `W` / `↑`, `S` / `↓` | move forward / back, level (the view's pitch is ignored; only `Q` / `E` change the height) |
+| `A` / `←`, `D` / `→` | move left / right |
+| `Q` / `E` | move up / down |
+| `Shift` | 2.5× faster |
+| Wheel | a fixed small level step forward / back per wheel event |
+| `Space` / `J` | jump |
+| `F` / `G` / `R` / `L` / `+` / `?` / `Esc` | search / Walk to / Rooms / show-hide places / add a place / controls / close |
 
-The arrow keys move like `W` `A` `S` `D` (they no longer turn the view). `C` (capture path) was a free
-key on both sites; `F` is the search. Moves and turns ease in and out with a critically damped spring (0.1 s, 0.05 s
+The arrow keys move like `W` `A` `S` `D` (they no longer turn the view). `C` and `P` do nothing:
+the capture path is not played back. `F` is the search. Moves and turns ease in and out with a critically damped spring (0.1 s, 0.05 s
 while dragging), as camera-controls does on captures.studio. Free fly stops at the scene's mesh
 walls (or inside the building outline when a scene has no mesh); see "Rooms, doorways and wall
 collision" below.
@@ -175,8 +169,8 @@ npm run build && npx vite preview --port 4178     # or: npm run dev
 
 Tests: `npm run test:poi`, `test:route`, `test:wave`, `test:poimenu`, `test:rooms`,
 `test:poifile` (pois.json writing and reading, real HTTP server, links into outputs/),
-`test:scenepois` (every scene's required pois.json, POIs from it, the build check), `test:path` (path stops on the
-real capture paths, keymap content, easing). Browser check of this interface (real GPU):
+`test:scenepois` (every scene's required pois.json, POIs from it, the build check), `test:keymap` (keymap content,
+easing). Browser check of this interface (real GPU):
 `node tests/browser/gausswalk-check.mjs <scene> <out dir>`.
 
 ### Splat renderer: Aholo
@@ -184,7 +178,7 @@ real capture paths, keymap content, easing). Browser check of this interface (re
 The splat is drawn with Aholo (`@manycore/aholo-viewer`, MIT); Spark was removed from the site
 (its old comparison is in `outputs/spacegen/r2/site_aholo/REPORT.md`). Aholo's canvas lies under a
 transparent three.js canvas that draws everything else (labels, outlines, route, mesh) with the same camera, so the
-controls, keys, follow-path, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
+controls, keys, walk-to and collider are unchanged (`src/aholo/splat-layer.ts`,
 `src/viewer.ts`). Settings: Compressed layout, SH 3, high-precision packing, source textures freed
 after packing and no sorted repack (same pixels as Aholo's Quality First, 522 MiB of GPU memory
 instead of 742 on New Home). For measurements the URL can change them: `taa=1`, `pack=super|sog`,
@@ -208,8 +202,8 @@ with Aholo's voxel collider (`uv run python -m tools.collider`, see docs/ASSETS.
 ### Older notes
 
 The notes below describe parts that are unchanged (boundary, Walk to, rooms, POI data, stack,
-deploy). Where they mention the capture video, Follow capture's frame guide or the Compare
-wipe, those were removed from the page in this version.
+deploy). Where they mention the capture video, Follow capture (playing the capture path), its frame
+guide or the Compare wipe, those were removed from the page.
 
 - **Boundary:** free fly stays inside the building's outer walls and between floor and
   ceiling. The outline is built per scene by `tools/walkable.py` (`walkable.png`); clicking
@@ -413,7 +407,7 @@ Cloudflare does not convert such projects, hence the GitHub Actions workflow abo
 - Loading over a 25 Mbps link (Chromium network throttling): Apartment 1 cold start 14 s,
   switching to Hostel Room 2 in 9 s. Both are close to the splat's raw download time. The video
   fetches only its header until the splat has loaded, then buffers.
-- Each scene opens at `start_t` (a pose chosen to show the room well), in Follow capture.
+- Each scene opens at `start_t` (a pose chosen to show the room well), in free fly.
 - Frame rate on an Intel Iris Xe (integrated) laptop GPU at 1600×900: 50–110 fps for the
   1.5M-splat rooms, about 120 fps for Apartment 2 (0.49M), and about 25 fps for Apartment 1 (2.5M).
   A discrete GPU is comfortably faster.

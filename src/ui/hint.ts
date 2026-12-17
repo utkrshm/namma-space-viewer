@@ -1,4 +1,4 @@
-// Movement hint: a pill above the bottom bar that says how to look, move and find the rest of
+// Movement hint: a pill near the bottom of the window that says how to look, move and find the rest of
 // the controls. It shows each time the page is opened or reloaded, once the first scene is
 // ready, and fades out on the first move.
 

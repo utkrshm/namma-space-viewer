@@ -112,9 +112,8 @@ async function setPose(page, pose) {
   if (pose.frameName !== undefined) pose = { ...pose, frame: capture.findIndex((f) => f.name === pose.frameName) };
   if (pose.frame !== undefined) pose = { ...pose, start: true, p: capture[pose.frame].p, q: capture[pose.frame].q };
   await page.evaluate((pose) => {
-    const { viewer, controls, poi, THREE, director, player } = window.gausswalk;
+    const { viewer, controls, poi, THREE, director } = window.gausswalk;
     director.stop();
-    if (player.active) player.exit();
     controls.enabled = true;
     const kit = poi.baseKit;
     const v = (p) => new THREE.Vector3(...kit.frames.floorToViewer(p));

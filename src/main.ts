@@ -1,5 +1,5 @@
 // Page wiring: the full-screen viewer, scene picker and loading screen, the auto-hiding header,
-// free fly and follow-path modes, the plan, and the keys (see src/ui/keymap.ts for the keymap).
+// free fly, the plan, and the keys (see src/ui/keymap.ts for the keymap).
 
 import "./style.css";
 import "./ui/ui.css";
@@ -14,9 +14,6 @@ import { Minimap } from "./minimap";
 import { PoiLayer } from "./poi";
 import { NavDirector } from "./nav/director";
 import { ROUTE_COLOUR } from "./nav/route-colour";
-import { PathBar } from "./path/bar";
-import { PathPlayer } from "./path/player";
-import { pathStops } from "./path/stops";
 import { AddHud } from "./ui/add-hud";
 import { HeaderReveal } from "./ui/header";
 import { checkEditMode } from "./edit-mode";
@@ -27,13 +24,12 @@ import { Loader } from "./ui/loader";
 import { PlanMenu } from "./ui/plan-menu";
 import { SearchOverlay } from "./ui/search";
 import { Viewer } from "./viewer";
-import type { BundleRoom } from "./rooms/model";
 import { MeshCollider } from "./rooms/collision";
 import { WalkableArea, type Boundary } from "./walkable";
 import { FloorHeights } from "./floor-height";
 
 // The phone app (`?app=1`, opened by the Android app's WebView): the same viewer in a phone
-// layout (src/app/app.css). No header, scene picker, plan, capture-path bar or keymap; the scene
+// layout (src/app/app.css). No header, scene picker, plan or keymap; the scene
 // streams as chunk LOD when it has a bundle; the visitor starts in the middle of the map; a
 // planned route can be handed to the AR screen (src/app/bridge.ts).
 const APP = new URLSearchParams(location.search).has("app");
@@ -76,7 +72,6 @@ const viewer = new Viewer(ui.viewport);
 const controls = new FlyControls(viewer.camera, viewer.canvas);
 const intro = new SplatIntro(viewer);
 const minimap = new Minimap(ui.minimap);
-const player = new PathPlayer(viewer.camera);
 const loader = new Loader(ui.loader, {
   title: $("loader-title"),
   fill: $("loader-fill"),
@@ -98,7 +93,7 @@ const poi = new PoiLayer({
   viewport: ui.viewport,
   viewer,
   controls,
-  freeMode: () => leavePath(),
+  freeMode: () => freeFly(),
   column: ui.columnCards,
   // A failed plan opens the Walk to card, which says why.
   walkTo: (id) => {
@@ -120,7 +115,7 @@ const poi = new PoiLayer({
   },
 });
 const director = new NavDirector(viewer, controls, minimap, ui.columnCards, {
-  ensureFreeMode: () => leavePath(),
+  ensureFreeMode: () => freeFly(),
 });
 
 poi.onKitChange = (kit) => director.useKit(kit);
@@ -163,27 +158,6 @@ const addHud = new AddHud({
   onCancel: () => {
     poi.cancelPlacing();
     addHud.hide();
-  },
-});
-const roomOf = (id: string | null) => poi.baseKit?.rooms.find((room) => room.id === id) as (BundleRoom | undefined);
-const pathBar = new PathBar($("path-bar"), player, {
-  togglePlay: () => playPause(),
-  previous: () => {
-    if (!player.active) enterPath();
-    player.previous();
-  },
-  next: () => {
-    if (!player.active) enterPath();
-    player.next();
-  },
-  seek: (t) => {
-    if (!player.active) enterPath();
-    player.seek(t);
-  },
-  roomName: (id) => roomOf(id)?.label ?? "Capture path",
-  roomPicture: (id) => {
-    const picture = roomOf(id)?.room_images?.[0]?.thumbnail;
-    return picture && state.meta ? `${ASSET_BASE}/${state.meta.id}/${picture}` : null;
   },
 });
 new Joystick($("joystick"), (up, right) => controls.setTurnStick(up, right));
@@ -248,7 +222,6 @@ window.addEventListener("nav:route", () => openRouteCard());
 const state = {
   scenes: [] as SceneSummary[],
   sceneId: "",
-  meta: null as SceneMeta | null,
   track: null as CaptureTrack | null,
   loadToken: 0,
 };
@@ -332,27 +305,19 @@ async function openScene(id: string): Promise<void> {
   controls.area = walkableBoundary = meshBoundary = null;
   intro.stop();
   state.track = null;
-  player.setTrack(null, [], 0);
 
   const { meta, poses } = await loadScene(summary.id);
   if (token !== state.loadToken) return;
-  state.meta = meta;
   movementBounds = meta.bounds;
   updateBoundary();
   const track = new CaptureTrack(poses);
   state.track = track;
-  player.setTrack(track, pathStops(poses.map((p) => p.t), poses.map(() => null)), meta.start_t);
 
   const navReady = loadNavBundle(meta).then(
     async (bundle) => {
       if (token !== state.loadToken) return;
       await poi.setScene(meta.id, `${ASSET_BASE}/${meta.id}/`, meta.viewer_from_world, bundle, { meshUrl: meta.mesh?.url, bounds: meta.bounds });
       if (token === state.loadToken) resetMeshToggle(poi.meshReveal.available);
-      // Stops along the path: one per room the capture walked through.
-      const kit = poi.baseKit;
-      if (token !== state.loadToken || !kit) return;
-      const rooms = poses.map((p) => kit.roomAt(kit.floorFromViewerPoint([p.p[0], p.p[1], p.p[2]]))?.id ?? null);
-      player.setStops(pathStops(poses.map((p) => p.t), rooms));
     },
     (error: unknown) => console.warn("POI data unavailable", error),
   );
@@ -421,58 +386,24 @@ function routeFromHash(): void {
   });
 }
 
-// ── Free fly and the capture path ──────────────────────────────────────
+// ── Free fly ───────────────────────────────────────────────────────────
 
-/** Turn follow-path on: ease onto the path at its current time and play. */
-function enterPath(): void {
+/** Back to free fly from wherever the camera is: stops a walk and hands the camera to the controls. */
+function freeFly(): void {
   director.stop();
-  poi.cancelFlight();
-  controls.enabled = false;
-  player.enter();
-}
-
-/** Back to free fly from wherever the camera is. */
-function leavePath(): void {
-  director.stop();
-  if (player.active) player.exit();
   controls.enabled = true;
   controls.syncFromCamera();
 }
 
-function togglePath(): void {
-  if (player.active) leavePath();
-  else enterPath();
-}
-
-function playPause(): void {
-  if (!player.active) {
-    enterPath();
-    return;
-  }
-  if (!player.playing) {
-    director.stop();
-    poi.cancelFlight();
-    controls.enabled = false;
-  }
-  player.toggle();
-  if (!player.playing && !player.isAttached) controls.enabled = true;
-}
-
-// Any free-fly input takes the camera back: it stops a walk or a fly-to and pauses the path.
+// Any free-fly input takes the camera back: it stops a walk or a fly-to.
 controls.onInput = () => {
   hint.dismiss();
   header.firstMove();
   director.stop();
   poi.cancelFlight();
-  if (player.active && player.isAttached) {
-    player.detach();
-    controls.enabled = true;
-    controls.syncFromCamera();
-  }
 };
 // A click on a label, or one that closes the label menu, does not start mouse look.
 controls.clickTaken = () => poi.takeClick();
-player.onChange = () => pathBar.update();
 
 /** Viewer y of the floor under viewer (x, z): the local floor (src/floor-height.ts), else the floor plane at y = 0. */
 function floorYAt(x: number, z: number): number {
@@ -481,7 +412,7 @@ function floorYAt(x: number, z: number): number {
 
 /** Move the camera to a plan point (viewer x, z), kept inside the allowed area, at its height above the floor. */
 function jumpTo(x: number, z: number): void {
-  leavePath();
+  freeFly();
   poi.cancelFlight();
   const camera = viewer.camera.position;
   let eye = camera.y - floorYAt(camera.x, camera.z);
@@ -599,28 +530,15 @@ window.addEventListener("keydown", (event) => {
     toggleCard(".card-route");
   } else if (event.code === "KeyR") {
     toggleCard(".card-rooms");
-  } else if (event.code === "KeyC") {
-    togglePath();
-  } else if (event.code === "KeyP") {
-    event.preventDefault();
-    playPause();
   }
 });
 
 // ── Per-frame update ───────────────────────────────────────────────────
 
-let hudClock = 0;
-
 viewer.onFrame((deltaTime) => {
   const camera = viewer.camera;
-  // Free roam (not following the capture path): the path bar waits below the screen and comes
-  // up with the header (ui.css, body.free-roam).
-  document.body.classList.toggle("free-roam", !(player.active && player.isAttached));
-
-  if (!player.update(deltaTime)) {
-    director.update(deltaTime);
-    controls.update(deltaTime);
-  }
+  director.update(deltaTime);
+  controls.update(deltaTime);
   if (Math.abs(camera.fov - FREE_FOV) > 0.01) {
     camera.fov += (FREE_FOV - camera.fov) * (1 - Math.exp(-FOV_RESPONSE * deltaTime));
     camera.updateProjectionMatrix();
@@ -629,12 +547,6 @@ viewer.onFrame((deltaTime) => {
   intro.update(deltaTime);
   poi.update(deltaTime);
   minimap.draw(camera);
-
-  hudClock += deltaTime;
-  if (hudClock > 0.1) {
-    hudClock = 0;
-    pathBar.update();
-  }
 });
 
 // ── Start ──────────────────────────────────────────────────────────────
@@ -658,7 +570,8 @@ async function start(): Promise<void> {
 
 if (APP) void import("./app/bridge").then(({ mountAppBridge }) => mountAppBridge());
 
-// Handle for the browser checks in tests/browser (they read the camera and call `pick`).
-(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, player, director, minimap, intro, mapMiddle: () => movementBounds && mapMiddle(poi.baseKit, movementBounds, controls.area), THREE };
+// Handle for the browser checks in tests/browser (they read the camera and call `pick`; `track`
+// samples the capture camera's path).
+(window as unknown as { gausswalk: object }).gausswalk = { viewer, controls, poi, get track() { return state.track; }, director, minimap, intro, mapMiddle: () => movementBounds && mapMiddle(poi.baseKit, movementBounds, controls.area), THREE };
 
 void start();

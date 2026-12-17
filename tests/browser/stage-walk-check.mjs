@@ -66,7 +66,7 @@ for (const t of TIMES) {
     await page.evaluate((t) => {
       const g = window.gausswalk;
       g.director.clear();
-      const s = g.player.track.sample(t);
+      const s = g.track.sample(t);
       g.viewer.camera.position.copy(s.position);
       g.viewer.camera.quaternion.copy(s.quaternion);
       g.controls.syncFromCamera();

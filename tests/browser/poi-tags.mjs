@@ -52,10 +52,9 @@ for (const poi of chosen) {
   const frame = frames.find((f) => f.name === name);
   if (!frame) continue;
   await page.evaluate((frame, id) => {
-    const { viewer, controls, director, player, poi } = window.gausswalk;
+    const { viewer, controls, director, poi } = window.gausswalk;
     poi.markers?.setVisibleIds([id]); // only this POI's tag (test handle)
     director.stop();
-    if (player.active) player.exit();
     controls.enabled = false;
     window.__fov = frame.fov;
     if (!window.__fovHook) {

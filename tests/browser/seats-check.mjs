@@ -97,7 +97,7 @@ for (const [x, y, deg] of ROWS) {
 const legs = await page.evaluate(() => {
   const g = window.gausswalk, d = g.director, kit = d.kit, c = g.viewer.camera;
   const start = kit.floorFromViewerPoint([c.position.x, c.position.y, c.position.z]);
-  const floor = kit.floorFromViewerPoint(g.player.track.sample(0).position.toArray());
+  const floor = kit.floorFromViewerPoint(g.track.sample(0).position.toArray());
   const plan = d.planner.plan([2.4, -3.7], floor);
   return plan.found ? plan.polyline : null;
 });

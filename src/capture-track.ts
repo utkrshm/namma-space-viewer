@@ -1,4 +1,4 @@
-// The capture camera's path over video time, for "Follow capture" mode and the minimap.
+// The capture camera's path over video time: the viewer opens at its pose at `start_t`.
 
 import * as THREE from "three";
 import type { CapturePose } from "./assets";
