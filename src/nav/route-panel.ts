@@ -48,6 +48,8 @@ export class RoutePanel {
   private readonly walkButton: HTMLButtonElement;
   private readonly stopButton: HTMLButtonElement;
   private readonly guideButton: HTMLButtonElement;
+  /** The step list's texts as shown, joined (see setSteps). */
+  private stepsKey = "";
   private readonly summary: HTMLElement;
   private readonly steps: HTMLOListElement;
   private readonly message: HTMLElement;
@@ -230,8 +232,11 @@ export class RoutePanel {
     this.guideButton.disabled = state === "idle" || state === "arrived";
     this.guideButton.hidden = state === "walking";
     this.guideButton.textContent = state === "guiding" ? "End directions" : "Show directions";
+    // While the camera walks or the visitor follows directions, the route is planned again many
+    // times a second: the summary is not read out then (the directions HUD has its own live line).
+    this.summary.setAttribute("aria-live", state === "walking" || state === "guiding" ? "off" : "polite");
     if (state === "arrived") {
-      this.steps.replaceChildren();
+      this.setSteps([]);
       // A spot picked on the plan has no arrival card; say it in the summary line instead.
       if (this.arrival.hidden) this.summary.textContent = "You have arrived.";
     } else this.arrival.hidden = true;
@@ -239,13 +244,23 @@ export class RoutePanel {
 
   /** Show the route's numbers and turn-by-turn steps, with its level changes (stairs, ramps) in order. */
   showPlan(plan: PlanFound, label: string): void {
-    // A route that steps across a drop (no level-safe route was found) says so.
-    this.message.textContent = plan.crossesDrop ? DROP_WARNING : "";
+    // A route that steps across a drop (no level-safe route was found) says so. Only what changed
+    // is written: a route followed on foot comes here several times a second, and the message is
+    // a live region.
+    setText(this.message, plan.crossesDrop ? DROP_WARNING : "");
     this.message.hidden = !plan.crossesDrop;
     const turns = plan.steps.length - 1;
-    this.summary.textContent = `${label}: ${plan.length_m.toFixed(1)} m, about ${formatDuration(plan.duration_s)} at walking pace` + (turns > 0 ? `, ${turns} turn${turns > 1 ? "s" : ""}` : "");
+    setText(this.summary, `${label}: ${plan.length_m.toFixed(1)} m, about ${formatDuration(plan.duration_s)} at walking pace` + (turns > 0 ? `, ${turns} turn${turns > 1 ? "s" : ""}` : ""));
+    this.setSteps(stepTexts(plan.steps, plan.levelChanges));
+  }
+
+  /** The step list, rebuilt only when its texts change. */
+  private setSteps(texts: string[]): void {
+    const key = texts.join("\n");
+    if (key === this.stepsKey) return;
+    this.stepsKey = key;
     this.steps.replaceChildren(
-      ...stepTexts(plan.steps, plan.levelChanges).map((text) => {
+      ...texts.map((text) => {
         const item = document.createElement("li");
         item.textContent = text;
         return item;
@@ -256,7 +271,7 @@ export class RoutePanel {
   /** No route any more (Esc): clear the numbers, the steps and any message. */
   clearPlan(): void {
     this.summary.textContent = "";
-    this.steps.replaceChildren();
+    this.setSteps([]);
     this.message.hidden = true;
     this.arrival.hidden = true;
   }
@@ -264,7 +279,7 @@ export class RoutePanel {
   /** Show why there is no route. */
   showFailure(text: string): void {
     this.summary.textContent = "";
-    this.steps.replaceChildren();
+    this.setSteps([]);
     this.message.textContent = text;
     this.message.hidden = false;
     this.setState("idle");
@@ -272,7 +287,7 @@ export class RoutePanel {
 
   /** Remaining distance while walking. */
   showProgress(remainingM: number, remainingS: number): void {
-    this.summary.textContent = `Walking: ${remainingM.toFixed(1)} m to go, about ${formatDuration(remainingS)}`;
+    setText(this.summary, `Walking: ${remainingM.toFixed(1)} m to go, about ${formatDuration(remainingS)}`);
   }
 
   /** The arrival card: the place's name, category and thumbnail. */
@@ -296,6 +311,11 @@ export class RoutePanel {
     this.summary.textContent = "";
     this.setState("arrived");
   }
+}
+
+/** Write `text` into `node` only when it differs: a write re-announces a live region and costs a layout. */
+function setText(node: HTMLElement, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
 }
 
 /** Shown with a route that crosses a ledge (PlanFound.crossesDrop). */

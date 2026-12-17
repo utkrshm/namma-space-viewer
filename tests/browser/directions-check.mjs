@@ -64,6 +64,7 @@ const hud = () =>
       arrow: root?.querySelector(".directions-arrow").style.transform,
       live: root?.querySelector("[aria-live]").textContent,
       walkButton: root?.querySelector(".directions-button.primary").textContent,
+      summaryLive: document.querySelector("#route-summary").getAttribute("aria-live"),
       guiding: d.isGuiding,
       walking: d.isWalking,
       start: d.plan ? d.plan.polyline[0].map((v) => +v.toFixed(3)) : null,
@@ -117,6 +118,7 @@ check("the camera did not move", before.camera.every((v, i) => Math.abs(v - guid
 check("the HUD names the place", guiding.place.startsWith(chosen.label), guiding.place);
 check("distance and time shown", Number.isFinite(metres(guiding.distance)) && /about/.test(guiding.time), `${guiding.distance} ${guiding.time}`);
 check("the instruction is in words and announced without its distance", guiding.instruction.length > 3 && !/\d/.test(guiding.live), `"${guiding.instruction}" / live "${guiding.live}"`);
+check("the card's summary is not read out while the route follows the visitor", before.summaryLive === "polite" && guiding.summaryLive === "off", `${before.summaryLive} -> ${guiding.summaryLive}`);
 if (!APP) check("the Walk to card offers End directions", (await page.$eval("#route-guide", (b) => b.textContent)) === "End directions");
 await shot("1-directions");
 
