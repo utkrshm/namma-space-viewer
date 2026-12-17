@@ -74,7 +74,7 @@ import { DirectionsHud } from "./directions-hud";
 import { formatDistance, guide, instructionText, locateOnPolyline, polylineLengthM } from "./guidance.ts";
 import { WALK_SHAPE } from "./clear-planner";
 import { WALKING_SPEED_MPS, formatDuration } from "./planner";
-import { continueWalk } from "./walk-splice.ts";
+import { continueWalk, takesReplan } from "./walk-splice.ts";
 
 /** How far from walkable floor the camera may stand and still start a walk, metres. */
 const START_SNAP_M = 1.5;
@@ -551,7 +551,8 @@ export class NavDirector {
   /**
    * During a walk: plan again every WALK_REPLAN_M walked, or at once when the camera strays from
    * the walk's path, and go on along the new route when it differs from the rest of this one. A
-   * failed plan keeps the walk (its route was clear so far; a contact plans exhaustively).
+   * failed plan keeps the walk (its route was clear so far; a contact plans exhaustively), and so
+   * does a route across a drop when this one has none (walk-splice.ts takesReplan).
    */
   private replanWalk(remainingM: number): void {
     const kit = this.kit;
@@ -567,8 +568,7 @@ export class NavDirector {
     const started = performance.now();
     const result = this.planToStop(plan, this.startOf(here));
     this.lastReplanMs = performance.now() - started;
-    if (!result.found) return;
-    if (!strayed && Math.abs(result.length_m - remainingM) <= WALK_DIFFERS_M) return;
+    if (!result.found || !takesReplan(plan, result, remainingM, strayed, WALK_DIFFERS_M)) return;
     this.spliceWalk(result);
   }
 

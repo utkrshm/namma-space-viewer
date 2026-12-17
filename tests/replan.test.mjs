@@ -13,7 +13,7 @@ import { test } from "node:test";
 import { createWalk, makeGrid } from "../src/nav/kit/navkit.js";
 import { BlockedCells, NO_WAY, planAround } from "../src/nav/blocked-cells.ts";
 import { ClearPlanner } from "../src/nav/clear-planner.ts";
-import { continueWalk, walkSpeedAt } from "../src/nav/walk-splice.ts";
+import { continueWalk, takesReplan, walkSpeedAt } from "../src/nav/walk-splice.ts";
 
 const BODY_M = 0.15;
 const CELL = 0.1;
@@ -221,4 +221,18 @@ test("a walk planned again part-way goes on at the camera's speed, and stops at 
   const brake = continueWalk(short, { ...options, startSpeed: 1.2 });
   assert.ok(Math.abs(brake.duration_s - 0.5) < 1e-9);
   assert.ok(Math.abs(brake.at(brake.duration_s).s_m - 0.3) < 1e-9);
+});
+
+test("a walk planned again part-way never trades its level-safe route for one across a drop", () => {
+  const safe = { length_m: 8 }, safeShorter = { length_m: 6 }, overLedge = { length_m: 5, crossesDrop: true };
+  // The usual rules: a different length or a stray takes the new route, the same length does not.
+  assert.equal(takesReplan(safe, safeShorter, 8, false, 0.15), true);
+  assert.equal(takesReplan(safe, { length_m: 8.1 }, 8, false, 0.15), false);
+  assert.equal(takesReplan(safe, { length_m: 8.1 }, 8, true, 0.15), true);
+  // A route across a ledge replaces a level-safe one neither for being shorter nor after a stray.
+  assert.equal(takesReplan(safe, overLedge, 8, false, 0.15), false);
+  assert.equal(takesReplan(safe, overLedge, 8, true, 0.15), false);
+  // A walk already across a drop (nothing level-safe was found) takes a better one of either kind.
+  assert.equal(takesReplan(overLedge, { length_m: 3, crossesDrop: true }, 5, false, 0.15), true);
+  assert.equal(takesReplan(overLedge, safeShorter, 5, true, 0.15), true);
 });

@@ -10,6 +10,25 @@
 
 import type { GridWalk, Vec2, WalkState } from "./kit/navkit.js";
 
+/** What a walk planned again part-way is weighed by (a PlanFound of src/nav/planner.ts). */
+export interface SpliceCandidate {
+  length_m: number;
+  crossesDrop?: boolean;
+}
+
+/**
+ * Whether the camera's walk takes the route planned again from where it is: when it has strayed
+ * off its path, or when the new route's length differs from the rest of the current one by more
+ * than `differsM`. Never a route that crosses a drop (a stage or tier edge) in place of one that
+ * does not: the planner falls back to such routes only when its level-safe tiers find none from
+ * the start it was given, and a start a few centimetres off the path is no reason to step off a
+ * ledge; the walk goes on along its own route.
+ */
+export function takesReplan(current: SpliceCandidate, replanned: SpliceCandidate, remainingM: number, strayed: boolean, differsM: number): boolean {
+  if (replanned.crossesDrop && !current.crossesDrop) return false;
+  return strayed || Math.abs(replanned.length_m - remainingM) > differsM;
+}
+
 export interface ContinueOptions {
   /** Speed at t = 0, m/s (the camera's speed when the walk is planned again). */
   startSpeed: number;
